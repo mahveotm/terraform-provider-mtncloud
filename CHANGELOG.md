@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Configure UDP load balancer listeners and pools with `UDP-CONNECT`
+  health monitors. A member can appear online when a firewall drops
+  probes or ICMP replies. Verify packet delivery separately.
+
+### Fixed
+
+- Reject IPv6 primary CIDRs and gateways when planning creation or
+  replacement of an `openstackPrivate` network. MTN requires IPv4 for
+  the primary subnet. Existing networks remain readable and removable.
+
 ## [0.6.2] - 2026-12-18
 
 ### Added

@@ -37,7 +37,7 @@ resource "mtncloud_load_balancer_health_monitor" "web" {
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
 - `pool_id` (String) Parent pool ID. Changing this replaces the object.
 - `timeout` (Number) Timeout in seconds, less than delay.
-- `type` (String) Health check type, HTTP, TCP or PING. PING checks ICMP reachability only. Allow ICMP from the monitor subnet on the backend security group. Use HTTP or TCP to check the application. Changing this replaces the object.
+- `type` (String) Use HTTP, TCP, PING or UDP-CONNECT. UDP-CONNECT requires a UDP pool and relies on ICMP Destination Unreachable replies. A blocked UDP packet or ICMP reply can leave a member ONLINE even when traffic cannot reach the application. PING checks ICMP reachability only. Allow ICMP from the monitor subnet on the backend security group. Use HTTP or TCP to check the application. Changing this replaces the object.
 
 ### Optional
 

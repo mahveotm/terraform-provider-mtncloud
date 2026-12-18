@@ -32,7 +32,7 @@ resource "mtncloud_load_balancer_member_group" "web" {
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
 - `pool_id` (String) Parent pool ID. Changing this replaces the object.
-- `port` (Number) TCP port, 1–65535. Changing this replaces the object.
+- `port` (Number) Transport port, 1–65535. Changing this replaces the object.
 - `target` (String) Use instance:ID or cluster:ID:ROLE, for example cluster:42:kube-worker. Changing this replaces the object.
 - `weight` (Number) Relative weight per member.
 

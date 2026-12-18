@@ -31,7 +31,7 @@ resource "mtncloud_load_balancer_pool" "web" {
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
 - `name` (String) Display name.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
-- `protocol` (String) Protocol, HTTP, HTTPS or TCP. Changing this replaces the object.
+- `protocol` (String) HTTP, HTTPS, TCP or UDP. Use a UDP listener for a UDP pool. Changing this replaces the object.
 
 ### Optional
 

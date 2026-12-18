@@ -35,6 +35,11 @@ provider resumes polling when MTN reports removal is already in progress.
 
 ## Connecting private subnets
 
+Use IPv4 for the primary `cidr` and `gateway` of an `openstackPrivate`
+network. MTN can report IPv6 as enabled without provisioning an IPv6
+subnet. Before relying on an IPv6 security group rule, verify the subnet
+CIDR and the addresses assigned to the participating interfaces.
+
 When you create an `openstackPrivate` network with a CIDR, the provider
 waits for MTN to publish a subnet ID before dependent resources run.
 The wait uses the network's `timeouts.create` limit (10 minutes by default).

@@ -36,8 +36,8 @@ resource "mtncloud_load_balancer_listener" "web" {
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
 - `name` (String) Display name.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
-- `port` (Number) TCP port, 1–65535. Changing this replaces the object.
-- `protocol` (String) HTTP, TCP, HTTPS passthrough or TERMINATED_HTTPS. Changing this replaces the object.
+- `port` (Number) Transport port, 1–65535. Changing this replaces the object.
+- `protocol` (String) HTTP, TCP, UDP, HTTPS passthrough or TERMINATED_HTTPS. A UDP listener requires a UDP pool. Changing this replaces the object.
 
 ### Optional
 

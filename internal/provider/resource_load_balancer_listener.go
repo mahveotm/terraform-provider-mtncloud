@@ -40,7 +40,7 @@ func (r *loadBalancerListenerResource) Schema(_ context.Context, _ resource.Sche
 		"load_balancer_id":    lbFixed("Parent load balancer ID."),
 		"id":                  computedIDAttribute("Cloud identifier."),
 		"name":                schema.StringAttribute{Required: true, Description: "Display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
-		"protocol":            lbFixed("HTTP, TCP, HTTPS passthrough or TERMINATED_HTTPS.", "HTTP", "TCP", "HTTPS", "TERMINATED_HTTPS"),
+		"protocol":            lbFixed("HTTP, TCP, UDP, HTTPS passthrough or TERMINATED_HTTPS. A UDP listener requires a UDP pool.", "HTTP", "TCP", "HTTPS", "TERMINATED_HTTPS", "UDP"),
 		"tls_certificate_ref": schema.StringAttribute{Optional: true, Description: "Console TLS container reference required only for TERMINATED_HTTPS. Rotate by changing the reference. A numeric certificate inventory ID is not a TLS container reference.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		"port":                lbPort(),
 		"default_pool_id":     schema.StringAttribute{Required: true, Description: "Destination pool ID.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
