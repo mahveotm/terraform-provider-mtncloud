@@ -24,11 +24,25 @@ Terraform verifies the resulting cloud rule against the requested settings.
 Check connectivity from both an allowed and an excluded address. Other
 attached groups may grant additional access.
 
-Use an ingress `accept` rule with `tcp` or `udp`, a destination port or
-ascending range, and `source_type = "cidr"` with an explicit network prefix.
-The address family follows the CIDR. Leave the destination at `instance`
-without a destination value. Omit priority and source port filters. Other
-enabled configurations fail validation to avoid dropping restrictions.
+Use `policy = "accept"` with one explicit remote.
+
+- For ingress set `source_type` and `source`. Leave `destination_type` at
+  `instance` and omit `destination`.
+- For egress set `source_type = "instance"`, omit `source`, and configure
+  `destination_type` and `destination`. A new allow rule cannot restrict
+  MTN’s default allow-all egress rules. Review all attached groups first.
+
+Choose `cidr` with a canonical IPv4 or IPv6 network prefix, or `group`
+with a uniquely named security group’s cloud UUID in the same project.
+For example, use `source_type = "group"` and
+`source = mtncloud_security_group.clients.external_id`. The address family
+follows the CIDR. Group references default to IPv4, so specify
+`ethertype = "IPv6"` for IPv6.
+
+For TCP and UDP set a destination port or ascending range. For
+`protocol = "icmp"` omit both port fields. This permits all ICMP types and
+codes for the selected family, including ICMPv6 for IPv6. Omit priority
+and source port filters. Unsupported enabled configurations fail validation.
 Explicitly disabled rules use the console API and do not grant access.
 
 The provider adds an ownership marker to the cloud description. Preserve
@@ -37,6 +51,11 @@ produce catalog inventory records. Refresh reads the group without submitting
 orders. Until MTN synchronizes the cloud rule, Terraform warns and retains
 the last state. It cannot detect a missing rule during this interval.
 Destroy checks a fresh cloud inventory before removal and verifies absence.
+
+MTN may temporarily return no project or group choices during concurrent
+catalog operations. Run imports sequentially. If a request times out, check
+the cloud inventory first and run a fresh plan before retrying with
+`terraform apply -parallelism=1`.
 
 ## Correcting an existing rule
 

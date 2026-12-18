@@ -100,7 +100,7 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"destination_port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. Required for enabled rules, using ports 1-65535.",
+				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. Required for enabled TCP or UDP rules, using ports 1-65535.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
@@ -242,7 +242,7 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 		if handleReadError(ctx, err, "Security Group", &resp.State, &resp.Diagnostics) {
 			return
 		}
-		uuid, removed := group.SyncedCloudRule(state.ID.ValueString(), state.CloudID.ValueString())
+		uuid, removed := group.SyncedCloudRule(state.ID.ValueString(), state.CloudID.ValueString(), ruleInput(state))
 		if removed {
 			resp.State.RemoveResource(ctx)
 			return
@@ -414,11 +414,13 @@ func setCloudState(data *securityGroupRuleResourceModel, rule *client.CloudRule)
 	data.CloudID = mergeAPIString(types.StringNull(), rule.Prefix)
 	data.Name = mergeAPIString(data.Name, in.Name)
 	data.Protocol = types.StringValue(in.Protocol)
-	data.PortRange = types.StringValue(fullSourcePortRange)
-	data.DestinationPortRange = types.StringValue(in.DestinationPortRange)
+	data.Direction = types.StringValue(in.Direction)
+	data.PortRange = optionalString(in.PortRange)
+	data.DestinationPortRange = optionalString(in.DestinationPortRange)
 	data.SourceType = types.StringValue(in.SourceType)
-	data.Source = types.StringValue(in.Source)
-	data.Destination = mergeAPIString(data.Destination, "")
+	data.Source = optionalString(in.Source)
+	data.DestinationType = types.StringValue(in.DestinationType)
+	data.Destination = optionalString(in.Destination)
 	data.Ethertype = types.StringValue(in.Ethertype)
 	data.Enabled = types.BoolValue(true)
 	data.Priority = types.Int64Null()
