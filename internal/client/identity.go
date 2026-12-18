@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
 )
 
 func (cfg *Config) validateIdentity(baseURL string) error {
@@ -66,12 +67,41 @@ func (c *Client) checkIdentity(ctx context.Context) error {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "terraform-provider-mtncloud")
 	req.Header.Set("Authorization", "Bearer "+c.session.token)
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
+	// Retry only the identity GET. The session remains locked and
+	// unverified throughout the delay, including when a token was renewed.
+	var resp *http.Response
+	for attempt := 0; ; attempt++ {
+		resp, err = c.httpClient.Do(req)
+		if err == nil && !shouldRetry(http.MethodGet, resp.StatusCode) {
+			break
+		}
 		if ctx.Err() != nil {
+			if resp != nil {
+				_ = resp.Body.Close()
+			}
 			return ctx.Err()
 		}
-		return fmt.Errorf("cannot verify MTN Cloud identity via GET /api/whoami")
+		if attempt >= c.maxRetries {
+			if err != nil {
+				return fmt.Errorf("cannot verify MTN Cloud identity via GET /api/whoami")
+			}
+			break
+		}
+		var hint time.Duration
+		if resp != nil {
+			hint = c.retryDelayHint(resp)
+			_ = resp.Body.Close()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoffDelay(attempt+1, hint)):
+		}
+		if c.placementPolicy != nil {
+			if err := c.placementPolicy.validate(c.baseURL); err != nil {
+				return err
+			}
+		}
 	}
 	defer resp.Body.Close()
 	var result struct {
