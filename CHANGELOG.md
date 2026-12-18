@@ -5,7 +5,17 @@ All notable changes to this provider are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased] (v0.3.1)
+
+### Added
+
+- Browse catalog products with `mtncloud_catalog_items`, inspect form
+  inputs with `mtncloud_catalog_item`, and look up available choices with
+  `mtncloud_catalog_options`. Choices can depend on the selected project
+  and other non-secret form values.
+- Read catalog inventory and workflow status with `mtncloud_catalog_orders`
+  and `mtncloud_catalog_order`. These data sources do not submit orders
+  or store task output.
 
 ## [0.3.0] - 2026-12-18
 
