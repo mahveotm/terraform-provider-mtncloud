@@ -2,12 +2,12 @@
 page_title: "mtncloud_security_group_rule Resource - mtncloud"
 subcategory: "Networking"
 description: |-
-  Manages a rule in an MTN Cloud security group.
+  Manages a rule in an MTN Cloud security group. Changing the rule replaces it.
 ---
 
 # mtncloud_security_group_rule (Resource)
 
-Manages a rule in an MTN Cloud security group.
+Manages a rule in an MTN Cloud security group. Changing the rule replaces it.
 
 ## Example Usage
 
@@ -37,7 +37,12 @@ resource "mtncloud_security_group_rule" "ssh" {
 For TCP or UDP, move the service port from `port_range` to
 `destination_port_range`. MTN requires a numeric source range. When you
 configure a destination port and omit the source port, the provider plans
-`port_range = "1-65535"` and updates the same rule in place.
+`port_range = "1-65535"`.
+
+MTN can reject attempts to edit a rule in place. Terraform replaces a
+changed rule and assigns it a new ID. By default, deletion happens first,
+so traffic may be interrupted. If both rules can coexist safely, consider
+`lifecycle { create_before_destroy = true }` to add the new rule first.
 
 Review both port fields before applying. For SSH, expect source `1-65535`
 and destination `22`. Keep an explicit `port_range` if the client must use

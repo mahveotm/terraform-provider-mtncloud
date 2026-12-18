@@ -58,9 +58,9 @@ func (r *securityGroupRuleResource) Metadata(_ context.Context, req resource.Met
 
 func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages a rule in an MTN Cloud security group.",
+		Description: "Manages a rule in an MTN Cloud security group. Changing the rule replaces it.",
 		Attributes: map[string]rschema.Attribute{
-			"id": computedIDAttribute("Numeric identifier of the rule."),
+			"id": rschema.StringAttribute{Computed: true, Description: "Numeric identifier of the rule."},
 			"security_group_id": rschema.StringAttribute{
 				Required:      true,
 				Description:   "ID of the security group this rule belongs to. Changing it forces a new rule.",
@@ -69,15 +69,17 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			"name": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Human-readable name for the rule.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"direction": rschema.StringAttribute{
-				Optional: true, Computed: true, Default: stringdefault.StaticString("ingress"),
+				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Default:     stringdefault.StaticString("ingress"),
 				Description: "Traffic direction the rule applies to: `ingress` or `egress`. Defaults to `ingress`.",
 				Validators:  []validator.String{stringvalidator.OneOf("ingress", "egress")},
 			},
 			"policy": rschema.StringAttribute{
-				Optional: true, Computed: true, Default: stringdefault.StaticString("accept"),
+				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Default:     stringdefault.StaticString("accept"),
 				Description: "Action for matching traffic: `accept` or `deny`. Defaults to `accept`.",
 				Validators:  []validator.String{stringvalidator.OneOf("accept", "deny")},
 			},
@@ -85,56 +87,58 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 				Optional: true, Computed: true,
 				Description:   "IP protocol the rule matches: `tcp`, `udp`, `icmp`, or `any`.",
 				Validators:    []validator.String{stringvalidator.OneOf("tcp", "udp", "icmp", "any")},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Source port or range (0-65535). For TCP and UDP rules with an explicit `destination_port_range`, omitting this argument sets the source range to `1-65535`.",
 				Validators:    []validator.String{validPortRange()},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"destination_port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. The API defaults this to `*` when unset.",
 				Validators:    []validator.String{validPortRange()},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"source_type": rschema.StringAttribute{
-				Optional: true, Computed: true, Default: stringdefault.StaticString("all"),
+				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Default:     stringdefault.StaticString("all"),
 				Description: "How `source` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `all`.",
 				Validators:  []validator.String{stringvalidator.OneOf("cidr", "group", "instance", "all")},
 			},
 			"source": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Source matched by the rule; meaning depends on `source_type` (e.g. a CIDR like `203.0.113.0/24`).",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"destination_type": rschema.StringAttribute{
-				Optional: true, Computed: true, Default: stringdefault.StaticString("instance"),
+				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Default:     stringdefault.StaticString("instance"),
 				Description: "How `destination` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `instance`.",
 				Validators:  []validator.String{stringvalidator.OneOf("cidr", "group", "instance", "all")},
 			},
 			"destination": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Destination matched by the rule; meaning depends on `destination_type`.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"ethertype": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description:   "Ethernet frame type: `IPv4` or `IPv6`.",
 				Validators:    []validator.String{stringvalidator.OneOf("IPv4", "IPv6")},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"priority": rschema.Int64Attribute{
 				Optional: true, Computed: true,
 				Description:   "Rule evaluation priority; lower values are evaluated first. Must be >= 0.",
 				Validators:    []validator.Int64{int64validator.AtLeast(0)},
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplaceIfConfigured()},
 			},
 			"enabled": rschema.BoolAttribute{
 				Optional: true, Computed: true,
 				Description:   "Whether the rule is active.",
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplaceIfConfigured()},
 			},
 		},
 	}
@@ -157,7 +161,17 @@ func (r *securityGroupRuleResource) ModifyPlan(ctx context.Context, req resource
 	}
 	switch plan.Protocol.ValueString() {
 	case "tcp", "udp":
-		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("port_range"), fullSourcePortRange)...)
+		port := path.Root("port_range")
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, port, fullSourcePortRange)...)
+		// An omitted source port can change the rule even if every
+		// configured value still matches the existing rule.
+		if !req.State.Raw.IsNull() {
+			var prior types.String
+			resp.Diagnostics.Append(req.State.GetAttribute(ctx, port, &prior)...)
+			if prior.ValueString() != fullSourcePortRange {
+				resp.RequiresReplace = append(resp.RequiresReplace, port)
+			}
+		}
 	}
 }
 
@@ -201,39 +215,8 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func (r *securityGroupRuleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan securityGroupRuleResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	setRuleDefaults(&plan)
-	sgID, ruleID, err := parseRuleIDs(plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid Security Group Rule ID", err.Error())
-		return
-	}
-	rule, err := r.client.UpdateSecurityGroupRule(ctx, sgID, ruleID, ruleInput(plan))
-	if err != nil {
-		opError(&resp.Diagnostics, "Update", "Security Group Rule", err)
-		return
-	}
-	if plan.PortRange.ValueString() == fullSourcePortRange && plan.DestinationPortRange.ValueString() != "" {
-		// A PUT response may omit fields. Check the persisted rule before
-		// reporting success, especially when widening the source range.
-		rule, err = r.client.GetSecurityGroupRule(ctx, sgID, ruleID)
-		if err != nil {
-			opError(&resp.Diagnostics, "Verify", "Security Group Rule", err)
-			return
-		}
-		if rule.PortRange != fullSourcePortRange || rule.DestinationPortRange != plan.DestinationPortRange.ValueString() {
-			resp.Diagnostics.AddError("Security group rule ports not confirmed",
-				fmt.Sprintf("MTN Cloud reports source port %q and destination port %q on rule %d. Review the rule before retrying.", rule.PortRange, rule.DestinationPortRange, ruleID))
-			return
-		}
-	}
-	setRuleState(&plan, rule)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+func (r *securityGroupRuleResource) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
+	resp.Diagnostics.AddError("Unexpected security group rule update", "Rule changes require replacement. Please report this provider error.")
 }
 
 func (r *securityGroupRuleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

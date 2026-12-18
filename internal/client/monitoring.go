@@ -65,7 +65,6 @@ type ContactInput struct {
 // contactBody builds the create/update payload. On update (clearable=true) the
 // channel fields are always sent — including empty strings — so removing one from
 // config actually clears it remotely; on create they are omitted when empty.
-// Mirrors the mapRulePayload(input, update) convention used for security-group rules.
 func contactBody(input ContactInput, clearable bool) map[string]any {
 	contact := map[string]any{"name": input.Name}
 	put := func(key, value string) {

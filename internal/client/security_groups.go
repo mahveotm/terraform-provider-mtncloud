@@ -139,17 +139,7 @@ func (c *Client) CreateSecurityGroupRule(ctx context.Context, securityGroupID in
 	var response struct {
 		Rule SecurityGroupRule `json:"rule"`
 	}
-	if err := c.post(ctx, fmt.Sprintf("/security-groups/%d/rules", securityGroupID), mapRulePayload(input, false), &response); err != nil {
-		return nil, err
-	}
-	return &response.Rule, nil
-}
-
-func (c *Client) UpdateSecurityGroupRule(ctx context.Context, securityGroupID, ruleID int64, input SecurityGroupRuleInput) (*SecurityGroupRule, error) {
-	var response struct {
-		Rule SecurityGroupRule `json:"rule"`
-	}
-	if err := c.put(ctx, fmt.Sprintf("/security-groups/%d/rules/%d", securityGroupID, ruleID), mapRulePayload(input, true), &response); err != nil {
+	if err := c.post(ctx, fmt.Sprintf("/security-groups/%d/rules", securityGroupID), mapRulePayload(input), &response); err != nil {
 		return nil, err
 	}
 	return &response.Rule, nil
@@ -192,11 +182,8 @@ func ParseRuleImportID(value string) (int64, int64, error) {
 	return 0, 0, fmt.Errorf("expected import ID in <security_group_id>:<rule_id> format")
 }
 
-func mapRulePayload(input SecurityGroupRuleInput, update bool) map[string]any {
-	rule := map[string]any{}
-	if !update {
-		rule["ruleType"] = "customRule"
-	}
+func mapRulePayload(input SecurityGroupRuleInput) map[string]any {
+	rule := map[string]any{"ruleType": "customRule"}
 	if input.Name != "" {
 		rule["name"] = input.Name
 	}
