@@ -81,8 +81,8 @@ resource "mtncloud_instance" "web" {
 
   lifecycle {
     precondition {
-      condition     = length(local.networks) == 1 && try(lower(local.networks[0].status) == "active", false)
-      error_message = "Expected one matching network with active status in this project."
+      condition     = length(local.networks) == 1 && try(contains(["ok", "active"], lower(trimspace(local.networks[0].status))), false)
+      error_message = "Expected one matching network with status ok or active in this project."
     }
     precondition {
       condition     = (var.plan_name == null) != (var.minimum == null)

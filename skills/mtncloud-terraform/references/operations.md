@@ -2,7 +2,7 @@
 
 ## Budget requests
 
-`mtncloud_budget` covers a calendar year. Use one cost for `year`, four for `quarter`, or twelve for `month`. For example, a uniform monthly allowance of 50,000 account currency units for 2026 uses this resource.
+`mtncloud_budget` covers a calendar year. Use one cost for `year`, four for `quarter`, or twelve for `month`. For example, a uniform monthly budget of 50,000 account currency units for 2026 uses this resource.
 
 ```hcl
 resource "mtncloud_budget" "monthly" {
@@ -14,7 +14,7 @@ resource "mtncloud_budget" "monthly" {
 }
 ```
 
-Verify the account currency before promising a naira amount. The provider reads `currency` from the account. It cannot set or convert it. Confirm scope separately from VM placement. The account example covers the whole account. A budget alone does not establish automatic shutdown or a hard spending limit.
+Verify the account currency before promising a naira amount. The provider reads `currency` from the account. It cannot set or convert it. Confirm scope separately from VM placement. The account example covers the whole account. A budget alone does not establish automatic shutdown or a hard spending limit. Check [pricing and available allowance](pricing.md) separately before deploying billable resources.
 
 ## Monitoring
 
