@@ -57,7 +57,16 @@ func formCondition(expr string, values map[string]any) (bool, error) {
 	return matched > 0 && (!all || matched == len(parts)), nil
 }
 
+// A changed form must never redirect a credential into an option query.
+type catalogPassword string
+
 func normalizeField(f orderField, value any) (any, error) {
+	if secret, ok := value.(catalogPassword); ok {
+		if f.Type != "password" {
+			return nil, fmt.Errorf("expected a password field")
+		}
+		value = string(secret)
+	}
 	switch f.Type {
 	case "checkbox":
 		raw, err := json.Marshal(value)

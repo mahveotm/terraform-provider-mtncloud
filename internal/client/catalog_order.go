@@ -14,6 +14,7 @@ import (
 // form's keys. Never log a request: it may contain write-only credentials.
 type CatalogOrderRequest struct {
 	Code       string
+	ProductID  int64 // Optional binding to the product whose form the adapter resolved.
 	InstanceID int64
 	Values     map[string]any
 }
@@ -34,6 +35,9 @@ func (c *Client) prepareCatalogOrder(ctx context.Context, req CatalogOrderReques
 	item, err := findCatalogItem(items, 0, req.Code, "")
 	if err != nil {
 		return nil, fmt.Errorf("resolve catalog workflow %q: %w", req.Code, err)
+	}
+	if req.ProductID != 0 && req.ProductID != item.ID {
+		return nil, fmt.Errorf("catalog product changed during order preparation. Refresh before retrying")
 	}
 	if item.Enabled == nil || !*item.Enabled || item.Type != "workflow" {
 		return nil, fmt.Errorf("cannot confirm an enabled catalog workflow for code %q", req.Code)
@@ -138,18 +142,14 @@ func (c *Client) checkCatalog(ctx context.Context, id int64, ready catalogReady)
 		return catalogCheck{observation: "inventory read interrupted"}, fmt.Errorf("cannot verify catalog item %d (%s). Check Catalog > Inventory before retrying", id, optionalReadIssue(err))
 	}
 	check := catalogCheck{item: item, observation: "waiting for execution"}
-	status := item.Status
-	if !catalogFailure(status) {
-		if item.Execution == nil {
-			return check, nil
-		}
-		status = item.Execution.Status
-	}
-	if catalogFailure(status) {
+	if err := c.CatalogOrderFailure(ctx, item); err != nil {
 		check.done = true
-		return check, fmt.Errorf("catalog item %d ended with status %q", id, status)
+		return check, err
 	}
-	switch strings.ToLower(status) {
+	if item.Execution == nil {
+		return check, nil
+	}
+	switch strings.ToLower(item.Execution.Status) {
 	case "success", "complete", "completed":
 		check.done = true
 		if ready != nil {

@@ -58,6 +58,9 @@ func (d *catalogOrderSource) Read(ctx context.Context, req datasource.ReadReques
 		resp.Diagnostics.AddError("Catalog order name changed", "Refresh inventory and select by ID.")
 		return
 	}
+	if failure := d.client.CatalogOrderFailure(ctx, order); failure != nil {
+		resp.Diagnostics.AddWarning("Catalog order failed", failure.Error())
+	}
 	for k, v := range catalogOrderRow(*order) {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(k), v)...)
 	}
