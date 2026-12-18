@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -208,6 +209,12 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 		if err != nil {
 			return nil, err
 		}
+		if d.defaults != nil && d.defaults.CloudID > 0 {
+			if !slices.Contains(group.CloudIDs, d.defaults.CloudID) {
+				return nil, fmt.Errorf("provider cloud is not in the selected group")
+			}
+			group.CloudIDs = []int64{d.defaults.CloudID}
+		}
 		if group.Name != f.group || group.ID <= 0 {
 			return nil, fmt.Errorf("cannot resolve group %q", f.group)
 		}
@@ -271,7 +278,7 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 		}
 	case "networks", "routers":
 		var scopedIDs map[int64]bool
-		if d.kind == "networks" || group != nil || poolCode != "" {
+		if d.kind == "networks" || group != nil || poolCode != "" || (d.defaults != nil && d.defaults.CloudID > 0) {
 			scopedIDs = map[int64]bool{}
 			networks, err := d.client.ListNetworks(ctx)
 			if err != nil {
@@ -285,6 +292,9 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 				code := n.ZonePool.Code
 				if code == "" && n.ZonePool.ID > 0 {
 					code = fmt.Sprintf("pool-%d", n.ZonePool.ID)
+				}
+				if d.defaults != nil && d.defaults.CloudID > 0 && n.Zone.ID != d.defaults.CloudID {
+					continue
 				}
 				if !matchesGroup(group, g) || (poolCode != "" && poolCode != client.NormalizeResourcePoolID(code)) {
 					continue
@@ -325,6 +335,9 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 					return nil, err
 				}
 				vm = *detail
+			}
+			if d.defaults != nil && d.defaults.CloudID > 0 && vm.Cloud.ID != d.defaults.CloudID {
+				continue
 			}
 			code := ""
 			if value := vm.Config.ResourcePoolID; value != nil {

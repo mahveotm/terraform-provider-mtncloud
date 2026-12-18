@@ -58,11 +58,13 @@ variable "mtncloud_token" {
 ### Optional
 
 - `availability_zone` (String) Default availability zone used by instances that omit `availability_zone`. May also be set with MTN_CLOUD_AVAILABILITY_ZONE.
+- `cloud_id` (Number) Default cloud ID for network lookup, catalog options and group-scoped discovery.
 - `default_labels` (List of String) Labels added to every resource that supports labels. Merged (union) with resource-level `labels`.
 - `default_tags` (Map of String) Tags applied to every resource that supports tags. Resource-level `tags` override these per key.
 - `group` (String) Default group/site name used by resources that omit `group`. May also be set with MTN_CLOUD_GROUP.
 - `insecure` (Boolean) Disable TLS certificate verification. MTN_CLOUD_VERIFY_SSL=false also enables this.
 - `password` (String, Sensitive) MTN Cloud password for password authentication. May also be set with MTN_CLOUD_PASSWORD.
+- `project` (String) Alias for resource_pool. Configure only one.
 - `resource_pool` (String) Default resource pool name/code used by instances that omit `resource_pool`. May also be set with MTN_CLOUD_RESOURCE_POOL.
 - `timeout` (Number) HTTP request timeout in seconds. May also be set with MTN_CLOUD_TIMEOUT.
 - `token` (String, Sensitive) MTN Cloud API token. May also be set with MTN_CLOUD_TOKEN.

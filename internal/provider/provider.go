@@ -25,6 +25,8 @@ type mtnCloudProvider struct {
 }
 
 type providerModel struct {
+	CloudID          types.Int64  `tfsdk:"cloud_id"`
+	Project          types.String `tfsdk:"project"`
 	URL              types.String `tfsdk:"url"`
 	TokenFile        types.String `tfsdk:"token_file"`
 	Token            types.String `tfsdk:"token"`
@@ -43,6 +45,7 @@ type providerModel struct {
 // the API client plus provider-level defaults that resources inherit when their
 // own attribute is unset (resource values always win).
 type mtnCloudProviderData struct {
+	CloudID          int64
 	Client           *client.Client
 	Group            string
 	ResourcePool     string
@@ -101,6 +104,8 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional:    true,
 				Description: "Default group/site name used by resources that omit `group`. May also be set with MTN_CLOUD_GROUP.",
 			},
+			"project":  pschema.StringAttribute{Optional: true, Description: "Alias for resource_pool. Configure only one."},
+			"cloud_id": pschema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Default cloud ID for network lookup, catalog options and group-scoped discovery."},
 			"resource_pool": pschema.StringAttribute{
 				Optional:    true,
 				Description: "Default resource pool name/code used by instances that omit `resource_pool`. May also be set with MTN_CLOUD_RESOURCE_POOL.",
@@ -172,10 +177,14 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
-	data := &mtnCloudProviderData{
+	if !config.Project.IsNull() && !config.ResourcePool.IsNull() {
+		resp.Diagnostics.AddError("Conflicting project defaults", "Use project or resource_pool.")
+		return
+	}
+	data := &mtnCloudProviderData{CloudID: config.CloudID.ValueInt64(),
 		Client:           apiClient,
 		Group:            valueOrEnv(config.Group, "MTN_CLOUD_GROUP", ""),
-		ResourcePool:     valueOrEnv(config.ResourcePool, "MTN_CLOUD_RESOURCE_POOL", ""),
+		ResourcePool:     firstNonEmpty(config.Project.ValueString(), valueOrEnv(config.ResourcePool, "MTN_CLOUD_RESOURCE_POOL", "")),
 		AvailabilityZone: valueOrEnv(config.AvailabilityZone, "MTN_CLOUD_AVAILABILITY_ZONE", ""),
 		DefaultLabels:    stringList(ctx, config.DefaultLabels),
 		DefaultTags:      stringMap(ctx, config.DefaultTags),
@@ -230,6 +239,22 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewGroupDataSource,
+		reference("groups"),
+		reference("security_groups"),
+		reference("network_subnet"),
+		reference("network_subnets"),
+		reference("floating_ips"),
+		reference("virtual_images"),
+		reference("datastores"),
+		reference("storage_volumes"),
+		reference("storage_volume_type"),
+		reference("storage_volume_types"),
+		reference("load_balancers"),
+		reference("load_balancer"),
+		reference("key_pairs"),
+		reference("users"),
+		reference("workflows"),
+		reference("tasks"),
 		NewCatalogItemsDataSource,
 		NewCatalogItemDataSource,
 		NewCatalogOptionsDataSource,
