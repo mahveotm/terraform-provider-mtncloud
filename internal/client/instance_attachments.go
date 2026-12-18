@@ -33,9 +33,10 @@ type attachmentDetails struct {
 }
 
 type InstanceAttachments struct {
-	Primary  int64
-	Networks []int64
-	Disks    []InstanceVolume
+	allowGrowth bool
+	Primary     int64
+	Networks    []int64
+	Disks       []InstanceVolume
 }
 
 func (d attachmentDetails) additions(planID int64, before, after InstanceAttachments) (map[string]any, error) {
@@ -57,6 +58,12 @@ func (d attachmentDetails) additions(planID int64, before, after InstanceAttachm
 		} else {
 			disk := InstanceVolume{Name: v.Name, SizeGB: v.Size}
 			i := slices.Index(pending, disk)
+			if i < 0 && after.allowGrowth {
+				i = slices.IndexFunc(pending, func(v InstanceVolume) bool { return v.Name == disk.Name && v.SizeGB > disk.SizeGB })
+				if i >= 0 {
+					v.Size = pending[i].SizeGB
+				}
+			}
 			if i < 0 || !slices.Contains(before.Disks, disk) {
 				return nil, fmt.Errorf("disk inventory changed; refresh before adding disks")
 			}
@@ -156,4 +163,9 @@ func sameAttachments[T comparable](actual, want []T) bool {
 		}
 	}
 	return true
+}
+
+func (c *Client) GrowInstanceDisks(ctx context.Context, id, plan int64, before, after InstanceAttachments) error {
+	after.allowGrowth = true
+	return c.AddInstanceAttachments(ctx, id, plan, before, after)
 }

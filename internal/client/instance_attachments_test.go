@@ -23,6 +23,20 @@ func TestAttachmentAdditionsRetainIdentities(t *testing.T) {
 	if len(nics) != 2 || len(disks) != 2 || nics[0]["id"] != int64(8) || disks[0]["id"] != int64(7) || nics[1]["id"] != nil || disks[1]["id"] != -1 {
 		t.Fatalf("incorrect attachment identity: %v", body)
 	}
+	v := d.Volumes[0]
+	v.ID, v.Name, v.RootVolume, v.Size = 21, "logs", false, 1
+	d.Volumes = append(d.Volumes, v)
+	before.Disks = []InstanceVolume{{Name: "logs", SizeGB: 1}}
+	after.allowGrowth = true
+	after.Disks[0].SizeGB = 2
+	body, err = d.additions(2, before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk := body["volumes"].([]map[string]any)[1]
+	if disk["id"] != int64(21) || disk["size"] != int64(2) {
+		t.Fatal("growth must keep disk ID")
+	}
 	cards := d.ContainerDetails[0].Server.Interfaces
 	second := cards[0]
 	second.PrimaryInterface = false
