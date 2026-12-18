@@ -3,23 +3,30 @@
 page_title: "mtncloud_credential Resource - mtncloud"
 subcategory: ""
 description: |-
-  Manages an entry in the MTN Cloud credential store. Secret fields are write-only; the API never returns them.
+  Manages an entry in the MTN Cloud credential store. Legacy sensitive arguments remain in Terraform state. With Terraform 1.11+ use one matching write-only argument and its version to avoid persisting the secret. Increase the version for every update, including metadata changes. Remote secret drift is not observable.
 ---
 
 # mtncloud_credential (Resource)
 
-Manages an entry in the MTN Cloud credential store. Secret fields are write-only; the API never returns them.
+Manages an entry in the MTN Cloud credential store. Legacy sensitive arguments remain in Terraform state. With Terraform 1.11+ use one matching write-only argument and its version to avoid persisting the secret. Increase the version for every update, including metadata changes. Remote secret drift is not observable.
 
 ## Example Usage
 
 ```terraform
-resource "mtncloud_credential" "registry" {
-  type     = "username-password"
-  name     = "docker-registry"
-  username = "ci-bot"
-  password = var.registry_password
+# Terraform 1.11+. Publish the next Cypher key before increasing the version.
+ephemeral "mtncloud_cypher_secret" "registry" {
+  key = "payments/registry/v7"
 }
 
+resource "mtncloud_credential" "registry" {
+  name                = "payments-registry"
+  type                = "username-password"
+  username            = "svc-payments"
+  password_wo         = ephemeral.mtncloud_cypher_secret.registry.value
+  password_wo_version = 7
+}
+
+# Legacy arguments are sensitive but retained in state.
 resource "mtncloud_credential" "object_store" {
   type       = "access-key-secret"
   name       = "s3-backups"
@@ -38,16 +45,26 @@ resource "mtncloud_credential" "object_store" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `access_key` (String) Access key (type `access-key-secret`).
 - `api_key` (String, Sensitive) API key (type `api-key` / `username-api-key`).
+- `api_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `api_key` for the same credential types. Requires `api_key_wo_version`. Omit all legacy secrets.
+- `api_key_wo_version` (Number) Positive, non-secret version for `api_key_wo`. Increase to send a new value to the credential store.
 - `client_id` (String) Client ID (type `client-id-secret`).
 - `client_secret` (String, Sensitive) Client secret (type `client-id-secret`).
+- `client_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `client_secret` for the same credential types. Requires `client_secret_wo_version`. Omit all legacy secrets.
+- `client_secret_wo_version` (Number) Positive, non-secret version for `client_secret_wo`. Increase to send a new value to the credential store.
 - `description` (String) Description of the credential.
 - `email` (String) Email (type `email-private-key`).
 - `enabled` (Boolean) Whether the credential is enabled. Defaults to `true`.
 - `key_pair_id` (Number) Key pair ID (keypair-based types).
 - `password` (String, Sensitive) Password (username-password* types).
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `password` for the same credential types. Requires `password_wo_version`. Omit all legacy secrets.
+- `password_wo_version` (Number) Positive, non-secret version for `password_wo`. Increase to send a new value to the credential store.
 - `secret_key` (String, Sensitive) Secret key (type `access-key-secret`).
+- `secret_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `secret_key` for the same credential types. Requires `secret_key_wo_version`. Omit all legacy secrets.
+- `secret_key_wo_version` (Number) Positive, non-secret version for `secret_key_wo`. Increase to send a new value to the credential store.
 - `tenant` (String) Tenant / auth path (type `tenant-username-keypair`).
 - `username` (String) Username (username-* and tenant-username-keypair types).
 

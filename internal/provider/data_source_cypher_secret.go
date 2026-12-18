@@ -33,7 +33,7 @@ func (d *cypherSecretDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *cypherSecretDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
-		Description: "Reads a secret from the MTN Cloud Cypher store (under the `secret/` mount) by key.",
+		Description: "Reads a secret from the MTN Cloud Cypher store (under the `secret/` mount) by key. The value is retained in Terraform state. Use the ephemeral resource for transient reads.",
 		Attributes: map[string]dschema.Attribute{
 			"id":    dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the cypher entry."},
 			"key":   dschema.StringAttribute{Required: true, Description: "The secret path under the `secret/` mount to read."},
