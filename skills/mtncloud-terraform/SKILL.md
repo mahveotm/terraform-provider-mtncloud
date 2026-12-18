@@ -1,6 +1,6 @@
 ---
 name: mtncloud-terraform
-description: Write, review, import or troubleshoot Terraform HCL using mahveotm/mtncloud for MTN Cloud. Covers project and plan discovery, VM placement, pricing policies, network access, storage, monitoring, budgets and failed creates. Use for provider consumers, excluding provider Go development and other MTN Cloud providers.
+description: Write, review, import or troubleshoot Terraform HCL using mahveotm/mtncloud for MTN Cloud. Covers project and plan discovery, catalog lookups, network peering, VM placement, pricing policies, network access, storage, monitoring, budgets and failed creates. Use for provider consumers, excluding provider Go development and other MTN Cloud providers.
 ---
 
 # MTN Cloud Terraform
@@ -35,11 +35,18 @@ A development override can differ from the locked release. With a local override
 
 ## Choose the relevant workflow
 
-- [Compute and networking](references/compute.md) covers nullable plan fields, dynamic sizing, catalogue changes and checking effective firewall access. Read it for VM requests. For ingress, verify the service port in `destination_port_range`. [Web VM template](assets/web/main.tf) requires project-scoped discovery and VM network selection. Check those capabilities first.
+- [Compute and networking](references/compute.md) covers nullable plan fields, dynamic sizing, plan changes and checking effective firewall access. Read it for VM requests. For ingress, verify the service port in `destination_port_range`. [Web VM template](assets/web/main.tf) requires project-scoped discovery and VM network selection. Check those capabilities first.
 - [Operations](references/operations.md) covers budgets, monitoring, storage and related resource choices. [Monitoring template](assets/monitoring/main.tf) connects a single HTTP check to a contact.
 - [Import and recovery](references/recovery.md) covers partial creation, unexpected replacement and missing read-back fields. Read before retrying a failed mutation.
 
 Templates are separate root modules. Adapt the relevant blocks to existing provider wiring and version constraints.
+
+## Look up catalog products and orders (v0.3.1)
+
+- List visible products with `data "mtncloud_catalog_items"`. Set exactly one of `code`, `id` or `name` on `mtncloud_catalog_item` and inspect its `inputs`. Prefer a code across renames. If codes are hidden, use an ID or unique exact name.
+- For a select or radio field, set `field` and one of `item_code`, `item_id` or `item_name` on `mtncloud_catalog_options`. Check group, project and dependencies if the result is empty. Only pass non-secret select, radio or checkbox values in `form_values`. They appear in URLs and Terraform state.
+- Use `mtncloud_catalog_orders` to find an existing order, then pass its inventory ID to `mtncloud_catalog_order` as `id`. The `item_id` output identifies the product. A null `execution_status` means the outcome is unknown.
+- All five are data sources. Avoid inventing a generic order resource. The `mtncloud_network_peering` resource submits its own workflow orders. Follow [peering recovery](references/recovery.md#an-uncertain-peering-order) if an order fails or times out.
 
 ## Verify changes
 

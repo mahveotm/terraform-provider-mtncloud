@@ -16,6 +16,12 @@ Check the resource ID, current status and MTN activity before retrying. A VM in 
 
 With the provisioning retry fix, an explicit current-state refusal during VM provisioning triggers a wait and at most one further delete attempt within the original `timeouts.delete`. If removal has already started, the provider polls for completion. Check the installed version before relying on this behaviour.
 
+## An uncertain peering order
+
+Check **Catalog > Inventory** using the inventory ID in the diagnostic when available. An `ORDERED` item can still have a pending or failed workflow. Membership changes can span multiple orders. Check the execution status of each and refresh the plan before retrying.
+
+If a group exists but is missing from state, confirm its design, hub and ownership before importing it. Import a full mesh by group name or a hub-and-spoke group as `name/hub_router_id`. Labels alone cannot identify the hub. During deletion, leave routers in place until the workflow succeeds and membership labels clear.
+
 ## Adopt an existing VM
 
 Check import support in the installed version. Define the destination resource first. For authorized CLI import, use the numeric VM ID, for example `terraform import mtncloud_instance.web 123` with 123 replaced by the verified ID. Import writes state. Run a normal plan against the target workspace before applying anything.
