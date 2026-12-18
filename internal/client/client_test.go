@@ -152,6 +152,16 @@ func TestErrorMappingIncludesStatusCode(t *testing.T) {
 	if !IsNotFound(err) {
 		t.Fatalf("expected not found APIError, got %T %[1]v", err)
 	}
+	if err := c.DeleteInstanceAndWait(t.Context(), 7); err != nil {
+		t.Fatalf("already absent instance: %v", err)
+	}
+	passwordClient, err := New(Config{URL: server.URL, Username: "user", Password: "password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := passwordClient.DeleteInstanceAndWait(t.Context(), 7); err == nil || !strings.Contains(err.Error(), "authenticate") {
+		t.Fatalf("OAuth 404 must not confirm deletion: %v", err)
+	}
 }
 
 func TestMutationRefusedWithHTTP200(t *testing.T) {

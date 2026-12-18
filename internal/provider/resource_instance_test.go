@@ -21,7 +21,8 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	var mu sync.Mutex
-	var vmGone, networkGone, networkConfirmed bool
+	var vmGone, vmConfirmed, networkGone, networkConfirmed bool
+	var networkVisible bool
 	var denyConfirmation bool
 	publicIP := ""
 	routerReads := 0
@@ -52,7 +53,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"networkRouters":[{"id":3,"externalNetwork":{"id":12,"name":"public"},"interfaces":[{"network":{"id":10}}]}]}`)
 		case "POST /api/instances":
-			vmGone = false
+			vmGone, vmConfirmed = false, false
 			if status != "failed" && routerReads != 2 {
 				t.Error("missing router lookup for automatic agent selection")
 			}
@@ -141,6 +142,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 				return
 			}
 			if vmGone {
+				vmConfirmed = true
 				http.NotFound(w, r)
 				return
 			}
@@ -206,16 +208,21 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 		case "POST /api/networks":
 			fmt.Fprint(w, `{"network":{"id":10}}`)
 		case "GET /api/network-types":
-			fmt.Fprint(w, `{"networkTypes":[{"id":3,"code":"private"}]}`)
+			fmt.Fprint(w, `{"networkTypes":[{"id":3,"code":"openstackPrivate"}]}`)
 		case "GET /api/networks/10":
+			if !networkVisible {
+				networkVisible = true
+				http.NotFound(w, r)
+				return
+			}
 			if networkGone {
 				networkConfirmed = true
 				http.NotFound(w, r)
 				return
 			}
-			fmt.Fprint(w, `{"network":{"id":10,"name":"net","site":{"id":1,"name":"site"},"zone":{"id":2},"zonePool":{"id":6,"name":"project"},"type":{"id":3,"code":"private"},"cidr":"10.0.0.0/24","gateway":"10.0.0.1","labels":["managed"],"dhcpServer":true}}`)
+			fmt.Fprint(w, `{"network":{"id":10,"name":"net","site":{"id":1,"name":"site"},"zone":{"id":2},"zonePool":{"id":6,"name":"project"},"type":{"id":3,"code":"openstackPrivate"},"subnets":[{"id":42}],"cidr":"10.0.0.0/24","gateway":"10.0.0.1","labels":["managed"],"dhcpServer":true}}`)
 		case "DELETE /api/networks/10":
-			if !vmGone || denyConfirmation {
+			if !vmConfirmed {
 				t.Error("network deleted before VM confirmation")
 			}
 			networkGone = true
@@ -248,7 +255,7 @@ resource "mtncloud_instance" "app" {
 }
 resource "mtncloud_network" "net" {
  name = "net"
- type = "private"
+ type = "openstackPrivate"
  cidr = "10.0.0.0/24"
  gateway = "10.0.0.1"
 }

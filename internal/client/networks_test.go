@@ -99,3 +99,27 @@ func TestGetNetworkTypeByNameFiltersOpenStack(t *testing.T) {
 		t.Fatalf("expected non-openstack type to be filtered out, got %v", err)
 	}
 }
+
+func TestWaitForNetworkSubnet(t *testing.T) {
+	t.Parallel()
+	reads := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reads++
+		n := Network{ID: 99, Status: "ok"}
+		if reads > 1 {
+			n.Subnets = []NetworkSubnet{{ID: 42}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]Network{"network": n})
+	}))
+	defer server.Close()
+	c, err := New(Config{URL: server.URL, Token: "test-token", Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	n, err := c.WaitForNetworkSubnet(ctx, 99)
+	if err != nil || len(n.Subnets) != 1 || n.Subnets[0].ID != 42 {
+		t.Fatalf("expected delayed subnet 42, got %+v, err %v", n, err)
+	}
+}

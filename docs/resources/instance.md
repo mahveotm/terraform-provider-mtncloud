@@ -106,6 +106,15 @@ Reading the instance and its managed security group membership still requires
 permission. A timeout includes the last observed status. Review the activity in
 MTN Cloud and the next Terraform plan before retrying.
 
+## Confirming deletion
+
+Terraform waits for MTN to return HTTP 404 for the instance before releasing
+its dependencies. A VM in `pendingRemoval` still exists. If deletion times
+out or MTN denies the confirmation read, Terraform keeps the instance in
+state. Check its activity and permissions, then retry the destroy. If the
+VM is already being removed, the provider resumes checking its status.
+The default `timeouts.delete` is 20 minutes.
+
 ## Additional networks and storage
 
 Each secondary network must be active and in the same cloud, group and project
