@@ -21,17 +21,23 @@ type lbReply struct {
 		Tags []string
 	}
 	Result struct {
-		LoadBalancer  *LBObject
-		LoadBalancers []lbObjectID
-		Total         *int
-		CanManage     bool
-		Steps         []struct {
+		FloatingIP      *PublicIP  `json:"floatingip"`
+		FloatingIPPools []LBIPPool `json:"floatingIpPools"`
+		LoadBalancer    *LBObject
+		LoadBalancers   []lbObjectID
+		Total           *int
+		CanManage       bool
+		Steps           []struct {
 			Kind, ID         string
 			Created, Applied bool
 		}
 	}
 }
-type lbObjectID struct{ ID string }
+type lbObjectID struct {
+	ID       string
+	Floating string `json:"vip_floating"`
+	Known    bool   `json:"vip_floating_known"`
+}
 
 type lbJob struct {
 	ID      int64

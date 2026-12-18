@@ -38,7 +38,7 @@ func (r *loadBalancerPoolResource) Schema(_ context.Context, _ resource.SchemaRe
 		"load_balancer_id":    lbFixed("Parent load balancer ID."),
 		"id":                  computedIDAttribute("Cloud identifier."),
 		"name":                schema.StringAttribute{Required: true, Description: "Display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
-		"protocol":            lbFixed("Protocol, HTTP or TCP.", "HTTP", "TCP"),
+		"protocol":            lbFixed("Protocol, HTTP, HTTPS or TCP.", "HTTP", "HTTPS", "TCP"),
 		"algorithm":           schema.StringAttribute{Required: true, Description: "Distribution algorithm.", Validators: []validator.String{stringvalidator.OneOf("ROUND_ROBIN", "LEAST_CONNECTIONS", "SOURCE_IP")}},
 		"enabled":             schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Allow traffic. Defaults to true."},
 		"operating_status":    schema.StringAttribute{Computed: true, Description: "Observed operational status."},

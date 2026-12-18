@@ -15,6 +15,7 @@ type Reference struct {
 }
 
 var referenceRoutes = map[string][2]string{
+	"ssl_certificates":     {"/certificates", "certificates"},
 	"groups":               {"/groups", "groups"},
 	"security_groups":      {"/security-groups", "securityGroups"},
 	"network_subnets":      {"/subnets", "subnets"},

@@ -19,6 +19,7 @@ type LBRef struct {
 }
 
 type LBObject struct {
+	TLSRef                                        string `json:"default_tls_container_ref"`
 	ID, Name, Protocol, Address, Type             string
 	Enabled                                       bool   `json:"admin_state_up"`
 	Status                                        string `json:"provisioning_status"`
@@ -261,6 +262,9 @@ func (r lbReply) createdID(kind, requestID string) string {
 // A single editor accepts one write at a time. Hold the lock until a fresh
 // snapshot confirms the object, including the absence of a deleted piece.
 func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, input LBSpec) (*LBObject, error) {
+	if ref.Kind == "listener" && verb != "delete" && ((input.Protocol == "TERMINATED_HTTPS") != (input.TLSRef != "")) {
+		return nil, fmt.Errorf("TERMINATED_HTTPS requires a certificate reference and other protocols forbid it")
+	}
 	spec := input.payload(ref.Kind, verb)
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Minute)
 	defer cancel()
@@ -353,6 +357,7 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 }
 
 type LBSpec struct {
+	TLSRef                                                  string
 	Name, Protocol, Algorithm, Address, Type, DefaultPoolID string
 	Enabled                                                 bool
 	Port, Weight, Delay, Timeout, MaxRetries                int64
@@ -366,6 +371,9 @@ func (s LBSpec) payload(kind, verb string) map[string]any {
 	switch kind {
 	case "listener":
 		m["defaultPoolId"] = s.DefaultPoolID
+		if s.TLSRef != "" {
+			m["defaultTlsContainerRef"] = s.TLSRef
+		}
 	case "pool":
 		m["algorithm"] = s.Algorithm
 	case "member":
@@ -407,7 +415,7 @@ func (s LBSpec) matches(kind string, x *LBObject) bool {
 	}
 	switch kind {
 	case "listener":
-		return s.Protocol == x.Protocol && s.Port == x.Port && s.DefaultPoolID == x.DefaultPoolID
+		return s.TLSRef == x.TLSRef && s.Protocol == x.Protocol && s.Port == x.Port && s.DefaultPoolID == x.DefaultPoolID
 	case "pool":
 		return s.Protocol == x.Protocol && s.Algorithm == x.Algorithm
 	case "member":
