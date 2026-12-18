@@ -216,6 +216,11 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewGroupDataSource,
+		NewCatalogItemsDataSource,
+		NewCatalogItemDataSource,
+		NewCatalogOptionsDataSource,
+		NewCatalogOrdersDataSource,
+		NewCatalogOrderDataSource,
 		NewProjectDataSource,
 		NewProjectsDataSource,
 		NewPlansDataSource,
