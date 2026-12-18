@@ -8,10 +8,17 @@ import (
 	"strings"
 )
 
-// The standalone MySQL VM workflow is distinct from managed database MDBS001.
-const MySQLCode = "MySQLINST01"
+// DatabaseEngine identifies standalone VM workflows only. The managed
+// database service (MDBS001) has a different order and ownership contract.
+type DatabaseEngine string
 
-type MySQLInput struct {
+const (
+	MySQL      DatabaseEngine = "MySQLINST01"
+	PostgreSQL DatabaseEngine = "PoSQLINST01"
+	MariaDB    DatabaseEngine = "MariaDB2378"
+)
+
+type DatabaseInput struct {
 	CatalogVMInput
 	DatabaseName, DatabaseUser, DatabasePassword                  string
 	AllowedCIDRs                                                  []string
@@ -21,7 +28,7 @@ type MySQLInput struct {
 
 // The console form can default to all IPv4 hosts. Always send explicit,
 // canonical network prefixes in the comma-separated format MTN expects.
-func MySQLHosts(cidrs []string) (string, error) {
+func DatabaseHosts(cidrs []string) (string, error) {
 	if len(cidrs) == 0 {
 		return "", fmt.Errorf("supply at least one client network in allowed_cidrs")
 	}
@@ -36,8 +43,8 @@ func MySQLHosts(cidrs []string) (string, error) {
 	return strings.Join(slices.Compact(hosts), ", "), nil
 }
 
-func (c *Client) MySQLOrder(ctx context.Context, in MySQLInput) (CatalogOrderRequest, error) {
-	hosts, err := MySQLHosts(in.AllowedCIDRs)
+func (c *Client) DatabaseOrder(ctx context.Context, engine DatabaseEngine, in DatabaseInput) (CatalogOrderRequest, error) {
+	hosts, err := DatabaseHosts(in.AllowedCIDRs)
 	if err != nil {
 		return CatalogOrderRequest{}, err
 	}
@@ -50,7 +57,18 @@ func (c *Client) MySQLOrder(ctx context.Context, in MySQLInput) (CatalogOrderReq
 	if in.PasswordExpiryDays != nil && *in.PasswordExpiryDays < 0 {
 		return CatalogOrderRequest{}, fmt.Errorf("password_expiry_days cannot be negative")
 	}
-	order, err := c.catalogVMOrder(ctx, MySQLCode, "mysqlVersion", in.CatalogVMInput)
+	var versionKey string
+	switch engine {
+	case MySQL:
+		versionKey = "mysqlVersion"
+	case PostgreSQL:
+		versionKey = "pgVersion"
+	case MariaDB:
+		versionKey = "mariadbVersion"
+	default:
+		return CatalogOrderRequest{}, fmt.Errorf("unsupported standalone database product")
+	}
+	order, err := c.catalogVMOrder(ctx, string(engine), versionKey, in.CatalogVMInput)
 	if err != nil {
 		return CatalogOrderRequest{}, err
 	}

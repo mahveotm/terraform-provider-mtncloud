@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Preview standalone PostgreSQL and MariaDB orders with
+  `mtncloud_postgresql_order` and `mtncloud_mariadb_order`. Choose a version
+  and explicit client CIDRs. TLS is required by default. Supply database
+  passwords through engine-specific environment variables.
+  These billable, order-only previews track inventory receipts. Destroy
+  requires `allow_forget` and only removes the receipt from Terraform state.
+  Remove the service separately in MTN Cloud to stop charges.
+- Boost Cache, MySQL, PostgreSQL and MariaDB orders now expose
+  `provisioning_status` alongside MTN’s raw `execution_status`. A running VM
+  confirms infrastructure delivery. Verify service connectivity separately.
+
 ### Fixed
+
+- Detect provisioning rejections inside completed workflow events, even
+  when MTN reports success. Creation requires a uniquely linked running VM.
+  If verification fails, Terraform retains the receipt for recovery. Import
+  and refresh warn about failed or unverified orders without resubmitting.
 
 - New enabled `mtncloud_security_group_rule` resources use MTN’s Security
   Groups workflow and verify cloud inventory on creation and removal.
