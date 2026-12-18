@@ -41,3 +41,13 @@ resource "mtncloud_wiki_page" "runbook" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the wiki page.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_wiki_page.runbook 123
+```

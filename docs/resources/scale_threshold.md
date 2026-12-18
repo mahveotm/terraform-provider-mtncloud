@@ -53,3 +53,13 @@ resource "mtncloud_scale_threshold" "web_cpu" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the scale threshold.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_scale_threshold.web_cpu 123
+```

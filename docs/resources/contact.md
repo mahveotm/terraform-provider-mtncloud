@@ -37,3 +37,13 @@ resource "mtncloud_contact" "oncall" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the contact.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_contact.oncall 123
+```

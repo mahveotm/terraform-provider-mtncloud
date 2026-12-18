@@ -47,3 +47,13 @@ resource "mtncloud_role" "operators" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the role.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_role.operators 123
+```

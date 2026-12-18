@@ -39,3 +39,13 @@ resource "mtncloud_environment" "production" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the environment.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_environment.production 123
+```

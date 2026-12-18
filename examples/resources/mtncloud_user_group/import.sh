@@ -1,0 +1,1 @@
+terraform import mtncloud_user_group.platform 123

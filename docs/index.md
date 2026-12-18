@@ -71,3 +71,11 @@ variable "mtncloud_token" {
 - `token_file` (String) Path to a file containing one bearer token. Re-read once on HTTP 401. May also be set with MTN_CLOUD_TOKEN_FILE.
 - `url` (String) MTN Cloud console URL. May also be set with MTN_CLOUD_URL.
 - `username` (String) MTN Cloud username for password authentication. May also be set with MTN_CLOUD_USERNAME.
+
+## Guides
+
+- [First plan and authentication](guides/getting-started)
+- [Import existing infrastructure](guides/adoption)
+- [Networking](guides/networking)
+- [Recovery and troubleshooting](guides/recovery)
+- [Lifecycle and verification matrix](guides/support)
