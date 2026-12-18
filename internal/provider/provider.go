@@ -191,6 +191,7 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 	}
 	resp.DataSourceData = data
 	resp.ResourceData = data
+	resp.ActionData = data
 }
 
 func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -232,6 +233,8 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewWorkflowResource,
 		NewExecuteScheduleResource,
 		NewPowerScheduleResource,
+		NewBackupJobResource,
+		NewSnapshotResource,
 		NewInstancePowerScheduleResource,
 		NewJobResource,
 		NewRoleResource,
@@ -258,6 +261,12 @@ func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.Da
 		reference("virtual_images"),
 		reference("datastores"),
 		reference("storage_volumes"),
+		reference("backup_jobs"),
+		reference("backups"),
+		reference("backup_types"),
+		reference("backup_results"),
+		reference("backup_restores"),
+		reference("instance_snapshots"),
 		reference("storage_volume_type"),
 		reference("storage_volume_types"),
 		reference("load_balancers"),

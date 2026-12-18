@@ -38,6 +38,7 @@ type Config struct {
 }
 
 type Client struct {
+	recovery   *recoveryGuard
 	lbTaskID   *atomic.Int64
 	lbWrites   chan struct{}
 	powerGate  chan struct{}
@@ -78,6 +79,7 @@ func New(config Config) (*Client, error) {
 		lbTaskID:  new(atomic.Int64),
 		lbWrites:  make(chan struct{}, 1),
 		powerGate: make(chan struct{}, 1),
+		recovery:  &recoveryGuard{pending: map[int64]bool{}},
 		baseURL:   baseURL,
 		apiURL:    baseURL + "/api",
 		token:     config.Token,

@@ -1,0 +1,1 @@
+terraform import mtncloud_instance_snapshot.before_upgrade 123/456
