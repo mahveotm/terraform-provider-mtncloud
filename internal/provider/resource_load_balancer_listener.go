@@ -15,6 +15,7 @@ import (
 
 type loadBalancerListenerResource struct{ resourceBase }
 type loadBalancerListenerResourceModel struct {
+	TLSRef          types.String `tfsdk:"tls_certificate_ref"`
 	NetworkID       types.Int64  `tfsdk:"network_id"`
 	LoadBalancerID  types.String `tfsdk:"load_balancer_id"`
 	ID              types.String `tfsdk:"id"`
@@ -39,7 +40,8 @@ func (r *loadBalancerListenerResource) Schema(_ context.Context, _ resource.Sche
 		"load_balancer_id":    lbFixed("Parent load balancer ID."),
 		"id":                  computedIDAttribute("Cloud identifier."),
 		"name":                schema.StringAttribute{Required: true, Description: "Display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
-		"protocol":            lbFixed("Protocol, HTTP or TCP.", "HTTP", "TCP"),
+		"protocol":            lbFixed("HTTP, TCP, HTTPS passthrough or TERMINATED_HTTPS.", "HTTP", "TCP", "HTTPS", "TERMINATED_HTTPS"),
+		"tls_certificate_ref": schema.StringAttribute{Optional: true, Description: "Console TLS container reference required only for TERMINATED_HTTPS. Rotate by changing the reference. A numeric certificate inventory ID is not a TLS container reference.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		"port":                lbPort(),
 		"default_pool_id":     schema.StringAttribute{Required: true, Description: "Destination pool ID.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		"enabled":             schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Allow traffic. Defaults to true."},
@@ -53,11 +55,12 @@ func (d loadBalancerListenerResourceModel) ref() client.LBRef {
 }
 
 func (d loadBalancerListenerResourceModel) input() client.LBSpec {
-	return client.LBSpec{Name: d.Name.ValueString(), Protocol: d.Protocol.ValueString(), Port: d.Port.ValueInt64(), DefaultPoolID: d.DefaultPoolID.ValueString(), Enabled: d.Enabled.ValueBool()}
+	return client.LBSpec{TLSRef: d.TLSRef.ValueString(), Name: d.Name.ValueString(), Protocol: d.Protocol.ValueString(), Port: d.Port.ValueInt64(), DefaultPoolID: d.DefaultPoolID.ValueString(), Enabled: d.Enabled.ValueBool()}
 }
 
 func (d *loadBalancerListenerResourceModel) set(x *client.LBObject) {
 	d.ID = types.StringValue(x.ID)
+	d.TLSRef = optionalString(x.TLSRef)
 	d.Name = types.StringValue(x.Name)
 	d.Protocol = types.StringValue(x.Protocol)
 	d.Port = types.Int64Value(x.Port)
@@ -77,6 +80,7 @@ func (r *loadBalancerListenerResource) Create(ctx context.Context, req resource.
 	if err != nil {
 		if x != nil {
 			d.ID = types.StringValue(x.ID)
+			d.TLSRef = optionalString(x.TLSRef)
 			d.Status = types.StringNull()
 			d.OperatingStatus = types.StringNull()
 			resp.Diagnostics.Append(resp.State.Set(ctx, &d)...)
@@ -137,4 +141,15 @@ func (r *loadBalancerListenerResource) Delete(ctx context.Context, req resource.
 
 func (r *loadBalancerListenerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importLB(ctx, req, resp, "load_balancer_id", "id")
+}
+
+func (r *loadBalancerListenerResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var d loadBalancerListenerResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &d)...)
+	if d.Protocol.IsUnknown() || d.TLSRef.IsUnknown() {
+		return
+	}
+	if (d.Protocol.ValueString() == "TERMINATED_HTTPS") != !d.TLSRef.IsNull() {
+		resp.Diagnostics.AddError("Invalid TLS configuration", "Set tls_certificate_ref only and always for TERMINATED_HTTPS.")
+	}
 }

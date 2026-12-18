@@ -195,6 +195,8 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 
 func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		func() resource.Resource { return &sslCertificate{} },
+		func() resource.Resource { return &publicBinding{} },
 		NewInstanceResource,
 		NewInstanceSettingsResource,
 		NewNetworkResource,
@@ -238,6 +240,9 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 
 func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		func() datasource.DataSource { return &publicPools{} },
+		reference("ssl_certificate"),
+		reference("ssl_certificates"),
 		NewGroupDataSource,
 		reference("groups"),
 		reference("security_groups"),

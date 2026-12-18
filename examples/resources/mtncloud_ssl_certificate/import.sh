@@ -1,0 +1,1 @@
+terraform import mtncloud_ssl_certificate.site 123
