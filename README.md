@@ -34,6 +34,13 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
   [Member groups](docs/resources/load_balancer_member_group.md) register
   an instance or cluster role in a pool.
 
+### Backup and storage
+
+- [Schedule backups and recover a stopped VM](docs/guides/snapshot-recovery.md).
+  Assign sources separately. The explicit restore action requires Terraform 1.14+.
+- [Manage independent block storage](docs/guides/block-storage.md) on eligible
+  storage servers. Review the preview limitations before planning a migration.
+
 ### Service catalog
 
 - [MongoDB](docs/resources/mongodb_order.md) requires authentication, TLS
@@ -133,7 +140,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.1"
+      version = "~> 0.6.2"
     }
   }
 }

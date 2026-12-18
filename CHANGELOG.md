@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-18
+
+### Added
+
+- Schedule backup jobs with `mtncloud_backup_job` and manage retention.
+  Assign sources separately in MTN. Discover backup types, jobs, backups,
+  results and restore activity through five new data sources.
+- Discover and capture VM recovery points with `mtncloud_instance_snapshots`
+  and `mtncloud_instance_snapshot`. The `mtncloud_restore_snapshot` action
+  requires Terraform 1.14+, a stopped VM and explicit confirmation.
+  Acknowledgement confirms submission only. Verify completion in MTN.
+- Preview independent block volumes and HVM attachments with
+  `mtncloud_volume` and `mtncloud_volume_attachment`. Detach before growth.
+  Automatic replacement and shrinking are blocked. Apply the exact
+  `delete_volume_id` separately to authorize permanent deletion.
+- Discover storage servers and individual volumes. Volume inventory now
+  reports size, type, boot disk status, resize capability and encryption
+  when MTN provides them.
+
+### Verification limits
+
+- Live checks covered job scheduling, retention, import, removal, snapshot
+  discovery and disk inventory. The tenant price policy prevented a
+  dedicated snapshot VM, and no eligible block storage server was visible.
+  Snapshot creation, rollback submission and successful independent
+  volume writes were exercised with a simulated API.
+
 ## [0.6.1] - 2026-12-18
 
 ### Fixed
@@ -497,7 +524,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...v0.5.0
