@@ -196,6 +196,22 @@ func TestMutationRefusedWithHTTP200(t *testing.T) {
 	}
 }
 
+func TestPricePolicyRefusalOmitsEchoedFields(t *testing.T) {
+	w := httptest.NewRecorder()
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.WriteString(`{"msg":"refused","errors":{"policyErrorMessage":"Requested resources will exceed price policy limits by NGN12,345.67","servicePlan":"private"}}`)
+	resp := w.Result()
+	defer resp.Body.Close()
+	err := decodeResponse(resp, nil)
+	if err == nil || !strings.Contains(err.Error(), "NGN 12,345.67") || !strings.Contains(err.Error(), "over the limit") || strings.Contains(err.Error(), "private") {
+		t.Fatalf("unexpected price refusal: %v", err)
+	}
+	message := extractMessage(map[string]any{"errors": map[string]any{"policyErrorMessage": "Price policy refused private request"}})
+	if !strings.Contains(message, "price policy") || strings.Contains(message, "private") {
+		t.Fatalf("unexpected price refusal without an amount: %s", message)
+	}
+}
+
 func TestForbiddenDiagnostics(t *testing.T) {
 	for _, tc := range []struct {
 		kind                  ForbiddenKind

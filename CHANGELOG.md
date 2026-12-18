@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report the amount over the limit for recognized MTN price policy
+  refusals during VM creation and omit raw validation fields.
 - Retry throttled identity checks before using an initial or renewed token.
   Guarded requests wait one minute on HTTP 429 when MTN omits `Retry-After`.
 - When MTN hides all product codes, standalone database and Boost Cache

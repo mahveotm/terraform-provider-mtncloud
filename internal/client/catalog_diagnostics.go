@@ -4,13 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 )
-
-// MTN can return ORDERED for a failed workflow. Execution events may contain
-// credentials and entire request bodies. Only extract allowlisted facts.
-var priceOverage = regexp.MustCompile(`(?i)\bexceed(?:s|ed)?\s+price\s+policy\s+limits?\s+by\s+(NGN|USD)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})\b`)
 
 // Keep only safe evidence. Event text may include the entire form and password.
 type catalogEvidence struct {
@@ -167,8 +162,8 @@ func catalogEventResult(output string, evidence *catalogEvidence) (bool, string)
 }
 
 func catalogFailureReason(text string) string {
-	if match := priceOverage.FindStringSubmatch(text); match != nil {
-		return fmt.Sprintf("The request exceeded the price policy limit by %s %s. This is the amount over the limit. The service price is unknown. Check for partial resources and resolve the spending limit before submitting another order.", strings.ToUpper(match[1]), match[2])
+	if message := pricePolicyMessage(text); message != "" {
+		return message
 	}
 	if strings.Contains(text, "API request failed with HTTP status 400") {
 		return "MTN rejected a workflow request (HTTP 400). Check the submitted settings and Catalog > Inventory for partial resources before retrying."
