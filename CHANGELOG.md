@@ -57,9 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The Terraform skill now distinguishes spending limits from budget targets,
-  covers recovery after partial creation or interrupted deletion, and accepts
-  networks reporting `ok` or `active` in the web template.
+- The Terraform skill checks prices and remaining spending allowances before
+  billable changes. It flags unverified costs when access is restricted and
+  treats unresolved price-policy rejections as blockers. A configured budget
+  alone does not establish available funding.
+- The skill highlights possible access interruptions during firewall rule
+  replacement and covers recovery after partial creation or interrupted
+  deletion. Its web template accepts networks reporting `ok` or `active`.
 - The automated provisioning and scheduled batch examples now load shell
   scripts from a pinned GitHub commit. This avoids sending inline shell
   commands through MTN's web application firewall. The task runner needs
