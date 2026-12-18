@@ -100,6 +100,9 @@ func TestCreateInstancePayloadMatchesProvisioningShape(t *testing.T) {
 			t.Error("empty tags must be omitted")
 		}
 		config := payload["config"].(map[string]any)
+		if payload["taskSetId"] != float64(42) || instance["workflow"] != nil {
+			t.Error("expected the provisioning workflow as a top-level taskSetId")
+		}
 		if instance["name"] != "web-01" || instance["cloud"] != nil || payload["zoneId"] != float64(4) || payload["copies"] != float64(1) || payload["layoutSize"] != float64(1) {
 			t.Fatalf("unexpected instance payload: %#v", instance)
 		}
@@ -117,9 +120,11 @@ func TestCreateInstancePayloadMatchesProvisioningShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	workflowID := int64(42)
 	created, err := c.ProvisionInstance(context.Background(), CreateInstanceInput{
-		Name:    "web-01",
-		CloudID: 4, NetworkID: 295, RootVolumeBytes: 10 << 30,
+		WorkflowID: &workflowID,
+		Name:       "web-01",
+		CloudID:    4, NetworkID: 295, RootVolumeBytes: 10 << 30,
 		Type:             "MTN-CS10",
 		GroupID:          621,
 		LayoutID:         327,
