@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ports for ICMP and ICMPv6.
 - Check ICMP reachability with `type = "PING"` on a load balancer health
   monitor. Use HTTP or TCP for application health.
+- Define weekly VM power schedules with `mtncloud_power_schedule` and
+  manage assignments with `mtncloud_instance_power_schedule`. Schedules
+  start disabled. Import existing assignments before changing them.
 
 ### Fixed
 
