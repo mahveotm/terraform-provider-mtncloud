@@ -65,7 +65,23 @@ func (c *Client) CreateNetworkDomain(ctx context.Context, input NetworkDomainInp
 }
 
 func (c *Client) GetNetworkDomain(ctx context.Context, id int64) (*NetworkDomain, error) {
-	return getByID[NetworkDomain](c, ctx, fmt.Sprintf("/networks/domains/%d", id), "networkDomain")
+	domain, err := getByID[NetworkDomain](c, ctx, fmt.Sprintf("/networks/domains/%d", id), "networkDomain")
+	if !IsNotFound(err) {
+		return domain, err
+	}
+
+	// MTN can list a shared domain while returning 404 for its detail URL.
+	// Confirm absence by ID before Terraform removes it from state.
+	domains, listErr := listInventory(c, ctx, "/networks/domains", "networkDomains", func(d *NetworkDomain) int64 { return d.ID })
+	if listErr != nil {
+		return nil, fmt.Errorf("cannot verify network domain %d in the domain list: %w", id, listErr)
+	}
+	for i := range domains {
+		if domains[i].ID == id {
+			return &domains[i], nil
+		}
+	}
+	return nil, err
 }
 
 func (c *Client) GetNetworkDomainByName(ctx context.Context, name string) (*NetworkDomain, error) {
