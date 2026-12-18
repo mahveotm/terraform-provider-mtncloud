@@ -18,8 +18,8 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 	t.Setenv("MTN_CLOUD_USERNAME", "")
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
 	var mu sync.Mutex
-	var members []int64
-	var deletes, readsAfterDelete int
+	var members, pending []int64
+	var deletes, readsAfterDelete, adds, checks int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -91,7 +91,10 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 				if cfg.PcxGroup != "office" {
 					t.Errorf("wrong group: %+v", cfg)
 				}
-				members = append(members, cfg.PcxRouters...)
+				adds++
+				pending = cfg.PcxRouters
+				fmt.Fprint(w, `{"order":{"items":[{"id":13}]}}`)
+				return
 			case "remove":
 				if cfg.PcxGroup != "office" || len(cfg.PcxRouters) != 1 || cfg.PcxRouters[0] != 3 {
 					t.Errorf("unexpected removal: %+v", cfg)
@@ -106,6 +109,20 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 				t.Errorf("unexpected order: %+v", cfg)
 			}
 			fmt.Fprint(w, `{"order":{"items":[{"id":12}]}}`)
+		case "GET /api/catalog/items/13":
+			checks++
+			switch checks {
+			case 1:
+				http.Error(w, "unavailable", http.StatusForbidden)
+			case 2:
+				http.NotFound(w, r)
+			default:
+				// The workflow succeeds one refresh before the router labels converge.
+				if checks == 4 {
+					members = append(members, pending...)
+				}
+				fmt.Fprint(w, `{"item":{"id":13,"execution":{"status":"success"}}}`)
+			}
 		case "GET /api/catalog/items/12":
 			fmt.Fprint(w, `{"item":{"id":12,"execution":{"status":"success"}}}`)
 		default:
@@ -134,12 +151,19 @@ data "mtncloud_network_peering" "office" {
 	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: []resource.TestStep{
 		{Config: strings.Replace(config("1,2,3"), "hub_router_id = 2", "hub_router_id = 3", 1), PlanOnly: true, ExpectError: regexp.MustCompile("unavailable in the current")},
 		{Config: config("1,2")},
+		{Config: config("1,2,3"), ExpectError: regexp.MustCompile("cannot verify catalog item 13")},
+		{RefreshState: true, ExpectError: regexp.MustCompile("catalog item 13 .*pending")},
+		{RefreshState: true, ExpectError: regexp.MustCompile("workflow completed")},
+		{RefreshState: true, Check: resource.TestCheckResourceAttr("mtncloud_network_peering.office", "router_ids.#", "3")},
 		{Config: config("1,2,3"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "3")},
 		{Config: config("1,2"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "2")},
 		{ResourceName: "mtncloud_network_peering.office", ImportState: true, ImportStateId: "office/2", ImportStateVerify: true},
 	}})
 	mu.Lock()
 	defer mu.Unlock()
+	if adds != 1 || checks != 4 {
+		t.Fatalf("expected one add and three recovery reads, got %d and %d checks", adds, checks)
+	}
 	if deletes != 1 || readsAfterDelete < 2 {
 		t.Fatalf("expected one delete followed by label confirmation, got %d deletes and %d reads", deletes, readsAfterDelete)
 	}

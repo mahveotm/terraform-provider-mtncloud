@@ -107,13 +107,13 @@ func (r *networkPeeringResource) ValidateConfig(ctx context.Context, req resourc
 	}
 }
 func (r *networkPeeringResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	r.apply(ctx, req.Plan, true, &resp.State, &resp.Diagnostics)
+	r.apply(ctx, req.Plan, nil, resp.Private, &resp.State, &resp.Diagnostics)
 }
 func (r *networkPeeringResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	r.apply(ctx, req.Plan, false, &resp.State, &resp.Diagnostics)
+	r.apply(ctx, req.Plan, &req.State, resp.Private, &resp.State, &resp.Diagnostics)
 }
 
-func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, create bool, state *tfsdk.State, d *diag.Diagnostics) {
+func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, prior *tfsdk.State, private peeringPrivate, state *tfsdk.State, d *diag.Diagnostics) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 	var m peeringModel
@@ -127,19 +127,21 @@ func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, cre
 	if d.HasError() {
 		return
 	}
-	name := m.Name.ValueString()
-	have, nets, err := r.client.GetPeering(ctx, name)
-	if err != nil {
-		opError(d, "Read", "Network Peering", err)
-		return
-	}
-	if create && len(nets) > 0 {
-		d.AddError("Peering group exists", "Import the existing group or choose a different name.")
-		return
-	}
-	if !create && len(nets) == 0 {
-		d.AddError("Peering group missing", "Refresh the plan before changing membership.")
-		return
+	create := prior == nil
+	var have []int64
+	if !create {
+		if blockPendingPeering(ctx, private, d) {
+			return
+		}
+		var old peeringModel
+		d.Append(prior.Get(ctx, &old)...)
+		if d.HasError() {
+			return
+		}
+		d.Append(old.Routers.ElementsAs(ctx, &have, false)...)
+		if d.HasError() {
+			return
+		}
 	}
 	m.ID = m.Name
 	batches, err := m.batches(create, have, want)
@@ -148,15 +150,22 @@ func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, cre
 		return
 	}
 	for _, batch := range batches {
-		if err := r.client.OrderPeering(ctx, batch.config); err != nil {
+		pending, err := r.client.OrderPeering(ctx, batch.config, have, batch.members)
+		if err != nil {
+			if pending != nil {
+				savePeering(ctx, private, pending, d)
+				if pending.Action == "create" {
+					// Keep only the identity until MTN confirms membership.
+					m.Routers = types.SetNull(types.Int64Type)
+					d.Append(state.Set(context.WithoutCancel(ctx), &m)...)
+				}
+			}
 			opError(d, "Change", "Network Peering", err)
 			return
 		}
+		have = batch.members
 		// Preserve progress if a later order fails.
-		var diags diag.Diagnostics
-		m.Routers, diags = types.SetValueFrom(ctx, types.Int64Type, batch.members)
-		d.Append(diags...)
-		d.Append(state.Set(ctx, &m)...)
+		m.setMembers(ctx, have, state, d)
 		if d.HasError() {
 			return
 		}
@@ -188,6 +197,7 @@ func routersExcept(ids, exclude []int64) []int64 {
 
 func (m peeringModel) batches(create bool, have, want []int64) ([]peeringBatch, error) {
 	name := m.Name.ValueString()
+	have = slices.Clone(have)
 	added := routersExcept(want, have)
 	removed := routersExcept(have, want)
 	slices.Sort(added)
@@ -280,6 +290,9 @@ func (r *networkPeeringResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if r.recoverPeering(ctx, m, resp) {
+		return
+	}
 	ids, nets, err := r.client.GetPeering(ctx, m.ID.ValueString())
 	if err != nil {
 		opError(&resp.Diagnostics, "Read", "Network Peering", err)
@@ -289,8 +302,7 @@ func (r *networkPeeringResource) Read(ctx context.Context, req resource.ReadRequ
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	m.Routers, _ = types.SetValueFrom(ctx, types.Int64Type, ids)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	m.setMembers(ctx, ids, &resp.State, &resp.Diagnostics)
 }
 
 func (r *networkPeeringResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -301,7 +313,19 @@ func (r *networkPeeringResource) Delete(ctx context.Context, req resource.Delete
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	if err := r.client.OrderPeering(ctx, map[string]any{"pcxAction": "delete", "pcxGroup": m.ID.ValueString()}); err != nil {
+	if blockPendingPeering(ctx, resp.Private, &resp.Diagnostics) {
+		return
+	}
+	var have []int64
+	resp.Diagnostics.Append(m.Routers.ElementsAs(ctx, &have, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	pending, err := r.client.OrderPeering(ctx, map[string]any{"pcxAction": "delete", "pcxGroup": m.ID.ValueString()}, have, nil)
+	if err != nil {
+		if pending != nil {
+			savePeering(ctx, resp.Private, pending, &resp.Diagnostics)
+		}
 		opError(&resp.Diagnostics, "Delete", "Network Peering", err)
 	}
 }
@@ -313,10 +337,28 @@ func (r *networkPeeringResource) ImportState(ctx context.Context, req resource.I
 		resp.Diagnostics.AddError("Invalid peering import ID", fmt.Sprintf("Expected name or name/hub_router_id, got %q.", req.ID))
 		return
 	}
-	m := peeringModel{Routers: types.SetNull(types.Int64Type), Name: types.StringValue(name), ID: types.StringValue(name), Design: types.StringValue(fullMesh)}
+	members, nets, readErr := r.client.GetPeering(ctx, name)
+	if readErr != nil {
+		opError(&resp.Diagnostics, "Import", "Network Peering", readErr)
+		return
+	}
+	if len(nets) == 0 || len(members) == 0 || (hasHub && !slices.Contains(members, id)) {
+		resp.Diagnostics.AddError("Cannot verify peering import", "Confirm the group is visible and any specified hub belongs to its router membership.")
+		return
+	}
+	m := peeringModel{Name: types.StringValue(name), ID: types.StringValue(name), Design: types.StringValue(fullMesh)}
 	if hasHub {
 		m.Design = types.StringValue(hubAndSpoke)
 		m.Hub = types.Int64Value(id)
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	m.setMembers(ctx, members, &resp.State, &resp.Diagnostics)
+}
+
+func (m peeringModel) setMembers(ctx context.Context, ids []int64, state *tfsdk.State, d *diag.Diagnostics) {
+	var diags diag.Diagnostics
+	m.Routers, diags = types.SetValueFrom(ctx, types.Int64Type, ids)
+	d.Append(diags...)
+	if !d.HasError() {
+		d.Append(state.Set(ctx, &m)...)
+	}
 }
