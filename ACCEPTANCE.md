@@ -3,7 +3,7 @@
 Run `make acceptance` with Python 3, Terraform, Go and a dedicated test tenant.
 Set either `MTN_CLOUD_TOKEN_FILE` or `MTN_CLOUD_TOKEN`. Use a short-lived
 credential with catalog read and monitoring group permissions. The command
-checks required field names for four products without submitting orders.
+checks required field names for six products without submitting orders.
 It then runs one existing Terraform acceptance test. This creates one
 empty monitoring group, changes its threshold, renames it, checks import,
 destroys it and checks the inventory for both names. It creates no VMs,
@@ -25,6 +25,6 @@ both exact names in Monitoring, verify the group ID, creation time and
 empty membership against this run, then remove only the confirmed test
 group. Verify both names are absent. Never sweep a tenant by prefix.
 If names never printed, check credentials and catalog permissions, then
-verify the four product forms against the provider. Run the focused test
+verify the six product forms against the provider. Run the focused test
 locally with verbose output only in a protected environment. Treat its
 output as sensitive.

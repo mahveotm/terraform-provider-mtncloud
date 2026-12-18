@@ -134,7 +134,7 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 	known := true
 	for key, v := range after {
 		switch key {
-		case "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
+		case "app_id", "instance_ids", "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
 			continue
 		}
 		if !v.IsFullyKnown() {
@@ -230,6 +230,10 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		opError(d, "Submit", r.label+" Order", err)
 		return
 	}
+	if db, ok := model.(*managedDBModel); ok {
+		db.App = types.Int64Null()
+		db.Members = types.ListNull(types.Int64Type)
+	}
 	m.Product = types.Int64Value(order.ProductID)
 	m.Status, m.Execution = types.StringNull(), types.StringNull()
 	m.VM, m.Receipt, m.Original = types.Int64Null(), types.Int64Null(), types.Int64Null()
@@ -244,6 +248,19 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	if d.HasError() {
+		return
+	}
+	if db, ok := model.(*managedDBModel); ok {
+		item, err := r.client.WaitForCatalogExecution(ctx, id)
+		if item != nil && r.observe(m, item, d) {
+			if err == nil {
+				err = db.delivery(ctx, r.client, item, true)
+			}
+			d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
+		}
+		if err != nil {
+			opError(d, "Confirm", r.label, err)
+		}
 		return
 	}
 	item, result := r.client.WaitForCatalogVM(ctx, id, m.Name.ValueString(), m.Network.ValueInt64())
@@ -312,7 +329,13 @@ func (r *vmOrderResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 	if r.observe(m, item, d) {
-		r.verify(ctx, m, item, d)
+		if db, ok := model.(*managedDBModel); ok {
+			if err := db.delivery(ctx, r.client, item, false); err != nil {
+				d.AddWarning("Check managed database delivery", err.Error())
+			}
+		} else {
+			r.verify(ctx, m, item, d)
+		}
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }
@@ -334,6 +357,10 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 	m, prior := model.base(), old.base()
 	m.ID, m.Product, m.Status, m.Execution = prior.ID, prior.Product, prior.Status, prior.Execution
 	m.Provisioning = prior.Provisioning
+	if db, ok := model.(*managedDBModel); ok {
+		original := old.(*managedDBModel)
+		db.App, db.Members = original.App, original.Members
+	}
 	m.Original = prior.Original
 	m.VM, m.Receipt = prior.VM, prior.Receipt
 	target := model.deleteTarget()
@@ -396,9 +423,18 @@ func (r *vmOrderResource) ImportState(ctx context.Context, req resource.ImportSt
 	}
 	model := r.newModel()
 	m := model.base()
+	if db, ok := model.(*managedDBModel); ok {
+		db.Members = types.ListNull(types.Int64Type)
+	}
 	*m = VMOrderModel{ID: types.StringValue(strconv.FormatInt(id, 10)), Product: types.Int64Value(product.ID), Forget: types.BoolValue(false)}
 	if r.observe(m, item, d) {
-		r.verify(ctx, m, item, d)
+		if db, ok := model.(*managedDBModel); ok {
+			if err := db.delivery(ctx, r.client, item, false); err != nil {
+				d.AddWarning("Check managed database delivery", err.Error())
+			}
+		} else {
+			r.verify(ctx, m, item, d)
+		}
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }
