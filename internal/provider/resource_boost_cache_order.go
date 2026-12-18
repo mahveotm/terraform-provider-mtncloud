@@ -22,11 +22,12 @@ type boostCacheModel struct {
 	VMOrderModel
 	Version     types.String `tfsdk:"valkey_version"`
 	Username    types.String `tfsdk:"admin_username"`
+	PasswordWO  types.String `tfsdk:"admin_password_wo"`
 	PasswordEnv types.String `tfsdk:"admin_password_env"`
 }
 
 func NewBoostCacheOrderResource() resource.Resource {
-	return &boostCacheOrderResource{vmOrderResource{label: "Boost Cache", code: client.BoostCacheCode, newModel: func() vmOrderModel { return &boostCacheModel{} }}}
+	return &boostCacheOrderResource{vmOrderResource{label: "Boost Cache", code: client.BoostCacheCode, passwordAttr: "admin_password_wo", newModel: func() vmOrderModel { return &boostCacheModel{} }}}
 }
 func (r *boostCacheOrderResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_boost_cache_order"
@@ -40,15 +41,18 @@ func (r *boostCacheOrderResource) Schema(_ context.Context, _ resource.SchemaReq
 	attrs := vmOrderAttributes(r.code)
 	attrs["valkey_version"] = schema.StringAttribute{Required: true, Description: "Explicit Valkey version from the live catalog."}
 	attrs["admin_username"] = schema.StringAttribute{Required: true, Description: "Initial administrator username."}
+	attrs["admin_password_wo"] = orderPasswordAttribute("admin_password_env")
 	attrs["admin_password_env"] = schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString(cachePasswordEnv), Validators: []validator.String{stringvalidator.RegexMatches(cacheEnvPattern, "use MTN_CLOUD_BOOST_CACHE_PASSWORD with an optional uppercase underscore suffix")}, Description: "Name of the password environment variable. Defaults to MTN_CLOUD_BOOST_CACHE_PASSWORD. Only the variable name is stored. Changing its contents does not rotate credentials."}
 	resp.Schema = schema.Schema{Description: "Submits and tracks a billable MTN Boost Cache (Valkey) catalog order. All order inputs are immutable. Workflow success does not verify cache connectivity. Destroy requires explicit retention or confirmation of the original VM ID.", Attributes: attrs}
 }
 
-func (m *boostCacheModel) request(ctx context.Context, c *client.Client, group string) (client.CatalogOrderRequest, error) {
-	env := m.PasswordEnv.ValueString()
-	password := os.Getenv(env)
-	if !cacheEnvPattern.MatchString(env) || password == "" {
-		return client.CatalogOrderRequest{}, fmt.Errorf("set the Boost Cache password environment variable on the Terraform runner")
+func (m *boostCacheModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
+	if password == "" {
+		env := m.PasswordEnv.ValueString()
+		password = os.Getenv(env)
+		if !cacheEnvPattern.MatchString(env) || password == "" {
+			return client.CatalogOrderRequest{}, fmt.Errorf("set the Boost Cache password environment variable on the Terraform runner")
+		}
 	}
 	return c.BoostCacheOrder(ctx, client.BoostCacheInput{
 		Name: m.Name.ValueString(), Group: group, ResourcePool: m.Pool.ValueString(),

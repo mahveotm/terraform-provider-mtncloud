@@ -9,7 +9,7 @@ description: |-
 
 {{ .Description | trimspace }}
 
-> **Order-only preview.** Live provisioning, MariaDB connectivity and removal
+> **Catalog preview.** Live provisioning, MariaDB connectivity and removal
 > remain unverified. This resource targets standalone MariaDB (`MariaDB2378`).
 > The managed database service (`MDBS001`) is a separate product.
 
@@ -35,6 +35,11 @@ If you request a user, inject the password through a secret manager during
 plan and apply. The password stays outside Terraform state. Changing the
 runner secret does not rotate a database password. Grant ownership only
 when the initial user should own the named database.
+
+With Terraform 1.11 or later you can use `database_password_wo` instead of
+`database_password_env`. Pass an ephemeral, sensitive variable and omit the
+environment argument. The write-only value is used for creation and excluded
+from plans and state. Changing the password input does not rotate credentials.
 
 ## Verifying delivery
 
@@ -73,11 +78,22 @@ removing its block. **The database and disks remain billable.** Back up
 your data and arrange removal directly with MTN. Verify retained disks,
 snapshots and backups separately.
 
+## Optional VM removal
+
+Only a new order with a verified creation link can remove its VM. Back up
+the data, check that `creation_instance_id` still matches `instance_id`, and
+apply that numeric ID as `delete_instance_id` in a separate change with
+`allow_forget = false`. Destroy permanently removes that VM and can remove
+its disks. Terraform retains the inventory receipt in MTN. Check remaining
+backups and charges separately. Imports and older orders cannot enable deletion.
+
 {{ .SchemaMarkdown | trimspace }}
 
 ## Import
 
-Use the numeric inventory item ID. Terraform checks the product and reads
+Use the numeric inventory item ID. If MTN hides all product codes, import
+requires a unique recognized product name and a matching inventory product
+ID. New orders always require a live product code. Terraform checks the product and reads
 workflow status. Review the configuration against the original order.
 The first apply records those inputs locally without resubmitting them
 because inventory does not expose the original form.

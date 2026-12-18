@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Inspect applications with the read-only `mtncloud_apps` and
+  `mtncloud_app` data sources. Look up an application by ID or a verified
+  catalog workflow link, check member VM status and placement, and compare
+  membership with `expected_instance_ids` to find added or missing VMs.
+  Application discovery grants no deletion rights.
+- PostgreSQL and MariaDB orders now support the same optional VM removal
+  as MySQL and Boost Cache. Destroy remains blocked by default. Apply the
+  verified original VM ID as `delete_instance_id` in a separate change
+  before destroy. Removal can delete disks. MTN keeps the inventory receipt.
+  Imported orders cannot authorize removal.
+- Terraform 1.11 and later can supply creation passwords through the
+  write-only `database_password_wo` and `admin_password_wo` arguments.
+  Runner environment variables remain supported. Changing a password
+  input does not rotate credentials.
+
+### Fixed
+
+- When MTN hides all product codes, standalone database and Boost Cache
+  imports accept a unique recognized product name and require the receipt
+  to match the product ID. New orders still require a product code.
+- Prevent a workflow linked to an application from authorizing standalone
+  removal of a member VM.
+
 ## [0.5.0] - 2026-12-18
 
 ### Upgrade notes

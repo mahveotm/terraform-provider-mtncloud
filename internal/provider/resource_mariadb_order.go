@@ -22,6 +22,6 @@ func NewMariaDBOrderResource() resource.Resource {
 	})
 }
 
-func (m *mariadbOrderModel) request(ctx context.Context, c *client.Client, group string) (client.CatalogOrderRequest, error) {
-	return m.databaseRequest(ctx, c, group, mariadbProduct, m.Version)
+func (m *mariadbOrderModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
+	return m.databaseRequest(ctx, c, group, password, mariadbProduct, m.Version)
 }

@@ -97,6 +97,22 @@ internal/provider/
   differ (e.g. `page` vs `pages`); confirm against a live response or openapi.yaml.
 - The provider's published type prefix is `mtncloud_` (see `Metadata`).
 
+## Catalog application evidence
+
+The read-only tenant check returned an empty `GET /api/apps` collection.
+The managed database, messaging, streaming and self-managed Kubernetes
+forms were readable. Existing failed database receipts exposed
+`jobExecution.process.appId` without a value, including a workflow marked
+successful. A populated application link and the tier response shape are
+covered by fixtures and still need confirmation on a delivered application.
+
+Use the receipt ID, execution ID and application ID independently. A name,
+a new inventory row or a task log cannot prove ownership. Compare current
+membership with a separately recorded set of instance IDs. A member VM
+referenced by an application workflow is ineligible for standalone removal.
+Application discovery is read-only. Any future managed lifecycle must
+independently establish which members were created by the order.
+
 ## Testing pyramid
 
 | Layer | Where | Runs | Asserts |

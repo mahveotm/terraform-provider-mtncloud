@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
@@ -43,21 +47,18 @@ type VMOrderModel struct {
 
 func (m *VMOrderModel) base() *VMOrderModel { return m }
 
-// Order-only products have no deletion input. Only a model that explicitly
-// declares that input can supply a target to the guarded removal path.
-func (*VMOrderModel) deleteTarget() types.Int64 { return types.Int64Null() }
-
 type vmOrderModel interface {
+	// Every product must explicitly opt into guarded VM removal or return null.
 	deleteTarget() types.Int64
 	base() *VMOrderModel
-	request(context.Context, *client.Client, string) (client.CatalogOrderRequest, error)
+	request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error)
 }
 
 // This lifecycle owns an immutable inventory receipt, never the VM or disks.
 type vmOrderResource struct {
 	resourceBase
-	label, code string
-	newModel    func() vmOrderModel
+	label, code, passwordAttr string
+	newModel                  func() vmOrderModel
 }
 
 func vmOrderAttributes(code string) map[string]schema.Attribute {
@@ -83,14 +84,33 @@ func vmOrderAttributes(code string) map[string]schema.Attribute {
 	}
 }
 
-func (r *vmOrderResource) prepare(ctx context.Context, m vmOrderModel) (client.CatalogOrderRequest, error) {
+func orderPasswordAttribute(env string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Optional: true, Sensitive: true, WriteOnly: true,
+		Validators:  []validator.String{stringvalidator.ConflictsWith(path.MatchRoot(env))},
+		Description: "Creation-only password for Terraform 1.11+. Conflicts with " + env + ". Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.",
+	}
+}
+
+// Read write-only inputs directly from configuration. Never copy them into
+// a model that might be persisted, even on partial creation or recovery.
+func (r *vmOrderResource) password(ctx context.Context, config tfsdk.Config, d *diag.Diagnostics) types.String {
+	var value types.String
+	d.Append(config.GetAttribute(ctx, path.Root(r.passwordAttr), &value)...)
+	if !value.IsUnknown() && !value.IsNull() && strings.TrimSpace(value.ValueString()) == "" {
+		d.AddAttributeError(path.Root(r.passwordAttr), "Empty password", "Provide a non-blank password or omit this argument to use the runner environment.")
+	}
+	return value
+}
+
+func (r *vmOrderResource) prepare(ctx context.Context, m vmOrderModel, password string) (client.CatalogOrderRequest, error) {
 	if !m.deleteTarget().IsNull() {
 		return client.CatalogOrderRequest{}, fmt.Errorf("delete_instance_id cannot be set at creation")
 	}
 	if m.base().Forget.ValueBool() {
 		return client.CatalogOrderRequest{}, fmt.Errorf("allow_forget must be false during creation. Enable it only in a separate apply")
 	}
-	return m.request(ctx, r.client, firstNonEmpty(m.base().Group.ValueString(), r.defaults.Group))
+	return m.request(ctx, r.client, firstNonEmpty(m.base().Group.ValueString(), r.defaults.Group), password)
 }
 
 // Use Terraform's equality for input sets. Computed observations and the
@@ -166,7 +186,11 @@ func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	if r.client == nil {
 		return
 	}
-	order, err := r.prepare(ctx, model)
+	password := r.password(ctx, req.Config, d)
+	if d.HasError() || password.IsUnknown() {
+		return
+	}
+	order, err := r.prepare(ctx, model, password.ValueString())
 	if err == nil {
 		err = r.client.ValidateCatalogOrder(ctx, order)
 	}
@@ -189,7 +213,14 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	order, err := r.prepare(ctx, model)
+	password := r.password(ctx, req.Config, d)
+	if password.IsUnknown() {
+		d.AddError("Unknown order password", "Resolve the write-only password before applying.")
+	}
+	if d.HasError() {
+		return
+	}
+	order, err := r.prepare(ctx, model, password.ValueString())
 	if err != nil {
 		opError(d, "Prepare", r.label+" Order", err)
 		return
@@ -353,7 +384,7 @@ func (r *vmOrderResource) ImportState(ctx context.Context, req resource.ImportSt
 		d.AddError("Invalid "+r.label+" order", "Use a positive inventory item ID.")
 		return
 	}
-	product, err := r.client.CatalogItemBy(ctx, 0, r.code, "")
+	product, err := r.client.CatalogOrderProduct(ctx, r.code)
 	if err != nil {
 		opError(d, "Resolve", r.label+" Product", err)
 		return

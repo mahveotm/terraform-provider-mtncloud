@@ -15,7 +15,8 @@ func TestCatalogCustomerView(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 			fmt.Fprint(w, `{"success":false,"msg":"Unauthorized"}`)
 		case "/api/catalog/types":
-			fmt.Fprint(w, `{"catalogItemTypes":[{"id":1,"name":"Shared"},{"id":2,"name":"Shared"}]}`)
+			fmt.Fprint(w, `{"catalogItemTypes":[{"id":1,"name":"Shared"},{"id":2,"name":"Shared"},
+ {"id":3,"name":"MTN SQL Database · PostgreSQL"},{"id":4,"name":"MTN MySQL"},{"id":5,"name":"MTN MySQL Server"}]}`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -27,6 +28,15 @@ func TestCatalogCustomerView(t *testing.T) {
 	}
 	if item, err := c.CatalogItemBy(t.Context(), 2, "", ""); err != nil || item.Code != "" || item.Enabled != nil {
 		t.Fatalf("customer-only metadata: %+v %v", item, err)
+	}
+	if product, err := c.CatalogOrderProduct(t.Context(), "PoSQLINST01"); err != nil || product.ID != 3 || product.Code != "" {
+		t.Fatalf("former name import: %+v %v", product, err)
+	}
+	if _, err := c.CatalogOrderProduct(t.Context(), "MySQLINST01"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("conflicting former and current names: %v", err)
+	}
+	if err := c.ValidateCatalogOrder(t.Context(), CatalogOrderRequest{Code: "PoSQLINST01"}); err == nil || !strings.Contains(err.Error(), "codes are unavailable") {
+		t.Fatalf("billable orders require stable product codes: %v", err)
 	}
 }
 

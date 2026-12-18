@@ -59,6 +59,11 @@ plan and apply. The password stays outside Terraform state. Changing the
 runner secret does not rotate a database password. Grant ownership only
 when the initial user should own the named database.
 
+With Terraform 1.11 or later you can use `database_password_wo` instead of
+`database_password_env`. Pass an ephemeral, sensitive variable and omit the
+environment argument. The write-only value is used for creation and excluded
+from plans and state. Changing the password input does not rotate credentials.
+
 ## Verifying delivery
 
 `execution_status` preserves MTN's raw workflow status. A completed task can
@@ -126,7 +131,8 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 - `data_volume_sizes_gb` (List of Number) Additional disk sizes in GiB, in attachment order.
 - `database_name` (String) Initial database to create.
 - `database_password_env` (String) Password variable name for database_user. Defaults to MTN_CLOUD_MYSQL_PASSWORD when a user is requested. Only the variable name is stored.
-- `database_user` (String) Initial database user. Requires a password in the runner environment.
+- `database_password_wo` (String, Sensitive) Creation-only password for Terraform 1.11+. Conflicts with database_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
+- `database_user` (String) Initial database user. Provide database_password_wo or a password in the runner environment.
 - `delete_instance_id` (Number) Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget.
 - `group` (String) Placement group name. Defaults to the provider group.
 - `password_expiry_days` (Number) Password lifetime in days. Omit to use MTN's default. Zero is forwarded explicitly.
@@ -148,7 +154,9 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 
 ## Import
 
-Use the numeric inventory item ID. Terraform checks the product and reads
+Use the numeric inventory item ID. If MTN hides all product codes, import
+requires a unique recognized product name and a matching inventory product
+ID. New orders always require a live product code. Terraform checks the product and reads
 workflow status. Review the configuration against the original order.
 The first apply records those inputs locally without resubmitting them
 because inventory does not expose the original form.

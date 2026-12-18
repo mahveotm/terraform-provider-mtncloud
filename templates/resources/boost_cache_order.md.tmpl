@@ -33,6 +33,11 @@ This initial form uses one root volume and one primary network. Review MTN's
 default security groups before use. Terraform checks the live form again
 before submitting and waits up to 30 minutes for workflow and VM verification.
 
+With Terraform 1.11 or later you can use `admin_password_wo` instead of
+`admin_password_env`. Pass an ephemeral, sensitive variable and omit the
+environment argument. The write-only value is used for creation and excluded
+from plans and state. Changing the password input does not rotate credentials.
+
 ## Verifying delivery
 
 `execution_status` preserves MTN's raw workflow status. A completed task can
@@ -91,7 +96,9 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 
 ## Import
 
-Use the numeric inventory item ID. Terraform checks the catalog product
+Use the numeric inventory item ID. If MTN hides all product codes, import
+requires a unique recognized product name and a matching inventory product
+ID. New orders always require a live product code. Terraform checks the catalog product
 and reads workflow status. The first apply records your supplied order
 inputs locally because order history cannot verify them. Review them
 against the original order before applying.

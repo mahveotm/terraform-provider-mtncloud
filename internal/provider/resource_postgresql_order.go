@@ -22,6 +22,6 @@ func NewPostgreSQLOrderResource() resource.Resource {
 	})
 }
 
-func (m *postgresqlOrderModel) request(ctx context.Context, c *client.Client, group string) (client.CatalogOrderRequest, error) {
-	return m.databaseRequest(ctx, c, group, postgresqlProduct, m.Version)
+func (m *postgresqlOrderModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
+	return m.databaseRequest(ctx, c, group, password, postgresqlProduct, m.Version)
 }

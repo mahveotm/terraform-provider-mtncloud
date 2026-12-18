@@ -11,22 +11,23 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 )
 
 func TestBoostCacheOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, orderFixture{"boost_cache", "Valkey01", "valkeyVersion", "Valkey", "9.1.4"})
+	testVMOrder(t, false, orderFixture{"boost_cache", "Valkey01", "valkeyVersion", "Valkey", "9.1.4"})
 }
 
 func TestMySQLOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, orderFixture{"mysql", "MySQLINST01", "mysqlVersion", "8.4 LTS", "8.4"})
+	testVMOrder(t, false, orderFixture{"mysql", "MySQLINST01", "mysqlVersion", "8.4 LTS", "8.4"})
 }
 
 func TestPostgreSQLOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, orderFixture{"postgresql", "PoSQLINST01", "pgVersion", "18", "18"})
+	testVMOrder(t, false, orderFixture{"postgresql", "PoSQLINST01", "pgVersion", "18", "18"})
 }
 
 func TestMariaDBOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, orderFixture{"mariadb", "MariaDB2378", "mariadbVersion", "11.8 (Recommended)", "11.8"})
+	testVMOrder(t, false, orderFixture{"mariadb", "MariaDB2378", "mariadbVersion", "11.8 (Recommended)", "11.8"})
 }
 
 // These product and field names come from the catalog inventory, independently
@@ -35,7 +36,11 @@ type orderFixture struct {
 	name, code, versionKey, label, value string
 }
 
-func testVMOrder(t *testing.T, product orderFixture) {
+func TestWriteOnlyOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, true, orderFixture{"postgresql", "PoSQLINST01", "pgVersion", "18", "18"})
+}
+
+func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 	kind := "mtncloud_" + product.name + "_order"
 	database := product.name != "boost_cache"
 	fields := `{"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}`
@@ -160,7 +165,7 @@ func testVMOrder(t *testing.T, product orderFixture) {
 		case "GET /api/job-executions/92":
 			fmt.Fprint(w, `{"jobExecution":{"id":92,"status":"success","process":{"status":"complete","instanceId":93,"events":[{"status":"complete","output":"{\"success\":true,\"config\":{\"success\":false}}"}]}}}`)
 		case "DELETE /api/instances/93":
-			if !mysql || removed.Swap(true) {
+			if !database || removed.Swap(true) {
 				t.Error("unexpected VM delete")
 			}
 			fmt.Fprint(w, `{"success":true}`)
@@ -195,7 +200,13 @@ resource %q "test" {
  allow_forget = false
 }
 `, server.URL, kind, args)
+	tc := resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories}
 	var steps []resource.TestStep
+	if writeOnly {
+		tc.TerraformVersionChecks = []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_11_0)}
+		t.Setenv(env, "")
+		config = strings.Replace(config, fmt.Sprintf("%s = %q", envKey, env), fmt.Sprintf("database_password_wo = %q", secret), 1)
+	}
 	if mysql {
 		steps = []resource.TestStep{
 			{Config: strings.Replace(config, "10.0.0.0/24", "0.0.0.0/0", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Invalid MySQL client network")},
@@ -203,32 +214,37 @@ resource %q "test" {
 		}
 		t.Setenv("MTN_CLOUD_MYSQL_PASSWORD_MISSING", "")
 	}
-	if product.name == "postgresql" {
+	if product.name == "postgresql" && !writeOnly {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, env, "MTN_CLOUD_MYSQL_PASSWORD_TEST", 1), PlanOnly: true, ExpectError: regexp.MustCompile("use MTN_CLOUD_POSTGRESQL_PASSWORD")})
 	}
 	if product.name == "mariadb" {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, product.label, "unlisted", 1), PlanOnly: true, ExpectError: regexp.MustCompile("mariadbVersion is unavailable")})
 	}
 	if database && !mysql {
-		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Unsupported argument")})
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1), PlanOnly: true, ExpectError: regexp.MustCompile("delete_instance_id cannot be set at creation")})
+	}
+	checkSource := resource.TestCheckResourceAttr(addr, envKey, env)
+	if writeOnly {
+		checkSource = resource.TestCheckNoResourceAttr(addr, "database_password_wo")
 	}
 	steps = append(steps, []resource.TestStep{
 		{Config: config, Check: resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(addr, "id", "91"), resource.TestCheckResourceAttr(addr, "instance_id", "93"),
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
 			resource.TestCheckResourceAttr(addr, "provisioning_status", "running"),
-			resource.TestCheckResourceAttr(addr, envKey, env),
+			checkSource,
 			resource.TestCheckNoResourceAttr(addr, "database_password"),
 		)},
 		{Config: strings.Replace(config, "ordertest", "newname", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Immutable .* order")},
 		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "creation_instance_id", "creation_execution_id", "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
 		{Config: strings.Replace(config, "allow_forget = false", "allow_forget = true", 1)},
 	}...)
-	if mysql {
+	if database {
 		steps[len(steps)-1].Config = strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1)
 	}
-	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: steps})
-	if removed.Load() != mysql {
+	tc.Steps = steps
+	resource.UnitTest(t, tc)
+	if removed.Load() != database {
 		t.Fatal("VM retention mismatch")
 	}
 	if posts.Load() != 1 {
