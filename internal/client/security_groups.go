@@ -7,6 +7,11 @@ import (
 )
 
 type SecurityGroup struct {
+	ExternalID string
+	Locations  []struct {
+		ExternalID, Status string
+		ZonePool           ObjectRef
+	}
 	ID          int64               `json:"id"`
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
@@ -16,6 +21,7 @@ type SecurityGroup struct {
 }
 
 type SecurityGroupRule struct {
+	ExternalID           string
 	ID                   int64  `json:"id"`
 	Name                 string `json:"name"`
 	Direction            string `json:"direction"`
@@ -110,11 +116,7 @@ func (c *Client) GetSecurityGroupByName(ctx context.Context, name string, poolID
 	if name == "" {
 		return nil, fmt.Errorf("security group name is required")
 	}
-	type locatedGroup struct {
-		SecurityGroup
-		Locations []struct{ ZonePool ObjectRef }
-	}
-	rows, err := inventoryPages(c, ctx, "/security-groups", "securityGroups", func(g *locatedGroup) int64 { return g.ID }, map[string]string{"name": name})
+	rows, err := inventoryPages(c, ctx, "/security-groups", "securityGroups", func(g *SecurityGroup) int64 { return g.ID }, map[string]string{"name": name})
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,7 @@ func (c *Client) GetSecurityGroupByName(ctx context.Context, name string, poolID
 		if match != nil {
 			return nil, fmt.Errorf("ambiguous security group %q (IDs %d and %d), select a unique resource_pool_id", name, match.ID, g.ID)
 		}
-		match = &g.SecurityGroup
+		match = g
 	}
 	if match == nil {
 		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("security group %q not found in selected scope", name)}

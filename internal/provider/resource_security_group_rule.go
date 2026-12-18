@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -32,6 +33,7 @@ type securityGroupRuleResource struct {
 
 type securityGroupRuleResourceModel struct {
 	ID                   types.String `tfsdk:"id"`
+	CloudID              types.String `tfsdk:"cloud_rule_id"`
 	SecurityGroupID      types.String `tfsdk:"security_group_id"`
 	Name                 types.String `tfsdk:"name"`
 	Direction            types.String `tfsdk:"direction"`
@@ -60,7 +62,8 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 	resp.Schema = rschema.Schema{
 		Description: "Manages a rule in an MTN Cloud security group. Changing the rule replaces it.",
 		Attributes: map[string]rschema.Attribute{
-			"id": rschema.StringAttribute{Computed: true, Description: "Numeric identifier of the rule."},
+			"id":            rschema.StringAttribute{Computed: true, Description: "Catalog rule identity or legacy numeric rule ID."},
+			"cloud_rule_id": rschema.StringAttribute{Computed: true, Description: "Cloud rule ID prefix, expanded to the UUID after MTN synchronizes the group."},
 			"security_group_id": rschema.StringAttribute{
 				Required:      true,
 				Description:   "ID of the security group this rule belongs to. Changing it forces a new rule.",
@@ -97,7 +100,7 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"destination_port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. The API defaults this to `*` when unset.",
+				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. Required for enabled rules, using ports 1-65535.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
@@ -137,7 +140,7 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"enabled": rschema.BoolAttribute{
 				Optional: true, Computed: true,
-				Description:   "Whether the rule is active.",
+				Description:   "New rules default to enabled and use the Security Groups workflow. Explicitly disabled rules are console records only.",
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplaceIfConfigured()},
 			},
 		},
@@ -156,7 +159,23 @@ func (r *securityGroupRuleResource) ModifyPlan(ctx context.Context, req resource
 	var config, plan securityGroupRuleResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() || !config.PortRange.IsNull() || config.DestinationPortRange.ValueString() == "" {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// Validate the configuration before destroying an existing rule. Optional
+	// computed fields in the plan can still contain the old numeric rule values.
+	if (req.State.Raw.IsNull() || len(resp.RequiresReplace) > 0 || plan.ID.IsUnknown()) && !config.Enabled.IsUnknown() && (config.Enabled.IsNull() || config.Enabled.ValueBool()) {
+		if !config.Name.IsUnknown() && !config.Direction.IsUnknown() && !config.Policy.IsUnknown() && !config.Protocol.IsUnknown() &&
+			!config.SourceType.IsUnknown() && !config.Source.IsUnknown() && !config.PortRange.IsUnknown() && !config.DestinationPortRange.IsUnknown() &&
+			!config.DestinationType.IsUnknown() && !config.Destination.IsUnknown() && !config.Ethertype.IsUnknown() && !config.Priority.IsUnknown() {
+			setRuleDefaults(&config)
+			if err := client.ValidateCloudRule(ruleInput(config)); err != nil {
+				resp.Diagnostics.AddError("Unsupported enabled security group rule", err.Error())
+				return
+			}
+		}
+	}
+	if !config.PortRange.IsNull() || config.DestinationPortRange.ValueString() == "" {
 		return
 	}
 	switch plan.Protocol.ValueString() {
@@ -187,6 +206,17 @@ func (r *securityGroupRuleResource) Create(ctx context.Context, req resource.Cre
 		resp.Diagnostics.AddError("Invalid Security Group ID", err.Error())
 		return
 	}
+	if plan.Enabled.IsUnknown() || plan.Enabled.IsNull() || plan.Enabled.ValueBool() {
+		rule, err := r.client.AddCloudRule(ctx, sgID, ruleInput(plan))
+		if rule != nil {
+			setCloudState(&plan, rule)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		}
+		if err != nil {
+			opError(&resp.Diagnostics, "Create", "Security Group Rule", err)
+		}
+		return
+	}
 	rule, err := r.client.CreateSecurityGroupRule(ctx, sgID, ruleInput(plan))
 	if err != nil {
 		opError(&resp.Diagnostics, "Create", "Security Group Rule", err)
@@ -202,6 +232,28 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if strings.HasPrefix(state.ID.ValueString(), "catalog-") {
+		sg, err := strconv.ParseInt(state.SecurityGroupID.ValueString(), 10, 64)
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid security group ID", err.Error())
+			return
+		}
+		group, err := r.client.GetSecurityGroup(ctx, sg)
+		if handleReadError(ctx, err, "Security Group", &resp.State, &resp.Diagnostics) {
+			return
+		}
+		uuid, removed := group.SyncedCloudRule(state.ID.ValueString(), state.CloudID.ValueString())
+		if removed {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		if uuid != "" {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_rule_id"), uuid)...)
+			return
+		}
+		resp.Diagnostics.AddWarning("Cloud rule synchronization pending", "MTN has not exposed the cloud rule in its security group API. Refresh retains the last state and cannot detect rule drift until synchronization.")
+		return
+	}
 	sgID, ruleID, err := parseRuleIDs(state)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid Security Group Rule ID", err.Error())
@@ -210,6 +262,9 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 	rule, err := r.client.GetSecurityGroupRule(ctx, sgID, ruleID)
 	if handleReadError(ctx, err, "Security Group Rule", &resp.State, &resp.Diagnostics) {
 		return
+	}
+	if rule.ExternalID == "" && (rule.Enabled == nil || bool(*rule.Enabled)) {
+		resp.Diagnostics.AddWarning("Unverified numeric security group rule", "MTN has no cloud ID for this rule. Check Security Groups and replace an unenforced rule with terraform apply -replace after reviewing its settings.")
 	}
 	setRuleState(&state, rule)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -225,6 +280,16 @@ func (r *securityGroupRuleResource) Delete(ctx context.Context, req resource.Del
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if strings.HasPrefix(state.ID.ValueString(), "catalog-") {
+		sg, err := strconv.ParseInt(state.SecurityGroupID.ValueString(), 10, 64)
+		if err == nil {
+			err = r.client.DeleteCloudRule(ctx, sg, state.ID.ValueString(), state.CloudID.ValueString())
+		}
+		if err != nil {
+			opError(&resp.Diagnostics, "Delete", "Security Group Rule", err)
+		}
+		return
+	}
 	sgID, ruleID, err := parseRuleIDs(state)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid Security Group Rule ID", err.Error())
@@ -236,6 +301,32 @@ func (r *securityGroupRuleResource) Delete(ctx context.Context, req resource.Del
 }
 
 func (r *securityGroupRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	group, id, _ := strings.Cut(req.ID, ":")
+	if strings.HasPrefix(id, "catalog-") {
+		sg, err := strconv.ParseInt(group, 10, 64)
+		if err != nil || sg <= 0 {
+			resp.Diagnostics.AddError("Invalid group ID", "Expected a positive group ID.")
+			return
+		}
+		g, err := r.client.GetSecurityGroup(ctx, sg)
+		if err != nil {
+			opError(&resp.Diagnostics, "Read", "Security Group", err)
+			return
+		}
+		rule, err := r.client.LookupCloudRule(ctx, g, id, "")
+		if err != nil {
+			opError(&resp.Diagnostics, "Import", "Security Group Rule", err)
+			return
+		}
+		if rule == nil {
+			resp.Diagnostics.AddError("Rule not found", "No matching managed rule in the cloud group.")
+			return
+		}
+		state := securityGroupRuleResourceModel{SecurityGroupID: types.StringValue(group)}
+		setCloudState(&state, rule)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
 	sgID, ruleID, err := client.ParseRuleImportID(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
@@ -295,6 +386,7 @@ func setRuleState(data *securityGroupRuleResourceModel, rule *client.SecurityGro
 	// default destination_port_range to "*") or omit them from its response
 	// (e.g. ethertype). For omitted values keep the configured/prior value so we
 	// never produce a state that differs from the plan or churns on every apply.
+	data.CloudID = types.StringNull()
 	data.ID = types.StringValue(strconv.FormatInt(rule.ID, 10))
 	data.Name = mergeAPIString(data.Name, rule.Name)
 	data.Direction = types.StringValue(rule.Direction)
@@ -313,4 +405,21 @@ func setRuleState(data *securityGroupRuleResourceModel, rule *client.SecurityGro
 
 func pathRootID() path.Path {
 	return path.Root("id")
+}
+
+func setCloudState(data *securityGroupRuleResourceModel, rule *client.CloudRule) {
+	in := rule.Input
+	setRuleDefaults(data)
+	data.ID = types.StringValue(rule.ID)
+	data.CloudID = mergeAPIString(types.StringNull(), rule.Prefix)
+	data.Name = mergeAPIString(data.Name, in.Name)
+	data.Protocol = types.StringValue(in.Protocol)
+	data.PortRange = types.StringValue(fullSourcePortRange)
+	data.DestinationPortRange = types.StringValue(in.DestinationPortRange)
+	data.SourceType = types.StringValue(in.SourceType)
+	data.Source = types.StringValue(in.Source)
+	data.Destination = mergeAPIString(data.Destination, "")
+	data.Ethertype = types.StringValue(in.Ethertype)
+	data.Enabled = types.BoolValue(true)
+	data.Priority = types.Int64Null()
 }

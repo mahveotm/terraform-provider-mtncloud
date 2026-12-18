@@ -101,7 +101,9 @@ Use a build with instance `network_id` support. Replace the example network ID
 and administrator address before deploying. For SSH, `destination_port_range`
 selects the server port. Leave `port_range` unset so the client can choose its
 source port. Check the default security group for broader access too.
-If you used the old example, [review the rule replacement](docs/resources/security_group_rule.md#correcting-an-existing-rule).
+New enabled rules require access to MTN’s Security Groups catalog workflow.
+A numeric rule ID alone does not prove that traffic is allowed. For existing
+rules, [review the replacement steps](docs/resources/security_group_rule.md#correcting-an-existing-rule).
 
 ```hcl
 terraform {
