@@ -44,6 +44,9 @@ func (c *Client) ListResourcePools(ctx context.Context, cloudID, groupID int64) 
 		if item.IsGroup || item.ID == nil {
 			continue
 		}
+		if c.PlacementEnforced() && item.Value != "" && item.Code != "" && projectNumber(item.Value) != projectNumber(item.Code) {
+			return nil, fmt.Errorf("conflicting project ID options for project %d", *item.ID)
+		}
 		code := item.Code
 		if code == "" {
 			code = item.Value
@@ -61,10 +64,20 @@ func (c *Client) GetResourcePool(ctx context.Context, name string, group *Group)
 	if err != nil {
 		return nil, err
 	}
+	var match *ResourcePool
 	for _, pool := range pools {
 		if pool.Name == name || pool.Code == name {
-			return &pool, nil
+			if !c.PlacementEnforced() {
+				return &pool, nil
+			}
+			if match != nil || pool.Code != "" && projectNumber(pool.Code) != pool.ID {
+				return nil, fmt.Errorf("cannot verify unique placement project")
+			}
+			match = &pool
 		}
+	}
+	if match != nil {
+		return match, nil
 	}
 	return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("resource pool %q not found", name)}
 }

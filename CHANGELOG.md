@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Opt in to tenant and principal checks at authentication and renewal.
+  Pin a placement policy for instance, network and storage registration
+  checks and review visible inventory with `mtncloud_placement_review`.
 - Inspect applications with the read-only `mtncloud_apps` and
   `mtncloud_app` data sources. Look up an application by ID or a verified
   catalog workflow link, check member VM status and placement, and compare

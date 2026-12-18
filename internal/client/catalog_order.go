@@ -26,6 +26,9 @@ func (c *Client) ValidateCatalogOrder(ctx context.Context, req CatalogOrderReque
 }
 
 func (c *Client) prepareCatalogOrder(ctx context.Context, req CatalogOrderRequest) (map[string]any, error) {
+	if c.PlacementEnforced() {
+		return nil, fmt.Errorf("placement policy cannot verify catalog workflow destinations")
+	}
 	if req.Code == "" {
 		return nil, fmt.Errorf("a product code is required to order a workflow")
 	}

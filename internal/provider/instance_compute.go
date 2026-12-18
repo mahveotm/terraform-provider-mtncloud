@@ -39,6 +39,18 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	if !config.FloatingIPPool.IsNull() && !config.OSExternalNetworkID.IsNull() {
 		resp.Diagnostics.AddError("Conflicting public address options", "Use only one of floating_ip_pool and os_external_network_id.")
 	}
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	}
+	replace := len(resp.RequiresReplace) > 0
+	if !resp.Diagnostics.HasError() && r.client != nil && r.client.PlacementEnforced() {
+		create := req.State.Raw.IsNull()
+		replace = replace || (!create && plan.replacesInstance(state))
+		if err := r.checkInstancePlacement(ctx, config, plan, state, create, replace); err != nil {
+			opError(&resp.Diagnostics, "Plan", "Instance Placement", err)
+			return
+		}
+	}
 	if req.State.Raw.IsNull() {
 		if config.NetworkID.IsNull() {
 			resp.Diagnostics.AddError("Missing network_id", "Select an active network in the target project for this new instance.")
@@ -47,18 +59,17 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 		resp.Diagnostics.Append(d...)
 		return
 	}
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	if plan.attachmentsChanged(state) {
-		if !plan.Plan.Equal(state.Plan) || len(resp.RequiresReplace) > 0 {
+		if !plan.Plan.Equal(state.Plan) || replace {
 			resp.Diagnostics.AddError("Separate instance changes", "Add disks or interfaces separately from resizing or replacing the instance.")
 		}
 		_, _, d := plan.attachmentChanges(ctx, state)
 		resp.Diagnostics.Append(d...)
 	}
-	if len(state.DataVolumes.Elements()) > 0 && (!plan.Plan.Equal(state.Plan) || len(resp.RequiresReplace) > 0) {
+	if len(state.DataVolumes.Elements()) > 0 && (!plan.Plan.Equal(state.Plan) || replace) {
 		resp.Diagnostics.AddError("Instance has attached data disks", "Resizing or replacing this instance could remove data disks. Back up and migrate the disks before continuing.")
 	}
 	if !plan.FloatingIPPool.IsUnknown() && !plan.FloatingIPPool.IsNull() && !state.FloatingIPPool.IsNull() && !plan.FloatingIPPool.Equal(state.FloatingIPPool) {
@@ -66,9 +77,8 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	}
 }
 
-func (m instanceResourceModel) attachments(ctx context.Context) ([]int64, []client.InstanceVolume, diag.Diagnostics) {
+func (m instanceResourceModel) additionalNetworks() ([]int64, diag.Diagnostics) {
 	var ids []int64
-	var disks []client.InstanceVolume
 	var diags diag.Diagnostics
 	for _, value := range m.AdditionalNetworkIDs.Elements() {
 		if value.IsUnknown() {
@@ -80,6 +90,12 @@ func (m instanceResourceModel) attachments(ctx context.Context) ([]int64, []clie
 		}
 		ids = append(ids, id)
 	}
+	return ids, diags
+}
+
+func (m instanceResourceModel) attachments(ctx context.Context) ([]int64, []client.InstanceVolume, diag.Diagnostics) {
+	ids, diags := m.additionalNetworks()
+	var disks []client.InstanceVolume
 	seen := map[string]bool{"root": true}
 	for _, value := range m.DataVolumes.Elements() {
 		if value.IsUnknown() {
