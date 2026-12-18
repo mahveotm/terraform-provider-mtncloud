@@ -14,12 +14,17 @@ import (
 // LBRef identifies one object in a network editor snapshot. Only network IDs
 // are numeric. The other IDs are opaque cloud identifiers.
 type LBRef struct {
+	ListenerID                       string
 	NetworkID                        int64
 	Kind, LoadBalancerID, PoolID, ID string
 }
 
 type LBObject struct {
-	TLSRef                                        string `json:"default_tls_container_ref"`
+	Backup *bool `json:"backup"`
+	LBRoute
+	Policies                                      []LBObject `json:"l7policies_expanded"`
+	PolicyError                                   string     `json:"l7policies_error"`
+	TLSRef                                        string     `json:"default_tls_container_ref"`
 	ID, Name, Protocol, Address, Type             string
 	Enabled                                       bool   `json:"admin_state_up"`
 	Status                                        string `json:"provisioning_status"`
@@ -88,6 +93,14 @@ func findLB(objects []LBObject, id string) (*LBObject, error) {
 
 func (ref LBRef) selectObject(lb *LBObject) (*LBObject, error) {
 	switch ref.Kind {
+	case "l7policy":
+		rows, err := ref.policies(lb)
+		if err != nil || rows == nil {
+			return nil, err
+		}
+		return findLB(rows, ref.ID)
+	case "group":
+		return ref.group(lb)
 	case "loadbalancer":
 		return lb, nil
 	case "listener":
@@ -201,6 +214,9 @@ func (ref LBRef) writeOptions(verb string, spec map[string]any) (string, map[str
 	if ref.LoadBalancerID != "" {
 		options["lbId"] = ref.LoadBalancerID
 	}
+	if ref.ListenerID != "" {
+		options["listenerId"] = ref.ListenerID
+	}
 	if ref.PoolID != "" {
 		options["poolId"] = ref.PoolID
 	}
@@ -214,6 +230,14 @@ func (ref LBRef) writeOptions(verb string, spec map[string]any) (string, map[str
 			spec["pools"] = []any{}
 			spec["tags"] = []string{}
 		}
+	case "group":
+		k, v := groupKey(ref.ID)
+		if verb == "create" {
+			spec[k] = v
+			return "member-add", options
+		}
+		options[k] = v
+		return "member-remove", options
 	case "member":
 		if verb == "create" {
 			action = "member-add"
@@ -281,6 +305,11 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 		}
 		spec["vipSubnetId"] = subnet
 	}
+	if verb == "create" && (ref.Kind == "group" || ref.Kind == "l7policy") {
+		if err := ref.checkCreate(ctx, c, input); err != nil {
+			return nil, err
+		}
+	}
 	if verb != "create" {
 		current, err := c.GetLoadBalancerObject(ctx, ref)
 		if err != nil {
@@ -293,6 +322,29 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 			return nil, fmt.Errorf("%s %s no longer exists", ref.Kind, ref.ID)
 		}
 		if verb == "delete" {
+			if ref.Kind == "listener" && (current.Protocol == "HTTP" || current.Protocol == "TERMINATED_HTTPS") && (current.Policies == nil || current.PolicyError != "" || len(current.Policies) > 0) {
+				return nil, fmt.Errorf("verify and remove all policies before deleting this listener")
+			}
+			if ref.Kind == "l7policy" {
+				lb, e := c.lbSnapshot(ctx, ref)
+				if e != nil || lb == nil || lb.Status != "ACTIVE" {
+					return nil, fmt.Errorf("cannot confirm policy order")
+				}
+				rows, e := ref.policies(lb)
+				if e != nil || current.Position != int64(len(rows)) || current.Position < 1 || !input.matches(ref.Kind, current) {
+					return nil, fmt.Errorf("refresh the policy and remove later positions first")
+				}
+			}
+			if ref.Kind == "group" {
+				ids := []string{}
+				for _, m := range current.Members {
+					ids = append(ids, m.ID)
+				}
+				slices.Sort(ids)
+				if !slices.Equal(ids, input.MemberIDs) {
+					return nil, fmt.Errorf("membership changed, refresh and review before deleting")
+				}
+			}
 			if ref.Kind == "loadbalancer" && (current.Listeners == nil || current.Pools == nil || len(current.Listeners)+len(current.Pools) > 0) {
 				return nil, fmt.Errorf("remove listeners and pools before deleting this load balancer")
 			}
@@ -306,7 +358,21 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 	var saved *LBObject
 	if verb == "create" {
 		requestID, _ := options["requestId"].(string)
-		ref.ID = reply.createdID(ref.Kind, requestID)
+		if ref.Kind == "group" {
+			if err != nil {
+				return nil, fmt.Errorf("%w. Inspect group %s before retrying", err, ref.ID)
+			}
+		} else {
+			ref.ID = reply.createdID(ref.Kind, requestID)
+			if ref.Kind == "l7policy" && ref.ID == "" && reply.Result.LoadBalancer != nil {
+				rows, _ := ref.policies(reply.Result.LoadBalancer)
+				for _, v := range rows {
+					if slices.Contains(v.Tags, "mtncloud-req-"+requestID) {
+						ref.ID = v.ID
+					}
+				}
+			}
+		}
 		if ref.ID != "" {
 			saved = &LBObject{ID: ref.ID}
 		}
@@ -357,6 +423,8 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 }
 
 type LBSpec struct {
+	LBRoute
+	MemberIDs                                               []string
 	TLSRef                                                  string
 	Name, Protocol, Algorithm, Address, Type, DefaultPoolID string
 	Enabled                                                 bool
@@ -364,6 +432,12 @@ type LBSpec struct {
 }
 
 func (s LBSpec) payload(kind, verb string) map[string]any {
+	if kind == "l7policy" {
+		return s.LBRoute.payload(s.Name)
+	}
+	if kind == "group" {
+		return map[string]any{"port": s.Port, "weight": s.Weight, "backup": false}
+	}
 	m := map[string]any{"name": s.Name}
 	if kind != "loadbalancer" {
 		m["adminStateUp"] = s.Enabled
@@ -404,6 +478,12 @@ func (s LBSpec) payload(kind, verb string) map[string]any {
 
 // An ACTIVE snapshot may still describe the pre-update configuration.
 func (s LBSpec) matches(kind string, x *LBObject) bool {
+	if kind == "group" {
+		return s.Port == x.Port && s.Weight == x.Weight
+	}
+	if kind == "l7policy" {
+		return x.Enabled && s.Name == x.Name && s.LBRoute.matches(x.LBRoute)
+	}
 	if s.Name != x.Name {
 		return false
 	}
