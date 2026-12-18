@@ -11,7 +11,7 @@ func TestBoostCacheRejectsNetworkFromAnotherProject(t *testing.T) {
 	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/groups":
-			fmt.Fprint(w, `{"groups":[{"id":1,"name":"group","zones":[{"id":4}]}]}`)
+			fmt.Fprint(w, `{"meta":{"total":1},"groups":[{"id":1,"name":"group","zones":[{"id":4}]}]}`)
 		case "GET /api/options/zonePools":
 			fmt.Fprint(w, `{"data":[{"id":6,"name":"project","value":"pool-6"}]}`)
 		case "GET /api/networks/10":

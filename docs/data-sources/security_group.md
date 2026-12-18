@@ -24,6 +24,10 @@ data "mtncloud_security_group" "default" {
 
 - `name` (String) Name of the security group to look up.
 
+### Optional
+
+- `resource_pool_id` (Number) Numeric project ID. Requires an explicit project location. Omit for a unique exact name across the tenant.
+
 ### Read-Only
 
 - `active` (Boolean) Whether the security group is active.

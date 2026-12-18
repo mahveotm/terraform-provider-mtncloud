@@ -33,7 +33,7 @@ func TestGroupCloudIDsDerivedFromZones(t *testing.T) {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"groups": []map[string]any{
+			"meta": map[string]int{"total": 1}, "groups": []map[string]any{
 				{
 					"id":   621,
 					"name": "MTNNG_CLOUD_AZ_1",
@@ -61,7 +61,7 @@ func TestGroupCloudIDsHonorsExplicitField(t *testing.T) {
 
 	c, closeFn := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"groups": []map[string]any{
+			"meta": map[string]int{"total": 1}, "groups": []map[string]any{
 				{"id": 1, "name": "g", "cloudIds": []int{9}, "zones": []map[string]any{{"id": 4}}},
 			},
 		})

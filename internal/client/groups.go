@@ -31,18 +31,28 @@ func (g *Group) normalize() {
 }
 
 func (c *Client) GetGroupByName(ctx context.Context, name string) (*Group, error) {
-	var response struct {
-		Groups []Group `json:"groups"`
+	if name == "" {
+		return nil, fmt.Errorf("group name is required")
 	}
-	if err := c.get(ctx, "/groups", map[string]string{"name": name, "max": "1"}, &response); err != nil {
+	rows, err := inventoryPages(c, ctx, "/groups", "groups", func(g *Group) int64 { return g.ID }, name)
+	if err != nil {
 		return nil, err
 	}
-	if len(response.Groups) == 0 {
+	var match *Group
+	for i := range rows {
+		if rows[i].Name != name {
+			continue
+		}
+		if match != nil {
+			return nil, fmt.Errorf("ambiguous group %q (IDs %d and %d)", name, match.ID, rows[i].ID)
+		}
+		match = &rows[i]
+	}
+	if match == nil {
 		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("group %q not found", name)}
 	}
-	group := response.Groups[0]
-	group.normalize()
-	return &group, nil
+	match.normalize()
+	return match, nil
 }
 
 func (c *Client) GetGroup(ctx context.Context, id int64) (*Group, error) {

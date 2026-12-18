@@ -31,7 +31,7 @@ func TestCatalogDiscovery(t *testing.T) {
 		case "/api/catalog/types/5":
 			fmt.Fprint(w, `{"catalogItemType":{"id":5,"form":{"fieldGroups":[{"options":[{"id":9,"fieldName":"plan","type":"select","required":1,"dependsOnCode":"resourcepool"}]}]},"optionTypes":[{"id":2,"fieldName":"group","type":"group","displayOrder":1},{"id":1,"fieldName":"secret","type":"password","defaultValue":"never-copy","displayOrder":2}]}}`)
 		case "/api/groups":
-			fmt.Fprint(w, `{"groups":[{"id":2,"name":"group","cloudIds":[3]}]}`)
+			fmt.Fprint(w, `{"meta":{"total":1},"groups":[{"id":2,"name":"group","cloudIds":[3]}]}`)
 		case "/api/options/zonePools":
 			fmt.Fprint(w, `{"data":[{"id":8,"name":"project","value":"pool-8"}]}`)
 		case "/api/options/list":
