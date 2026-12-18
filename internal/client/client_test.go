@@ -91,14 +91,20 @@ func TestCreateInstancePayloadMatchesProvisioningShape(t *testing.T) {
 			t.Fatal(err)
 		}
 		instance := payload["instance"].(map[string]any)
+		if _, present := instance["labels"]; present {
+			t.Error("empty labels must be omitted")
+		}
+		if _, present := payload["tags"]; present {
+			t.Error("empty tags must be omitted")
+		}
 		config := payload["config"].(map[string]any)
-		if instance["name"] != "web-01" || instance["cloud"] != "MTNNG_CLOUD_AZ_1" {
+		if instance["name"] != "web-01" || instance["cloud"] != nil || payload["zoneId"] != float64(4) || payload["copies"] != float64(1) || payload["layoutSize"] != float64(1) {
 			t.Fatalf("unexpected instance payload: %#v", instance)
 		}
 		if instance["instanceType"].(map[string]any)["code"] != "MTN-CS10" {
 			t.Fatalf("missing instanceType code: %#v", instance)
 		}
-		if config["resourcePoolId"] != "pool-214" || config["securityGroup"] != "web" {
+		if config["resourcePoolId"] != "pool-214" || config["noAgent"] != true || config["createUser"] != false || config["securityGroup"] != nil {
 			t.Fatalf("unexpected config payload: %#v", config)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"instance": map[string]any{"id": 123, "name": "web-01", "status": "provisioning"}})
@@ -110,14 +116,14 @@ func TestCreateInstancePayloadMatchesProvisioningShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := c.ProvisionInstance(context.Background(), CreateInstanceInput{
-		Name:           "web-01",
-		Cloud:          "MTNNG_CLOUD_AZ_1",
-		Type:           "MTN-CS10",
-		GroupID:        621,
-		LayoutID:       327,
-		PlanID:         6923,
-		ResourcePoolID: "pool-214",
-		SecurityGroup:  "web",
+		Name:    "web-01",
+		CloudID: 4, NetworkID: 295, RootVolumeBytes: 10 << 30,
+		Type:             "MTN-CS10",
+		GroupID:          621,
+		LayoutID:         327,
+		PlanID:           6923,
+		ResourcePoolID:   "pool-214",
+		SecurityGroupIDs: []int64{556},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -143,5 +149,16 @@ func TestErrorMappingIncludesStatusCode(t *testing.T) {
 	_, err = c.GetGroupByName(context.Background(), "missing")
 	if !IsNotFound(err) {
 		t.Fatalf("expected not found APIError, got %T %[1]v", err)
+	}
+}
+
+func TestMutationRefusedWithHTTP200(t *testing.T) {
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "msg": "refused", "errors": map[string]string{"network": "required"}})
+	})
+	defer closeServer()
+	err := c.DeleteInstance(t.Context(), 7)
+	if api, ok := err.(*APIError); !ok || api.Message != "refused (map[network:required])" || api.StatusCode != 200 {
+		t.Fatalf("expected API refusal, got %v", err)
 	}
 }

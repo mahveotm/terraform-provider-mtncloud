@@ -12,24 +12,29 @@ type NetworkSubnet struct {
 }
 
 type Network struct {
-	ID           int64           `json:"id"`
-	Name         string          `json:"name"`
-	Code         string          `json:"code"`
-	DisplayName  string          `json:"displayName"`
-	Description  string          `json:"description"`
-	CIDR         string          `json:"cidr"`
-	Gateway      string          `json:"gateway"`
-	DNSPrimary   string          `json:"dnsPrimary"`
-	DNSSecondary string          `json:"dnsSecondary"`
-	VlanID       *int64          `json:"vlanId"`
-	Status       string          `json:"status"`
-	Active       *bool           `json:"active"`
-	Visibility   string          `json:"visibility"`
-	Type         map[string]any  `json:"type"`
-	Zone         map[string]any  `json:"zone"`
-	Site         map[string]any  `json:"site"`
-	ZonePool     map[string]any  `json:"zonePool"`
-	Subnets      []NetworkSubnet `json:"subnets"`
+	ID                  int64           `json:"id"`
+	Name                string          `json:"name"`
+	Code                string          `json:"code"`
+	DisplayName         string          `json:"displayName"`
+	Description         string          `json:"description"`
+	CIDR                string          `json:"cidr"`
+	Gateway             string          `json:"gateway"`
+	DNSPrimary          string          `json:"dnsPrimary"`
+	DNSSecondary        string          `json:"dnsSecondary"`
+	VlanID              *int64          `json:"vlanId"`
+	Status              string          `json:"status"`
+	Active              *bool           `json:"active"`
+	Visibility          string          `json:"visibility"`
+	Type                ObjectRef       `json:"type"`
+	Zone                ObjectRef       `json:"zone"`
+	Site                ObjectRef       `json:"site"`
+	ZonePool            ObjectRef       `json:"zonePool"`
+	Group               ObjectRef       `json:"group"`
+	Labels              []string        `json:"labels"`
+	DHCPServer          *bool           `json:"dhcpServer"`
+	AssignPublicIP      *bool           `json:"assignPublicIp"`
+	AllowStaticOverride *bool           `json:"allowStaticOverride"`
+	Subnets             []NetworkSubnet `json:"subnets"`
 }
 
 type NetworkType struct {
@@ -130,6 +135,12 @@ func (c *Client) GetNetwork(ctx context.Context, id int64) (*Network, error) {
 	if err := c.get(ctx, fmt.Sprintf("/networks/%d", id), nil, &response); err != nil {
 		return nil, err
 	}
+	if response.Network.ID != id || id <= 0 {
+		return nil, fmt.Errorf("expected network %d, got ID %d", id, response.Network.ID)
+	}
+	if response.Network.Group.ID == 0 && response.Network.Group.Name == "" {
+		response.Network.Group = response.Network.Site
+	}
 	return &response.Network, nil
 }
 
@@ -172,6 +183,19 @@ func (c *Client) ListNetworkTypes(ctx context.Context) ([]NetworkType, error) {
 		return nil, err
 	}
 	return response.NetworkTypes, nil
+}
+
+func (c *Client) NetworkTypeByID(ctx context.Context, id int64) (ObjectRef, error) {
+	options, err := c.ListNetworkTypes(ctx)
+	if err != nil {
+		return ObjectRef{}, err
+	}
+	for _, option := range options {
+		if option.ID == id {
+			return ObjectRef{ID: id, Name: option.Name, Code: option.Code}, nil
+		}
+	}
+	return ObjectRef{}, fmt.Errorf("unknown network type ID %d", id)
 }
 
 func (c *Client) GetNetworkTypeByName(ctx context.Context, nameOrCode string, openstackOnly bool) (*NetworkType, error) {

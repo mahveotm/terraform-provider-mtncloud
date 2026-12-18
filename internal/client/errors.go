@@ -12,6 +12,9 @@ func (e *APIError) Error() string {
 	if e.StatusCode == 0 {
 		return e.Message
 	}
+	if e.StatusCode >= 200 && e.StatusCode < 300 {
+		return "MTN Cloud refused the request: " + e.Message
+	}
 	return fmt.Sprintf("mtn cloud api error %d: %s", e.StatusCode, e.Message)
 }
 

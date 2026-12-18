@@ -19,14 +19,15 @@ type servicePlanDataSource struct {
 }
 
 type servicePlanDataSourceModel struct {
-	ID         types.String `tfsdk:"id"`
-	Name       types.String `tfsdk:"name"`
-	Group      types.String `tfsdk:"group"`
-	Type       types.String `tfsdk:"type"`
-	Code       types.String `tfsdk:"code"`
-	MaxCPU     types.Int64  `tfsdk:"max_cpu"`
-	MaxMemory  types.Int64  `tfsdk:"max_memory"`
-	MaxStorage types.Int64  `tfsdk:"max_storage"`
+	ResourcePool types.String `tfsdk:"resource_pool"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Group        types.String `tfsdk:"group"`
+	Type         types.String `tfsdk:"type"`
+	Code         types.String `tfsdk:"code"`
+	MaxCPU       types.Int64  `tfsdk:"max_cpu"`
+	MaxMemory    types.Int64  `tfsdk:"max_memory"`
+	MaxStorage   types.Int64  `tfsdk:"max_storage"`
 }
 
 func NewServicePlanDataSource() datasource.DataSource {
@@ -41,14 +42,15 @@ func (d *servicePlanDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 	resp.Schema = dschema.Schema{
 		Description: "Looks up an MTN Cloud service plan by name/code for a group and instance type.",
 		Attributes: map[string]dschema.Attribute{
-			"id":          dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the service plan."},
-			"name":        dschema.StringAttribute{Required: true, Description: "Name of the service plan to look up (e.g. `G2S4`)."},
-			"group":       dschema.StringAttribute{Required: true, Description: "Name of the group the plan is available in."},
-			"type":        dschema.StringAttribute{Required: true, Description: "Instance type code the plan applies to (e.g. `MTN-CS10`)."},
-			"code":        dschema.StringAttribute{Computed: true, Description: "Code of the service plan."},
-			"max_cpu":     dschema.Int64Attribute{Computed: true, Description: "Maximum number of vCPUs the plan provides."},
-			"max_memory":  dschema.Int64Attribute{Computed: true, Description: "Maximum memory the plan provides, in bytes."},
-			"max_storage": dschema.Int64Attribute{Computed: true, Description: "Maximum storage the plan provides, in bytes."},
+			"resource_pool": dschema.StringAttribute{Optional: true, Description: "Project name or pool code. Defaults to the provider resource_pool. Set this for OpenStack plans because IDs differ by project."},
+			"id":            dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the service plan."},
+			"name":          dschema.StringAttribute{Required: true, Description: "Name of the service plan to look up (e.g. `G2S4`)."},
+			"group":         dschema.StringAttribute{Required: true, Description: "Name of the group the plan is available in."},
+			"type":          dschema.StringAttribute{Required: true, Description: "Instance type code the plan applies to (e.g. `MTN-CS10`)."},
+			"code":          dschema.StringAttribute{Computed: true, Description: "Code of the service plan."},
+			"max_cpu":       dschema.Int64Attribute{Computed: true, Description: "Maximum number of vCPUs the plan provides."},
+			"max_memory":    dschema.Int64Attribute{Computed: true, Description: "Maximum memory the plan provides, in bytes."},
+			"max_storage":   dschema.Int64Attribute{Computed: true, Description: "Maximum storage the plan provides, in bytes."},
 		},
 	}
 }
@@ -70,14 +72,23 @@ func (d *servicePlanDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	plan, err := d.client.GetServicePlan(ctx, data.Name.ValueString(), group.CloudIDs[0], *instanceType.DefaultLayoutID, group.ID)
+	var poolCode string
+	if name := firstNonEmpty(data.ResourcePool.ValueString(), d.defaults.ResourcePool); name != "" {
+		pool, err := d.client.GetResourcePool(ctx, name, group)
+		if err != nil {
+			resp.Diagnostics.AddError("Resolve MTN Cloud Resource Pool Failed", err.Error())
+			return
+		}
+		poolCode = pool.ProvisioningCode()
+	}
+	plan, err := d.client.GetServicePlan(ctx, data.Name.ValueString(), group.CloudIDs[0], *instanceType.DefaultLayoutID, group.ID, poolCode)
 	if err != nil {
 		resp.Diagnostics.AddError("Read MTN Cloud Service Plan Failed", err.Error())
 		return
 	}
 
+	// Keep the configured name selector when the lookup used a code or numeric ID.
 	data.ID = types.StringValue(strconv.FormatInt(plan.ID, 10))
-	data.Name = types.StringValue(plan.Name)
 	data.Code = types.StringValue(plan.Code)
 	data.MaxCPU = maybeInt64(plan.MaxCPU)
 	data.MaxMemory = maybeInt64(plan.MaxMemory)

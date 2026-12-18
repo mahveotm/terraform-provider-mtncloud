@@ -139,11 +139,20 @@ func TestResourcePoolCodeFromValue(t *testing.T) {
 	}
 }
 
-// Service plans are read from the /options/servicePlans option-source.
+// Unscoped lookups use the generic options. A project must use its own IDs.
 func TestServicePlansFromOptionSource(t *testing.T) {
 	t.Parallel()
 
 	c, closeFn := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/instances/service-plans" {
+			if r.URL.Query().Get("resourcePoolId") != "pool-208" {
+				t.Errorf("unexpected project query: %s", r.URL.RawQuery)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"plans": []map[string]any{
+				{"id": 6772, "name": "G1S1", "maxCores": 1},
+			}})
+			return
+		}
 		if r.URL.Path != "/api/options/servicePlans" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -159,11 +168,22 @@ func TestServicePlansFromOptionSource(t *testing.T) {
 	})
 	defer closeFn()
 
-	plan, err := c.GetServicePlan(context.Background(), "G1S1", 4, 327, 621)
+	plan, err := c.GetServicePlan(context.Background(), "G1S1", 4, 327, 621, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if plan.ID != 9082 {
 		t.Fatalf("expected plan id 9082, got %d", plan.ID)
+	}
+
+	plan, err = c.GetServicePlan(t.Context(), "G1S1", 4, 327, 621, "208")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.ID != 6772 || plan.MaxCPU == nil || *plan.MaxCPU != 1 {
+		t.Fatalf("unexpected project plan: %#v", plan)
+	}
+	if _, err := c.GetServicePlan(t.Context(), "G1S2", 4, 327, 621, "pool-208"); !IsNotFound(err) {
+		t.Fatalf("expected missing project plan, got %v", err)
 	}
 }

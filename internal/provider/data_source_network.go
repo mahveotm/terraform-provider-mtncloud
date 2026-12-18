@@ -90,8 +90,8 @@ func (d *networkDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	data.CIDR = optionalString(network.CIDR)
 	data.Gateway = optionalString(network.Gateway)
 	data.Status = optionalString(network.Status)
-	data.TypeID = int64ValueOrNull(nestedID(network.Type))
-	data.CloudID = int64ValueOrNull(nestedID(network.Zone))
+	data.TypeID = int64ValueOrNull(network.Type.ID)
+	data.CloudID = int64ValueOrNull(network.Zone.ID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

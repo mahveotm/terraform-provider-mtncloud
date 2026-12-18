@@ -23,3 +23,8 @@ Import is supported using the following syntax:
 
 {{codefile "shell" .ImportFile }}
 {{- end }}
+
+Use the network type code, group name and project name reported by MTN Cloud.
+The provider reads network settings and resolves placement during import.
+Review the first plan before applying. If Terraform proposes replacement,
+check the group, type and project against the imported state.

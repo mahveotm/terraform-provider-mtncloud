@@ -29,7 +29,9 @@ terraform {
 }
 
 provider "mtncloud" {
-  token = var.mtncloud_token
+  # Set MTN_CLOUD_TOKEN in the environment.
+  group         = "MTNNG_CLOUD_AZ_1"
+  resource_pool = "my-project"
 }
 
 resource "mtncloud_security_group" "web" {
@@ -52,11 +54,10 @@ resource "mtncloud_security_group_rule" "ssh" {
 }
 
 resource "mtncloud_instance" "web" {
-  name          = "web-01"
-  group         = "MTNNG_CLOUD_AZ_1"
-  type          = "MTN-CS10"
-  plan          = "G2S4"
-  resource_pool = "my-project"
+  name       = "web-01"
+  type       = "MTN-CS10"
+  plan       = "G2S4"
+  network_id = 123 # Replace with an active network ID in this project.
 
   security_group = mtncloud_security_group.web.name
   labels         = ["terraform", "web"]

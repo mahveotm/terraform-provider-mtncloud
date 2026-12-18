@@ -9,23 +9,37 @@ import (
 )
 
 type Instance struct {
-	ID         int64          `json:"id"`
-	Name       string         `json:"name"`
-	Status     string         `json:"status"`
-	StatusMsg  string         `json:"statusMessage"`
-	IPAddress  string         `json:"ipAddress"`
-	ExternalIP string         `json:"externalIp"`
-	Cloud      map[string]any `json:"cloud"`
-	Group      map[string]any `json:"site"`
-	Plan       map[string]any `json:"plan"`
-	Layout     map[string]any `json:"layout"`
-	Labels     []string       `json:"labels"`
-	Config     map[string]any `json:"config"`
+	ID              int64     `json:"id"`
+	Name            string    `json:"name"`
+	Status          string    `json:"status"`
+	StatusMsg       string    `json:"statusMessage"`
+	IPAddress       string    `json:"ipAddress"`
+	ExternalIP      string    `json:"externalIp"`
+	NetworkID       int64     `json:"-"` // Primary private network from interfaces.
+	Cloud           ObjectRef `json:"cloud"`
+	Site            ObjectRef `json:"site"`
+	Group           ObjectRef `json:"group"`
+	InstanceType    ObjectRef `json:"instanceType"`
+	Type            string    `json:"type"`
+	Description     string    `json:"description"`
+	Environment     string    `json:"environment"`
+	InstanceContext *string   `json:"instanceContext"`
+	Tags            []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"tags"`
+	Plan   ObjectRef      `json:"plan"`
+	Layout ObjectRef      `json:"layout"`
+	Labels []string       `json:"labels"`
+	Config map[string]any `json:"config"`
 }
 
 type CreateInstanceInput struct {
 	Name                string
-	Cloud               string
+	CloudID             int64
+	NetworkID           int64
+	SecurityGroupIDs    []int64
+	RootVolumeBytes     int64
 	Type                string
 	GroupID             int64
 	LayoutID            int64
@@ -36,10 +50,9 @@ type CreateInstanceInput struct {
 	Labels              []string
 	Tags                map[string]string
 	AvailabilityZone    string
-	SecurityGroup       string
-	SecurityGroups      []string
 	OSExternalNetworkID string
-	CreateUser          *bool
+	CreateUser          bool
+	InstallAgent        bool
 	WorkflowID          *int64
 	ShutdownDays        *int64
 	ExpireDays          *int64
@@ -47,50 +60,67 @@ type CreateInstanceInput struct {
 }
 
 type UpdateInstanceInput struct {
-	Description *string
-	Labels      []string
+	Description, Environment *string
+	Labels                   []string
+	Tags                     map[string]string
 }
 
 func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInput) (*Instance, error) {
-	payload := map[string]any{
-		"instance": map[string]any{
-			"name":         input.Name,
-			"cloud":        input.Cloud,
-			"type":         input.Type,
-			"instanceType": map[string]any{"code": input.Type},
-			"site":         map[string]any{"id": input.GroupID},
-			"layout":       map[string]any{"id": input.LayoutID},
-			"plan":         map[string]any{"id": input.PlanID},
-			"labels":       input.Labels,
-			"tags":         mapTags(input.Tags),
-		},
-		"config": map[string]any{
-			"resourcePoolId": input.ResourcePoolID,
-		},
+	if input.NetworkID <= 0 {
+		return nil, fmt.Errorf("network_id is required to provision an instance")
 	}
-	instancePayload := payload["instance"].(map[string]any)
-	configPayload := payload["config"].(map[string]any)
-
+	if input.CloudID <= 0 || input.GroupID <= 0 || input.LayoutID <= 0 || input.PlanID <= 0 || input.ResourcePoolID == "" || len(input.SecurityGroupIDs) == 0 {
+		return nil, fmt.Errorf("provisioning requires a cloud, group, layout, plan, project and security group")
+	}
+	// Plan storage is reported in bytes. OpenStack expects a whole GiB size.
+	const gib = 1 << 30
+	if input.RootVolumeBytes < gib || input.RootVolumeBytes%gib != 0 {
+		return nil, fmt.Errorf("invalid root volume size %d bytes for plan %d", input.RootVolumeBytes, input.PlanID)
+	}
+	instancePayload := map[string]any{
+		"name": input.Name, "type": input.Type,
+		"instanceType": map[string]string{"code": input.Type},
+		"site":         map[string]int64{"id": input.GroupID},
+		"layout":       map[string]int64{"id": input.LayoutID},
+		"plan":         map[string]int64{"id": input.PlanID},
+	}
+	configPayload := map[string]any{
+		"resourcePoolId": input.ResourcePoolID,
+		"createUser":     input.CreateUser,
+		"noAgent":        !input.InstallAgent,
+	}
+	payload := map[string]any{
+		"instance": instancePayload,
+		"config":   configPayload,
+		"zoneId":   input.CloudID, "layoutSize": 1, "copies": 1,
+		"securityGroups": idObjects(input.SecurityGroupIDs),
+	}
+	// Leave IP assignment to the selected network.
+	payload["networkInterfaces"] = []map[string]any{{
+		"network":          map[string]string{"id": fmt.Sprintf("network-%d", input.NetworkID)},
+		"primaryInterface": true,
+	}}
+	payload["volumes"] = []map[string]any{{
+		"id": -1, "name": "root", "rootVolume": true,
+		"size": input.RootVolumeBytes / gib, "storageType": 11, "datastoreId": "auto",
+	}}
+	if len(input.Tags) > 0 {
+		payload["tags"] = mapTags(input.Tags)
+	}
+	if len(input.Labels) > 0 {
+		instancePayload["labels"] = input.Labels
+	}
 	if input.Description != "" {
 		instancePayload["description"] = input.Description
 	}
 	if input.Environment != "" {
-		instancePayload["environment"] = input.Environment
+		instancePayload["instanceContext"] = input.Environment
 	}
 	if input.AvailabilityZone != "" {
 		configPayload["availabilityZone"] = input.AvailabilityZone
 	}
-	if input.SecurityGroup != "" {
-		configPayload["securityGroup"] = input.SecurityGroup
-	}
-	if len(input.SecurityGroups) > 0 {
-		instancePayload["securityGroups"] = input.SecurityGroups
-	}
 	if input.OSExternalNetworkID != "" {
 		configPayload["osExternalNetworkId"] = input.OSExternalNetworkID
-	}
-	if input.CreateUser != nil {
-		configPayload["createUser"] = *input.CreateUser
 	}
 	if input.WorkflowID != nil {
 		instancePayload["workflow"] = map[string]any{"id": *input.WorkflowID}
@@ -106,25 +136,65 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 	}
 
 	var response struct {
-		Instance Instance `json:"instance"`
+		Instance struct {
+			ID         int64
+			Status     string
+			IPAddress  string
+			ExternalIP string
+		} `json:"instance"`
 	}
 	if err := c.post(ctx, "/instances", payload, &response); err != nil {
 		return nil, err
 	}
-	return &response.Instance, nil
+	if response.Instance.ID <= 0 {
+		return nil, fmt.Errorf("create response missing instance ID")
+	}
+	return &Instance{ID: response.Instance.ID, Status: response.Instance.Status, IPAddress: response.Instance.IPAddress, ExternalIP: response.Instance.ExternalIP}, nil
+}
+
+type InstanceDetail struct {
+	Instance
+	Interfaces []struct {
+		Network idRef `json:"network"`
+		Primary bool  `json:"primaryInterface"`
+	} `json:"interfaces"`
 }
 
 func (c *Client) GetInstance(ctx context.Context, id int64) (*Instance, error) {
 	var response struct {
-		Instance Instance `json:"instance"`
+		Detail InstanceDetail `json:"instance"`
 	}
 	if err := c.get(ctx, fmt.Sprintf("/instances/%d", id), nil, &response); err != nil {
 		return nil, err
 	}
-	return &response.Instance, nil
+	vm := &response.Detail.Instance
+	if vm.ID != id || id <= 0 {
+		return nil, fmt.Errorf("expected instance %d, got ID %d", id, vm.ID)
+	}
+	return response.Detail.Normalize(), nil
 }
 
-func (c *Client) UpdateInstance(ctx context.Context, id int64, input UpdateInstanceInput) (*Instance, error) {
+func (detail *InstanceDetail) Normalize() *Instance {
+	vm := &detail.Instance
+	if vm.Group.ID == 0 && vm.Group.Name == "" {
+		vm.Group = vm.Site
+	}
+	if vm.InstanceContext != nil {
+		vm.Environment = *vm.InstanceContext
+	}
+	if vm.InstanceType.Code != "" {
+		vm.Type = vm.InstanceType.Code
+	}
+
+	for _, nic := range detail.Interfaces {
+		if nic.Primary || len(detail.Interfaces) == 1 {
+			vm.NetworkID = nic.Network.ID
+		}
+	}
+	return vm
+}
+
+func (c *Client) UpdateInstance(ctx context.Context, id int64, input UpdateInstanceInput) error {
 	instancePayload := map[string]any{}
 	if input.Description != nil {
 		instancePayload["description"] = *input.Description
@@ -132,15 +202,16 @@ func (c *Client) UpdateInstance(ctx context.Context, id int64, input UpdateInsta
 	if input.Labels != nil {
 		instancePayload["labels"] = input.Labels
 	}
-	payload := map[string]any{"instance": instancePayload}
-
-	var response struct {
-		Instance Instance `json:"instance"`
+	if input.Environment != nil {
+		instancePayload["instanceContext"] = *input.Environment
 	}
-	if err := c.put(ctx, fmt.Sprintf("/instances/%d", id), payload, &response); err != nil {
-		return nil, err
+	if input.Tags != nil {
+		instancePayload["tags"] = mapTags(input.Tags)
 	}
-	return &response.Instance, nil
+	if len(instancePayload) == 0 {
+		return nil
+	}
+	return c.put(ctx, fmt.Sprintf("/instances/%d", id), map[string]any{"instance": instancePayload}, nil)
 }
 
 func (c *Client) ResizeInstance(ctx context.Context, id, planID int64) error {
@@ -154,7 +225,15 @@ func (c *Client) DeleteInstance(ctx context.Context, id int64) error {
 }
 
 func (c *Client) WaitForInstanceStatus(ctx context.Context, id int64, target string, interval time.Duration) (*Instance, error) {
-	target = strings.ToLower(target)
+	return c.waitForInstance(ctx, id, strings.ToLower(target), 0, interval)
+}
+
+func (c *Client) WaitForInstancePlan(ctx context.Context, id, planID int64) error {
+	_, err := c.waitForInstance(ctx, id, "running", planID, 5*time.Second)
+	return err
+}
+
+func (c *Client) waitForInstance(ctx context.Context, id int64, target string, planID int64, interval time.Duration) (*Instance, error) {
 	if interval == 0 {
 		interval = 5 * time.Second
 	}
@@ -167,11 +246,11 @@ func (c *Client) WaitForInstanceStatus(ctx context.Context, id int64, target str
 			return nil, err
 		}
 		status := strings.ToLower(instance.Status)
-		if status == target {
+		if status == target && (planID == 0 || instance.Plan.ID == planID) {
 			return instance, nil
 		}
-		if status == "failed" {
-			return nil, &APIError{StatusCode: 500, Message: fmt.Sprintf("instance %d entered failed state: %s", id, c.failureDetail(ctx, id, instance.StatusMsg))}
+		if status == "failed" || status == "error" {
+			return nil, &APIError{StatusCode: 500, Message: fmt.Sprintf("instance %d entered %s state: %s", id, status, c.failureDetail(ctx, id, instance.StatusMsg))}
 		}
 
 		select {

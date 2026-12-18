@@ -269,7 +269,9 @@ func decodeResponse(resp *http.Response, out any) error {
 		body = map[string]any{}
 	}
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// MTN can refuse a mutation in a successful HTTP response, including
+	// operations that do not otherwise consume the response body.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || body["success"] == false {
 		return &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    extractMessage(body),
@@ -289,13 +291,16 @@ func decodeResponse(resp *http.Response, out any) error {
 func extractMessage(body map[string]any) string {
 	for _, key := range []string{"message", "msg", "error", "error_description"} {
 		if value, ok := body[key].(string); ok && value != "" {
+			if fields, ok := body["errors"].(map[string]any); ok && len(fields) > 0 {
+				return fmt.Sprintf("%s (%v)", value, fields)
+			}
 			return value
 		}
 	}
 	if errorsValue, ok := body["errors"]; ok {
 		return fmt.Sprint(errorsValue)
 	}
-	if len(body) > 0 {
+	if len(body) > 0 && body["success"] != false {
 		return fmt.Sprint(body)
 	}
 	return "unknown error"

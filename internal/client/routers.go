@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,6 +30,30 @@ type Router struct {
 	NetworkServer   RouterRef         `json:"networkServer"`
 	ExternalNetwork RouterRef         `json:"externalNetwork"`
 	Interfaces      []RouterInterface `json:"interfaces"`
+}
+
+func (r *Router) InternalNetworkIDs() []int64 {
+	var ids []int64
+	for _, iface := range r.Interfaces {
+		if id := iface.Network.ID; id > 0 && id != r.ExternalNetwork.ID && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// HasExternalRouter reports topology, not end-to-end connectivity.
+func (c *Client) HasExternalRouter(ctx context.Context, networkID int64) (bool, error) {
+	routers, err := c.ListRouters(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, router := range routers {
+		if router.ExternalNetwork.ID > 0 && slices.Contains(router.InternalNetworkIDs(), networkID) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 type RouterInterface struct {

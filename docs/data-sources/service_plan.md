@@ -13,9 +13,10 @@ Looks up an MTN Cloud service plan by name/code for a group and instance type.
 
 ```terraform
 data "mtncloud_service_plan" "small" {
-  name  = "G2S4"
-  group = "MTNNG_CLOUD_AZ_1"
-  type  = "MTN-CS10"
+  name          = "G2S4"
+  group         = "MTNNG_CLOUD_AZ_1"
+  type          = "MTN-CS10"
+  resource_pool = "my-project"
 }
 ```
 
@@ -27,6 +28,10 @@ data "mtncloud_service_plan" "small" {
 - `group` (String) Name of the group the plan is available in.
 - `name` (String) Name of the service plan to look up (e.g. `G2S4`).
 - `type` (String) Instance type code the plan applies to (e.g. `MTN-CS10`).
+
+### Optional
+
+- `resource_pool` (String) Project name or pool code. Defaults to the provider resource_pool. Set this for OpenStack plans because IDs differ by project.
 
 ### Read-Only
 

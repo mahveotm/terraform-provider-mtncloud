@@ -80,3 +80,8 @@ Import is supported using the following syntax:
 ```shell
 terraform import mtncloud_network.app 99
 ```
+
+Use the network type code, group name and project name reported by MTN Cloud.
+The provider reads network settings and resolves placement during import.
+Review the first plan before applying. If Terraform proposes replacement,
+check the group, type and project against the imported state.

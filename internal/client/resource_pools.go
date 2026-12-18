@@ -12,6 +12,13 @@ type ResourcePool struct {
 	Code string `json:"code"`
 }
 
+func (p ResourcePool) ProvisioningCode() string {
+	if p.Code != "" {
+		return NormalizeResourcePoolID(p.Code)
+	}
+	return fmt.Sprintf("pool-%d", p.ID)
+}
+
 func (c *Client) ListResourcePools(ctx context.Context, cloudID, groupID int64) ([]ResourcePool, error) {
 	var response struct {
 		Data []struct {

@@ -30,14 +30,6 @@ func int64Ptr(value types.Int64) *int64 {
 	return &v
 }
 
-func stringPtr(value types.String) *string {
-	if value.IsNull() || value.IsUnknown() {
-		return nil
-	}
-	v := value.ValueString()
-	return &v
-}
-
 func float64Ptr(value types.Float64) *float64 {
 	if value.IsNull() || value.IsUnknown() {
 		return nil

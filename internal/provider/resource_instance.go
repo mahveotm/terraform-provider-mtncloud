@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,9 @@ type instanceResourceModel struct {
 	AvailabilityZone    types.String   `tfsdk:"availability_zone"`
 	SecurityGroup       types.String   `tfsdk:"security_group"`
 	SecurityGroups      types.List     `tfsdk:"security_groups"`
+	NetworkID           types.Int64    `tfsdk:"network_id"`
 	OSExternalNetworkID types.String   `tfsdk:"os_external_network_id"`
+	InstallAgent        types.Bool     `tfsdk:"install_agent"`
 	CreateUser          types.Bool     `tfsdk:"create_user"`
 	WorkflowID          types.Int64    `tfsdk:"workflow_id"`
 	ShutdownDays        types.Int64    `tfsdk:"shutdown_days"`
@@ -85,23 +88,34 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 	resp.Schema = rschema.Schema{
 		Description: "Manages an MTN Cloud compute instance using human-friendly provisioning inputs.",
 		Attributes: map[string]rschema.Attribute{
-			"id":                     computedIDAttribute("Numeric identifier of the instance."),
-			"name":                   rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Name of the instance. Changing it forces a new instance."},
-			"group":                  rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Group/site name. Defaults to the provider's `group`. Changing it forces a new instance."},
-			"type":                   rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Instance type code (e.g. `MTN-CS10`). Changing it forces a new instance."},
-			"plan":                   rschema.StringAttribute{Required: true, Description: "Service plan name/code (e.g. `G2S4`) sizing the instance."},
-			"resource_pool":          rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Resource pool name/code. Defaults to the provider's `resource_pool`; if neither is set and the group has exactly one pool, that pool is used. Changing it forces a new instance."},
-			"description":            rschema.StringAttribute{Optional: true, Description: "Human-readable description of the instance."},
-			"environment":            rschema.StringAttribute{Optional: true, Description: "Environment the instance belongs to (e.g. `production`)."},
-			"availability_zone":      rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Availability zone. Defaults to the provider's `availability_zone`. Changing it forces a new instance."},
-			"security_group":         rschema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("default"), Description: "Primary security group name. Defaults to `default`."},
+			"id":                computedIDAttribute("Numeric identifier of the instance."),
+			"name":              rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Name of the instance. Changing it forces a new instance."},
+			"group":             rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Group/site name. Defaults to the provider's `group`. Changing it forces a new instance."},
+			"type":              rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Instance type code (e.g. `MTN-CS10`). Changing it forces a new instance."},
+			"plan":              rschema.StringAttribute{Required: true, Description: "Service plan name/code (e.g. `G2S4`) sizing the instance."},
+			"resource_pool":     rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Resource pool name/code. Defaults to the provider's `resource_pool`; if neither is set and the group has exactly one pool, that pool is used. Changing it forces a new instance."},
+			"description":       rschema.StringAttribute{Optional: true, Description: "Human-readable description of the instance."},
+			"environment":       rschema.StringAttribute{Optional: true, Description: "Environment the instance belongs to (e.g. `production`)."},
+			"availability_zone": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Availability zone. Defaults to the provider's `availability_zone`. Changing it forces a new instance."},
+			"security_group":    rschema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("default"), Description: "Primary security group name. Defaults to `default`."},
+			"network_id": rschema.Int64Attribute{
+				Optional: true, Computed: true,
+				Validators:    []validator.Int64{int64validator.AtLeast(1)},
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace(), int64planmodifier.UseStateForUnknown()},
+				Description:   "Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.",
+			},
 			"os_external_network_id": rschema.StringAttribute{Optional: true, PlanModifiers: replaceString, Description: "ID of the external (OpenStack) network to attach. Changing it forces a new instance."},
-			"create_user":            rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: replaceBool, Description: "Whether to create a cloud-init user on provisioning. Defaults to `true`. Changing it forces a new instance."},
-			"workflow_id":            rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "ID of a provisioning workflow to run at create time. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
-			"shutdown_days":          rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "Number of days after which the instance is automatically shut down. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
-			"expire_days":            rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "Number of days after which the instance automatically expires. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
-			"create_backup":          rschema.BoolAttribute{Optional: true, PlanModifiers: replaceBool, Description: "Whether to enable backups at create time. Changing it forces a new instance."},
-			"wait_for_ready":         rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Wait for the instance to reach a running state before completing. Defaults to `true`."},
+			"install_agent": rschema.BoolAttribute{
+				Optional: true, Computed: true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()},
+				Description:   "Install the management agent. When omitted, the provider checks the primary network for a router with an external network at creation. Set `true` or `false` to override detection. Changing the value replaces the instance.",
+			},
+			"create_user":    rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: replaceBool, Description: "Whether to create a cloud-init user on provisioning. Defaults to `true`. Changing it forces a new instance."},
+			"workflow_id":    rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "ID of a provisioning workflow to run at create time. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
+			"shutdown_days":  rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "Number of days after which the instance is automatically shut down. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
+			"expire_days":    rschema.Int64Attribute{Optional: true, PlanModifiers: replaceInt64, Description: "Number of days after which the instance automatically expires. Changing it forces a new instance.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
+			"create_backup":  rschema.BoolAttribute{Optional: true, PlanModifiers: replaceBool, Description: "Whether to enable backups at create time. Changing it forces a new instance."},
+			"wait_for_ready": rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Wait for the instance to reach a running state before completing. Defaults to `true`."},
 			"labels": rschema.ListAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
@@ -161,6 +175,16 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
+	// Decide once at creation. Refresh and import use the VM's actual setting.
+	if (plan.InstallAgent.IsUnknown() || plan.InstallAgent.IsNull()) && plan.NetworkID.ValueInt64() > 0 {
+		install, err := r.client.HasExternalRouter(ctx, plan.NetworkID.ValueInt64())
+		if err != nil {
+			resp.Diagnostics.AddWarning("Could not detect management agent connectivity",
+				"Router lookup failed. Keeping the previous default of installing the agent. Set install_agent = false for an isolated network. "+err.Error())
+			install = true
+		}
+		plan.InstallAgent = types.BoolValue(install)
+	}
 	input, resolved, err := r.createInput(ctx, plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Resolve MTN Cloud Instance Inputs Failed", err.Error())
@@ -180,12 +204,17 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		opError(&resp.Diagnostics, "Create", "Instance", err)
 		return
 	}
-	if plan.WaitForReady.ValueBool() {
-		instance, err = r.client.WaitForInstanceStatus(ctx, instance.ID, "running", 5*time.Second)
-		if err != nil {
-			resp.Diagnostics.AddError("Wait for MTN Cloud Instance Failed", err.Error())
-			return
-		}
+	// Allocate state before polling. A timeout or failed build must leave
+	// Terraform with an ID it can refresh or destroy.
+	setInstanceState(&plan, instance, resolved)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || !plan.WaitForReady.ValueBool() {
+		return
+	}
+	instance, err = r.client.WaitForInstanceStatus(ctx, instance.ID, "running", 5*time.Second)
+	if err != nil {
+		resp.Diagnostics.AddError("Wait for MTN Cloud Instance Failed", err.Error())
+		return
 	}
 	setInstanceState(&plan, instance, resolved)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -213,8 +242,10 @@ func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if handleReadError(ctx, err, "Instance", &resp.State, &resp.Diagnostics) {
 		return
 	}
-	setInstanceObservedState(&state, instance)
-	resp.Diagnostics.Append(r.setComputedTags(ctx, &state)...)
+	resp.Diagnostics.Append(r.refreshInstance(ctx, &state, instance)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -238,36 +269,81 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	if !ok {
 		return
 	}
-	if !plan.Plan.Equal(state.Plan) {
-		resolved, err := r.resolveProvisioning(ctx, plan)
-		if err != nil {
-			resp.Diagnostics.AddError("Resolve MTN Cloud Plan Failed", err.Error())
-			return
-		}
-		if err := r.client.ResizeInstance(ctx, id, resolved.PlanID); err != nil {
-			resp.Diagnostics.AddError("Resize MTN Cloud Instance Failed", err.Error())
-			return
-		}
-		plan.PlanID = types.Int64Value(resolved.PlanID)
-	}
-
-	labels := mergeLabels(r.defaults.DefaultLabels, stringList(ctx, plan.Labels))
-	updated, err := r.client.UpdateInstance(ctx, id, client.UpdateInstanceInput{
-		Description: stringPtr(plan.Description),
-		Labels:      labels,
-	})
-	if err != nil {
-		opError(&resp.Diagnostics, "Update", "Instance", err)
+	resp.Diagnostics.Append(r.setComputedTags(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
 		return
+	}
+	// Resolve all group names before starting a multi-step update.
+	wantedGroups := plan.groupNames(ctx)
+	var groups []int64
+	if !slices.Equal(wantedGroups, state.groupNames(ctx)) {
+		ids, err := r.client.ResolveInstanceGroups(ctx, state.CloudID.ValueInt64(), state.ResourcePoolID.ValueString(), wantedGroups)
+		if err != nil {
+			opError(&resp.Diagnostics, "Resolve", "Instance Security Groups", err)
+			return
+		}
+		groups = ids
 	}
 	plan.ID = state.ID
 	plan.CloudID = state.CloudID
 	plan.GroupID = state.GroupID
 	plan.LayoutID = state.LayoutID
 	plan.ResourcePoolID = state.ResourcePoolID
-	setInstanceObservedState(&plan, updated)
-	resp.Diagnostics.Append(r.setComputedTags(ctx, &plan)...)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	plan.PlanID = state.PlanID
+	if !plan.Plan.Equal(state.Plan) {
+		// Resolve against this VM's actual placement, including after import.
+		if state.ResourcePoolID.ValueString() == "" || state.CloudID.ValueInt64() == 0 || state.LayoutID.ValueInt64() == 0 || state.GroupID.ValueInt64() == 0 {
+			resp.Diagnostics.AddError("Incomplete instance placement", "Cannot safely resize without the cloud, group, layout and project IDs. Refresh the instance first.")
+			return
+		}
+		servicePlan, err := r.client.GetServicePlan(ctx, plan.Plan.ValueString(), state.CloudID.ValueInt64(), state.LayoutID.ValueInt64(), state.GroupID.ValueInt64(), state.ResourcePoolID.ValueString())
+		if err != nil {
+			opError(&resp.Diagnostics, "Resolve", "Plan", err)
+			return
+		}
+		if servicePlan.ID != state.PlanID.ValueInt64() {
+			if err := r.client.ResizeInstance(ctx, id, servicePlan.ID); err != nil {
+				opError(&resp.Diagnostics, "Resize", "Instance", err)
+				return
+			}
+			if err := r.client.WaitForInstancePlan(ctx, id, servicePlan.ID); err != nil {
+				opError(&resp.Diagnostics, "Wait for resize of", "Instance", err)
+				return
+			}
+		}
+		plan.PlanID = types.Int64Value(servicePlan.ID)
+	}
+	if err := r.client.UpdateInstance(ctx, id, plan.metadataChanges(ctx, state)); err != nil {
+		opError(&resp.Diagnostics, "Update", "Instance", err)
+		return
+	}
+	if groups != nil {
+		if err := r.client.SetInstanceSecurityGroups(ctx, id, groups); err != nil {
+			opError(&resp.Diagnostics, "Update", "Instance Security Groups", err)
+			return
+		}
+	}
+	vm, err := r.client.GetInstance(ctx, id)
+	if err != nil {
+		opError(&resp.Diagnostics, "Read updated", "Instance", err)
+		return
+	}
+	if vm.Status == "failed" || vm.Status == "error" || vm.Status == "provisioning" {
+		resp.Diagnostics.AddError("Instance update not confirmed", fmt.Sprintf("Instance %d is %s. Refresh before retrying.", id, vm.Status))
+		return
+	}
+	observed := plan
+	resp.Diagnostics.Append(r.refreshInstance(ctx, &observed, vm)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !observed.Description.Equal(plan.Description) || !observed.Environment.Equal(plan.Environment) ||
+		!observed.TagsAll.Equal(plan.TagsAll) || !observed.LabelsAll.Equal(plan.LabelsAll) ||
+		!slices.Equal(observed.groupNames(ctx), wantedGroups) || !observed.PlanID.Equal(plan.PlanID) || !observed.Plan.Equal(plan.Plan) {
+		resp.Diagnostics.AddError("Instance update not confirmed", fmt.Sprintf("Instance %d did not report the requested settings. Refresh and review the next plan before retrying.", id))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &observed)...)
 }
 
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -299,24 +375,45 @@ func (r *instanceResource) ImportState(ctx context.Context, req resource.ImportS
 
 type resolvedProvisioning struct {
 	GroupName        string
-	CloudName        string
 	CloudID          int64
 	GroupID          int64
 	LayoutID         int64
 	PlanID           int64
+	RootVolumeBytes  int64
 	ResourcePoolID   string // normalized code sent to the API
 	ResourcePoolName string // value written back to state
 	AvailabilityZone string
 }
 
 func (r *instanceResource) createInput(ctx context.Context, plan instanceResourceModel) (client.CreateInstanceInput, resolvedProvisioning, error) {
+	id := plan.NetworkID.ValueInt64()
+	if id <= 0 {
+		return client.CreateInstanceInput{}, resolvedProvisioning{}, fmt.Errorf("set network_id to an active network in the selected project before creating an instance")
+	}
 	resolved, err := r.resolveProvisioning(ctx, plan)
 	if err != nil {
 		return client.CreateInstanceInput{}, resolvedProvisioning{}, err
 	}
+	network, err := r.client.GetNetwork(ctx, id)
+	if err != nil {
+		return client.CreateInstanceInput{}, resolved, err
+	}
+	if network.Zone.ID != resolved.CloudID || network.Group.ID != resolved.GroupID || fmt.Sprintf("pool-%d", network.ZonePool.ID) != resolved.ResourcePoolID {
+		return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d must belong to group %q, cloud %d and project %q", id, resolved.GroupName, resolved.CloudID, resolved.ResourcePoolName)
+	}
+	if network.Active != nil && !*network.Active {
+		return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d is inactive", id)
+	}
+	ids, err := r.client.ResolveInstanceGroups(ctx, resolved.CloudID, resolved.ResourcePoolID, plan.groupNames(ctx))
+	if err != nil {
+		return client.CreateInstanceInput{}, resolved, err
+	}
 	return client.CreateInstanceInput{
+		CloudID:             resolved.CloudID,
+		NetworkID:           plan.NetworkID.ValueInt64(),
+		RootVolumeBytes:     resolved.RootVolumeBytes,
+		SecurityGroupIDs:    ids,
 		Name:                plan.Name.ValueString(),
-		Cloud:               resolved.CloudName,
 		Type:                plan.Type.ValueString(),
 		GroupID:             resolved.GroupID,
 		LayoutID:            resolved.LayoutID,
@@ -327,10 +424,9 @@ func (r *instanceResource) createInput(ctx context.Context, plan instanceResourc
 		Labels:              mergeLabels(r.defaults.DefaultLabels, stringList(ctx, plan.Labels)),
 		Tags:                mergeTags(r.defaults.DefaultTags, stringMap(ctx, plan.Tags)),
 		AvailabilityZone:    resolved.AvailabilityZone,
-		SecurityGroup:       plan.SecurityGroup.ValueString(),
-		SecurityGroups:      stringList(ctx, plan.SecurityGroups),
 		OSExternalNetworkID: plan.OSExternalNetworkID.ValueString(),
-		CreateUser:          boolPtr(plan.CreateUser),
+		CreateUser:          plan.CreateUser.ValueBool(),
+		InstallAgent:        plan.InstallAgent.ValueBool(),
 		WorkflowID:          int64Ptr(plan.WorkflowID),
 		ShutdownDays:        int64Ptr(plan.ShutdownDays),
 		ExpireDays:          int64Ptr(plan.ExpireDays),
@@ -353,24 +449,29 @@ func (r *instanceResource) resolveProvisioning(ctx context.Context, plan instanc
 	if instanceType.DefaultLayoutID == nil {
 		return resolvedProvisioning{}, fmt.Errorf("instance type %q has no default layout ID", instanceType.Code)
 	}
-	planResult, err := r.client.GetServicePlan(ctx, plan.Plan.ValueString(), group.CloudIDs[0], *instanceType.DefaultLayoutID, group.ID)
-	if err != nil {
-		return resolvedProvisioning{}, err
-	}
-
 	pool, err := r.resolveResourcePool(ctx, plan, group)
 	if err != nil {
 		return resolvedProvisioning{}, err
 	}
 
+	poolCode := pool.ProvisioningCode()
+	planResult, err := r.client.GetServicePlan(ctx, plan.Plan.ValueString(), group.CloudIDs[0], *instanceType.DefaultLayoutID, group.ID, poolCode)
+	if err != nil {
+		return resolvedProvisioning{}, err
+	}
+
+	var rootBytes int64
+	if planResult.MaxStorage != nil {
+		rootBytes = *planResult.MaxStorage
+	}
 	return resolvedProvisioning{
+		RootVolumeBytes:  rootBytes,
 		GroupName:        groupName,
-		CloudName:        group.Name,
 		CloudID:          group.CloudIDs[0],
 		GroupID:          group.ID,
 		LayoutID:         *instanceType.DefaultLayoutID,
 		PlanID:           planResult.ID,
-		ResourcePoolID:   client.NormalizeResourcePoolID(pool.Code),
+		ResourcePoolID:   poolCode,
 		ResourcePoolName: firstNonEmpty(plan.ResourcePool.ValueString(), pool.Name, pool.Code),
 		AvailabilityZone: firstNonEmpty(plan.AvailabilityZone.ValueString(), r.defaults.AvailabilityZone),
 	}, nil
@@ -414,6 +515,11 @@ func setInstanceState(data *instanceResourceModel, instance *client.Instance, re
 
 func setInstanceObservedState(data *instanceResourceModel, instance *client.Instance) {
 	data.ID = types.StringValue(strconv.FormatInt(instance.ID, 10))
+	if instance.NetworkID > 0 {
+		data.NetworkID = types.Int64Value(instance.NetworkID)
+	} else if data.NetworkID.IsUnknown() {
+		data.NetworkID = types.Int64Null()
+	}
 	data.Status = types.StringValue(instance.Status)
 	data.PrimaryIP = types.StringValue(firstNonEmpty(instance.IPAddress, instance.ExternalIP))
 	data.ExternalIP = types.StringValue(instance.ExternalIP)

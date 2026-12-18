@@ -65,7 +65,6 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 }
 
 func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	replaceString := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	inheritString := []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = rschema.Schema{
@@ -74,7 +73,7 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 			"id":            computedIDAttribute("Numeric identifier of the network."),
 			"name":          rschema.StringAttribute{Required: true, Description: "Name of the network."},
 			"group":         rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Group/site name. Defaults to the provider's `group`. The group's first cloud is used as the network's zone (see cloud_id). Changing it forces a new network."},
-			"type":          rschema.StringAttribute{Optional: true, PlanModifiers: replaceString, Description: "Network type name or code (e.g. an OpenStack network type). Changing it forces a new network."},
+			"type":          rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Network type name or code (e.g. an OpenStack network type). Changing it forces a new network."},
 			"resource_pool": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Resource pool name or code. Defaults to the provider's `resource_pool`. Required for OpenStack networks. Changing it forces a new network."},
 			"description":   rschema.StringAttribute{Optional: true, Description: "Human-readable description of the network."},
 			"cidr": rschema.StringAttribute{
@@ -90,12 +89,12 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 				Description: "VLAN ID for the network (1-4094).",
 				Validators:  []validator.Int64{int64validator.Between(1, 4094)},
 			},
-			"dhcp_server":           rschema.BoolAttribute{Optional: true, Description: "Whether DHCP is enabled on the network."},
-			"assign_public_ip":      rschema.BoolAttribute{Optional: true, Description: "Whether instances on this network are assigned a public IP."},
-			"allow_static_override": rschema.BoolAttribute{Optional: true, Description: "Whether static IP assignment may override DHCP."},
-			"active":                rschema.BoolAttribute{Optional: true, Description: "Whether the network is active."},
+			"dhcp_server":           rschema.BoolAttribute{Computed: true, Optional: true, Description: "Whether DHCP is enabled on the network."},
+			"assign_public_ip":      rschema.BoolAttribute{Computed: true, Optional: true, Description: "Whether instances on this network are assigned a public IP."},
+			"allow_static_override": rschema.BoolAttribute{Computed: true, Optional: true, Description: "Whether static IP assignment may override DHCP."},
+			"active":                rschema.BoolAttribute{Computed: true, Optional: true, Description: "Whether the network is active."},
 			"visibility": rschema.StringAttribute{
-				Optional:    true,
+				Computed: true, Optional: true,
 				Description: "Network visibility: `private` or `public`.",
 				Validators:  []validator.String{stringvalidator.OneOf("private", "public")},
 			},
@@ -153,7 +152,8 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	created, err := r.client.CreateNetwork(ctx, r.networkInput(ctx, plan, resolved))
+	input := r.networkInput(ctx, plan, resolved)
+	created, err := r.client.CreateNetwork(ctx, input)
 	if err != nil {
 		opError(&resp.Diagnostics, "Create", "Network", err)
 		return
@@ -181,8 +181,33 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if handleReadError(ctx, err, "Network", &resp.State, &resp.Diagnostics) {
 		return
 	}
+	if err := r.placementNames(ctx, network.Group, network.ZonePool, network.Zone.ID, &state.Group, &state.ResourcePool); err != nil {
+		opError(&resp.Diagnostics, "Resolve", "Network Placement", err)
+		return
+	}
+	if network.Type.ID > 0 && network.Type.Name == "" && network.Type.Code == "" && (state.Type.IsNull() || state.TypeID.ValueInt64() != network.Type.ID) {
+		ref, err := r.client.NetworkTypeByID(ctx, network.Type.ID)
+		if err != nil {
+			opError(&resp.Diagnostics, "Resolve", "Network Type", err)
+			return
+		}
+		network.Type = ref
+	}
+	if network.Name == "" || (state.Name.IsNull() && (state.Group.IsNull() || (network.Type.Code == "" && network.Type.Name == ""))) {
+		resp.Diagnostics.AddError("Incomplete network response", "Cannot reconstruct network name, type and group safely. Check the network details and group permissions before importing.")
+		return
+	}
+	state.Name = types.StringValue(network.Name)
+	state.Description = optionalString(network.Description)
+	state.CIDR = optionalString(network.CIDR)
+	state.Gateway = optionalString(network.Gateway)
+	state.DNSPrimary = optionalString(network.DNSPrimary)
+	state.DNSSecondary = optionalString(network.DNSSecondary)
+	state.VlanID = maybeInt64(network.VlanID)
 	setNetworkComputed(&state, network)
-	resp.Diagnostics.Append(r.setNetworkLabelsAll(ctx, &state)...)
+	var d diag.Diagnostics
+	state.Labels, state.LabelsAll, d = observedLabels(ctx, state.Labels, state.LabelsAll, r.defaults.DefaultLabels, network.Labels)
+	resp.Diagnostics.Append(d...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -206,7 +231,8 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 	if !ok {
 		return
 	}
-	if _, err := r.client.UpdateNetwork(ctx, id, r.networkInput(ctx, plan, resolvedNetwork{})); err != nil {
+	input := r.networkInput(ctx, plan, resolvedNetwork{})
+	if _, err := r.client.UpdateNetwork(ctx, id, input); err != nil {
 		opError(&resp.Diagnostics, "Update", "Network", err)
 		return
 	}
@@ -322,11 +348,20 @@ func (r *networkResource) setNetworkLabelsAll(ctx context.Context, data *network
 func setNetworkComputed(data *networkResourceModel, network *client.Network) {
 	data.ID = types.StringValue(strconv.FormatInt(network.ID, 10))
 	data.Code = optionalString(network.Code)
+	// MTN chooses these values when the user omits them.
+	if data.Type.ValueString() != network.Type.Name || network.Type.Name == "" {
+		data.Type = mergeAPIString(data.Type, firstNonEmpty(network.Type.Code, network.Type.Name))
+	}
+	data.Active = mergeAPIBool(data.Active, network.Active)
+	data.DHCPServer = mergeAPIBool(data.DHCPServer, network.DHCPServer)
+	data.AssignPublicIP = mergeAPIBool(data.AssignPublicIP, network.AssignPublicIP)
+	data.AllowStaticOverride = mergeAPIBool(data.AllowStaticOverride, network.AllowStaticOverride)
+	data.Visibility = mergeAPIString(data.Visibility, network.Visibility)
 	data.Status = optionalString(network.Status)
-	data.CloudID = int64ValueOrNull(nestedID(network.Zone))
-	data.GroupID = int64ValueOrNull(nestedID(network.Site))
-	data.TypeID = int64ValueOrNull(nestedID(network.Type))
-	data.ResourcePoolID = int64ValueOrNull(nestedID(network.ZonePool))
+	data.CloudID = int64ValueOrNull(network.Zone.ID)
+	data.GroupID = int64ValueOrNull(network.Group.ID)
+	data.TypeID = int64ValueOrNull(network.Type.ID)
+	data.ResourcePoolID = int64ValueOrNull(network.ZonePool.ID)
 }
 
 func int64ValueOrNull(value int64) types.Int64 {
@@ -334,21 +369,4 @@ func int64ValueOrNull(value int64) types.Int64 {
 		return types.Int64Null()
 	}
 	return types.Int64Value(value)
-}
-
-// nestedID extracts the "id" field from a nested JSON object decoded into a
-// map[string]any (numbers decode as float64).
-func nestedID(m map[string]any) int64 {
-	if m == nil {
-		return 0
-	}
-	switch n := m["id"].(type) {
-	case float64:
-		return int64(n)
-	case int64:
-		return n
-	case int:
-		return int64(n)
-	}
-	return 0
 }

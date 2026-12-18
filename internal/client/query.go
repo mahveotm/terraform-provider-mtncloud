@@ -6,6 +6,13 @@ import (
 	"fmt"
 )
 
+// ObjectRef is the compact reference returned for related objects.
+type ObjectRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Code string `json:"code"`
+}
+
 // Generic envelope helpers. The MTN Cloud (Morpheus) API wraps single objects in
 // a named key (e.g. {"credential": {...}}) and collections in a plural key
 // (e.g. {"credentials": [...]}). These helpers decode that envelope once so the
