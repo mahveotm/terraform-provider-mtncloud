@@ -30,8 +30,8 @@ data "mtncloud_instance" "worker" {
 resource "mtncloud_task" "summary" {
   name           = "summarize-results"
   type           = "shell"
-  source_type    = "local"
-  content        = file("${path.module}/summary.sh")
+  source_type    = "url"
+  content_path   = "https://raw.githubusercontent.com/mahveotm/terraform-provider-mtncloud/b965ad4e167e2e0d6fe91f305f3de863d9cdc1ed/examples/scheduled-batch-processing/summary.sh"
   execute_target = "resource"
   sudo           = false
   visibility     = "private"

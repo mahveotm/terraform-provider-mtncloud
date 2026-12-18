@@ -14,6 +14,15 @@ build-02,failed
 build-03,ok
 ```
 
+MTN fetches [`summary.sh`](https://raw.githubusercontent.com/mahveotm/terraform-provider-mtncloud/b965ad4e167e2e0d6fe91f305f3de863d9cdc1ed/examples/scheduled-batch-processing/summary.sh)
+from a pinned GitHub commit using `source_type = "url"`.
+The task runner needs HTTPS access to
+`raw.githubusercontent.com`. Review the script at the configured URL
+before applying. Local edits take effect only after you publish a new
+commit and update `content_path`. For a connected private repository,
+use `source_type = "repository"`, set `repository_id` and `content_ref`,
+and use `examples/scheduled-batch-processing/summary.sh` as the path.
+
 Use Terraform 1.5 or later with a provider build from this checkout.
 Set `MTN_CLOUD_TOKEN` in the environment and use a separate state from
 the worker. Adapt these inputs in `terraform.tfvars`. The instance lookup
@@ -29,7 +38,8 @@ worker_id = 123
    and two jobs. Check the target ID, then run `terraform apply`.
 2. Run `report-manual` from MTN Cloud. For the sample above the job should
    print `total=3 ok=2 failed=1`. Empty files and malformed rows fail the job.
-3. Add `enable_schedule = true` to the variables file and apply again.
+3. After verifying the manual output, add `enable_schedule = true` to the variables file
+   and apply again.
    Check that `report-schedule` runs daily at 02:00 in `Africa/Lagos`.
    Each run reads the entire file. The task never modifies the input.
 4. Set `enable_schedule = false` and apply to pause future runs. Run
@@ -37,5 +47,3 @@ worker_id = 123
    The existing worker stays in place.
 
 Keep credentials and real input data out of task content and job output.
-If MTN rejects inline script content, use an approved repository source
-as described in the [task reference](../../docs/resources/task.md).

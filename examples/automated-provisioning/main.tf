@@ -23,8 +23,8 @@ variable "plan_name" { type = string }
 resource "mtncloud_task" "prepare" {
   name              = "prepare-report-worker"
   type              = "shell"
-  source_type       = "local"
-  content           = file("${path.module}/prepare.sh")
+  source_type       = "url"
+  content_path      = "https://raw.githubusercontent.com/mahveotm/terraform-provider-mtncloud/b965ad4e167e2e0d6fe91f305f3de863d9cdc1ed/examples/automated-provisioning/prepare.sh"
   execute_target    = "resource"
   sudo              = true
   continue_on_error = false

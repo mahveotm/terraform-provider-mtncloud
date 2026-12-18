@@ -138,7 +138,7 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 		configPayload["osExternalNetworkId"] = input.OSExternalNetworkID
 	}
 	if input.WorkflowID != nil {
-		instancePayload["workflow"] = map[string]any{"id": *input.WorkflowID}
+		payload["taskSetId"] = *input.WorkflowID
 	}
 	if input.ShutdownDays != nil {
 		instancePayload["shutdownDays"] = *input.ShutdownDays

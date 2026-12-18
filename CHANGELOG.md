@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The automated provisioning and scheduled batch examples now load shell
+  scripts from a pinned GitHub commit. This avoids sending inline shell
+  commands through MTN's web application firewall. The task runner needs
+  HTTPS access to `raw.githubusercontent.com`.
 - Resolve instance service plans and security groups in the selected
   project. The `mtncloud_service_plan` data source accepts `resource_pool`.
   New root disks use the plan's storage size in whole GiB. Security group
@@ -77,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Send `workflow_id` as the top-level `taskSetId` when creating an instance.
+  Previously MTN could create the VM without running its provisioning tasks.
+  Existing VMs do not rerun the workflow on refresh.
 - Wait for MTN to publish a subnet ID when creating an `openstackPrivate`
   network with a CIDR. Keep the allocated network ID in state if the
   confirmation read fails or times out.
