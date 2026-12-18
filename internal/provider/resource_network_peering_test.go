@@ -19,12 +19,19 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
 	var mu sync.Mutex
 	var members []int64
+	var deletes, readsAfterDelete int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/networks":
+			if deletes > 0 {
+				readsAfterDelete++
+				if readsAfterDelete == 2 {
+					members = nil
+				}
+			}
 			if len(members) == 0 {
 				fmt.Fprint(w, `{"networks":[]}`)
 			} else {
@@ -85,8 +92,16 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 					t.Errorf("wrong group: %+v", cfg)
 				}
 				members = append(members, cfg.PcxRouters...)
+			case "remove":
+				if cfg.PcxGroup != "office" || len(cfg.PcxRouters) != 1 || cfg.PcxRouters[0] != 3 {
+					t.Errorf("unexpected removal: %+v", cfg)
+				}
+				members = []int64{1, 2}
 			case "delete":
-				members = nil
+				if cfg.PcxGroup != "office" {
+					t.Errorf("wrong group: %+v", cfg)
+				}
+				deletes++
 			default:
 				t.Errorf("unexpected order: %+v", cfg)
 			}
@@ -120,6 +135,12 @@ data "mtncloud_network_peering" "office" {
 		{Config: strings.Replace(config("1,2,3"), "hub_router_id = 2", "hub_router_id = 3", 1), PlanOnly: true, ExpectError: regexp.MustCompile("unavailable in the current")},
 		{Config: config("1,2")},
 		{Config: config("1,2,3"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "3")},
+		{Config: config("1,2"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "2")},
 		{ResourceName: "mtncloud_network_peering.office", ImportState: true, ImportStateId: "office/2", ImportStateVerify: true},
 	}})
+	mu.Lock()
+	defer mu.Unlock()
+	if deletes != 1 || readsAfterDelete < 2 {
+		t.Fatalf("expected one delete followed by label confirmation, got %d deletes and %d reads", deletes, readsAfterDelete)
+	}
 }

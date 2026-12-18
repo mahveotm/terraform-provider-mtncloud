@@ -17,6 +17,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `mtncloud_catalog_order`. These data sources do not submit orders
   or store task output.
 
+### Changed
+
+- Network peering checks the current MTN catalog form during planning
+  when router IDs are known and again before submitting each order.
+  Hub choices are limited to the selected routers. The provider sends
+  each order once and waits for the workflow result. If the outcome
+  is uncertain, check Catalog > Inventory before retrying.
+
+### Fixed
+
+- Wait for peering labels to clear after the deletion workflow succeeds
+  before Terraform proceeds with router removal.
+- Fix a first-plan error in the shared services example on Terraform 1.5.7
+  by checking the network ID and subnet count before router creation.
+
 ## [0.3.0] - 2026-12-18
 
 ### Upgrade notes
