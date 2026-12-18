@@ -24,6 +24,8 @@ func (c *Client) MongoOrder(ctx context.Context, in CatalogVMInput, user, passwo
 	v := order.Values
 	v["adminUsername"] = user
 	v["adminPassword"] = catalogPassword(password)
+	// Do not let a form change silently create an additional account.
+	order.disallowDefaults = append(order.disallowDefaults, "dbName", "dbUsername")
 	v["enableAuth"] = true
 	// The form can default to a role label absent from the option values.
 	// No database user is ordered, so select the least privileged role.
@@ -38,8 +40,8 @@ func (c *Client) MongoOrder(ctx context.Context, in CatalogVMInput, user, passwo
 func (c *Client) ManagedDatabaseOrder(ctx context.Context, in CatalogVMInput, engine, user, password string, nodes int64) (CatalogOrderRequest, error) {
 	var empty CatalogOrderRequest
 	version := map[string]string{"mysql": "mysqlVersion", "postgres": "pgVersion"}[engine]
-	if version == "" || nodes < 1 || nodes == 2 || len(in.SecurityGroups) == 0 || strings.TrimSpace(password) == "" || strings.TrimSpace(user) == "" {
-		return empty, fmt.Errorf("verify engine, group membership, credentials and node count (two nodes unsupported)")
+	if version == "" || (nodes != 1 && nodes != 3) || len(in.SecurityGroups) == 0 || strings.TrimSpace(password) == "" || strings.TrimSpace(user) == "" {
+		return empty, fmt.Errorf("provide mysql or postgres, a security group, administrator credentials and a node count of 1 or 3")
 	}
 	apps, err := c.ListApps(ctx)
 	if err != nil {

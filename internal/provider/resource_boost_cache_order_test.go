@@ -18,6 +18,14 @@ func TestBoostCacheOrderWithMockAPI(t *testing.T) {
 	testVMOrder(t, false, orderFixture{"boost_cache", "Valkey01", "valkeyVersion", "Valkey", "9.1.4"})
 }
 
+func TestManagedDatabaseOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, false, orderFixture{"managed_database", "MDBS001", "pgVersion", "17", "17"})
+}
+
+func TestMongoDBOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, false, orderFixture{"mongodb", "MongoDBINST01", "mongodbVersion", "8.0", "8.0"})
+}
+
 func TestMySQLOrderWithMockAPI(t *testing.T) {
 	testVMOrder(t, false, orderFixture{"mysql", "MySQLINST01", "mysqlVersion", "8.4 LTS", "8.4"})
 }
@@ -42,13 +50,38 @@ func TestWriteOnlyOrderWithMockAPI(t *testing.T) {
 
 func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 	kind := "mtncloud_" + product.name + "_order"
-	database := product.name != "boost_cache"
+	managed, mongo := product.name == "managed_database", product.name == "mongodb"
+	database := product.name != "boost_cache" && !managed && !mongo
+	removeVM := database || mongo
+	versionDependency := ""
 	fields := `{"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}`
 	args := `valkey_version = "9.1.4"
  admin_username = "cacheadmin"
  admin_password_env = "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"`
 	envKey, env := "admin_password_env", "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"
 	ignore := []string{"valkey_version", "admin_username"}
+	if managed || mongo {
+		env = "MTN_CLOUD_" + strings.ToUpper(product.name) + "_PASSWORD_TEST"
+		args = fmt.Sprintf(`version = %q
+ admin_username = "dbadmin"
+ admin_password_env = %q
+ security_groups = ["app"]`, product.label, env)
+		fields += `,{"fieldName":"securitygroups","type":"secGroup"}`
+		ignore = []string{"version", "admin_username", "security_groups"}
+		if managed {
+			versionDependency = `,"dependsOnCode":"db_engine:postgres","visibleOnCode":"db_engine:postgres"`
+			args += `
+ engine = "postgres"
+ node_count = 1`
+			fields += `,{"id":13,"fieldName":"db_engine","type":"select"},{"fieldName":"no_nodes","type":"number"}`
+			ignore = append(ignore, "engine", "node_count")
+		} else {
+			args += `
+ allowed_cidrs = ["10.0.0.0/24"]`
+			fields += `,{"fieldName":"enableAuth","type":"checkbox"},{"fieldName":"requireSSL","type":"checkbox"},{"fieldName":"initReplicaSet","type":"checkbox"},{"fieldName":"autoSecurityUpdates","type":"checkbox"},{"fieldName":"hostCIDRs","type":"textarea"},{"id":13,"fieldName":"mongoUserRole","type":"select"}`
+			ignore = append(ignore, "allowed_cidrs")
+		}
+	}
 	if database {
 		envKey, env = "database_password_env", "MTN_CLOUD_"+strings.ToUpper(product.name)+"_PASSWORD_TEST"
 		fields = `{"fieldName":"dbName","type":"text"},{"fieldName":"dbUsername","type":"text"},
@@ -82,6 +115,10 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 			t.Error("credential in query")
 		}
 		switch r.Method + " " + r.URL.Path {
+		case "GET /api/apps":
+			fmt.Fprint(w, `{"apps":[],"meta":{"total":0}}`)
+		case "GET /api/apps/94":
+			fmt.Fprint(w, `{"app":{"id":94,"name":"ordertest","status":"running","instances":[{"id":93}]}}`)
 		case "GET /api/instances":
 			fmt.Fprint(w, `{"instances":[]}`)
 		case "GET /api/groups":
@@ -97,17 +134,24 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
  {"fieldName":"group-vpn","type":"group"},{"fieldName":"cloud","type":"cloud"},
  {"fieldName":"resourcepool","type":"resourcePool"},{"fieldName":"name","type":"text"},
  {"id":11,"fieldName":"plan","type":"select","dependsOnCode":"resourcepool"},
- {"id":12,"fieldName":%q,"type":"select","noBlank":true},
+ {"id":12,"fieldName":%q,"type":"select","noBlank":true%s},
  {"fieldName":"volumes","type":"diskManager"},{"fieldName":"networks","type":"networkManager"},
  %s
- ]}}`, product.versionKey, fields)
+ ]}}`, product.versionKey, versionDependency, fields)
 		case "GET /api/options/zoneSecurityGroup":
 			fmt.Fprint(w, `{"data":[{"id":2,"name":"app"},{"id":1,"name":"default"}]}`)
 		case "GET /api/options/list":
 			q := r.URL.Query()
 			if q.Get("optionTypeId") == "11" && q.Get("resourcepool") == "pool-6" {
 				fmt.Fprint(w, `{"data":[{"name":"small","value":5}]}`)
+			} else if q.Get("optionTypeId") == "13" && managed {
+				fmt.Fprint(w, `{"data":[{"name":"PostgreSQL","value":"postgres"}]}`)
+			} else if q.Get("optionTypeId") == "13" && mongo {
+				fmt.Fprint(w, `{"data":[{"name":"Reader","value":"read"}]}`)
 			} else if q.Get("optionTypeId") == "12" {
+				if managed && q.Get("db_engine") != "postgres" {
+					t.Error("missing version dependency")
+				}
 				fmt.Fprintf(w, `{"data":[{"name":%q,"value":%q}]}`, product.label, product.value)
 			} else {
 				t.Error("unexpected option or placement")
@@ -118,6 +162,9 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 				Order struct {
 					Items []struct {
 						Config struct {
+							Engine                                                       string `json:"db_engine"`
+							Nodes                                                        int    `json:"no_nodes"`
+							MongoDBVersion, EnableAuth, InitReplicaSet                   string
 							MySQLVersion, PgVersion, MariaDBVersion                      string
 							Plan                                                         int
 							AdminPassword, ResourcePool                                  string
@@ -156,6 +203,12 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 			} else if cfg.AdminPassword != secret || len(cfg.Volumes) != 1 {
 				t.Error("unexpected cache order payload")
 			}
+			if managed && (cfg.Engine != "postgres" || cfg.PgVersion != "17" || cfg.Nodes != 1 || len(cfg.SecurityGroups) != 2) {
+				t.Error("incorrect managed application order")
+			}
+			if mongo && (cfg.MongoDBVersion != "8.0" || cfg.EnableAuth != "on" || cfg.RequireSSL != "on" || cfg.InitReplicaSet != "off" || cfg.HostCIDRs != "10.0.0.0/24") {
+				t.Error("unsafe MongoDB settings")
+			}
 			if cfg.Plan != 5 || cfg.ResourcePool != "pool-6" ||
 				len(cfg.Volumes) == 0 || !cfg.Volumes[0].RootVolume || cfg.Volumes[0].Size != 20 ||
 				len(cfg.Networks) != 1 || !cfg.Networks[0].PrimaryInterface || cfg.Networks[0].Network.ID != "network-10" {
@@ -163,9 +216,13 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 			}
 			fmt.Fprint(w, `{"order":{"items":[{"id":91}]}}`)
 		case "GET /api/job-executions/92":
+			if managed {
+				fmt.Fprint(w, `{"jobExecution":{"id":92,"status":"success","process":{"status":"complete","appId":94}}}`)
+				return
+			}
 			fmt.Fprint(w, `{"jobExecution":{"id":92,"status":"success","process":{"status":"complete","instanceId":93,"events":[{"status":"complete","output":"{\"success\":true,\"config\":{\"success\":false}}"}]}}}`)
 		case "DELETE /api/instances/93":
-			if !database || removed.Swap(true) {
+			if !removeVM || removed.Swap(true) {
 				t.Error("unexpected VM delete")
 			}
 			fmt.Fprint(w, `{"success":true}`)
@@ -220,8 +277,15 @@ resource %q "test" {
 	if product.name == "mariadb" {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, product.label, "unlisted", 1), PlanOnly: true, ExpectError: regexp.MustCompile("mariadbVersion is unavailable")})
 	}
+	if mongo {
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "10.0.0.0/24", "0.0.0.0/0", 1), PlanOnly: true, ExpectError: regexp.MustCompile("allowed_cidrs must contain")})
+	}
 	if database && !mysql {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1), PlanOnly: true, ExpectError: regexp.MustCompile("delete_instance_id cannot be set at creation")})
+	}
+	identity := resource.TestCheckResourceAttr(addr, "instance_id", "93")
+	if managed {
+		identity = resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(addr, "app_id", "94"), resource.TestCheckResourceAttr(addr, "instance_ids.0", "93"), resource.TestCheckNoResourceAttr(addr, "instance_id"))
 	}
 	checkSource := resource.TestCheckResourceAttr(addr, envKey, env)
 	if writeOnly {
@@ -229,7 +293,7 @@ resource %q "test" {
 	}
 	steps = append(steps, []resource.TestStep{
 		{Config: config, Check: resource.ComposeTestCheckFunc(
-			resource.TestCheckResourceAttr(addr, "id", "91"), resource.TestCheckResourceAttr(addr, "instance_id", "93"),
+			resource.TestCheckResourceAttr(addr, "id", "91"), identity,
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
 			resource.TestCheckResourceAttr(addr, "provisioning_status", "running"),
 			checkSource,
@@ -239,12 +303,12 @@ resource %q "test" {
 		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "creation_instance_id", "creation_execution_id", "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
 		{Config: strings.Replace(config, "allow_forget = false", "allow_forget = true", 1)},
 	}...)
-	if database {
+	if removeVM {
 		steps[len(steps)-1].Config = strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1)
 	}
 	tc.Steps = steps
 	resource.UnitTest(t, tc)
-	if removed.Load() != database {
+	if removed.Load() != removeVM {
 		t.Fatal("VM retention mismatch")
 	}
 	if posts.Load() != 1 {

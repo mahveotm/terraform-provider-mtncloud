@@ -1,0 +1,45 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Service Catalog"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{tffile .ExampleFile }}
+
+## Delivery and recovery
+
+Check `mongodbVersion` with `mtncloud_catalog_options` for `MongoDBINST01`.
+The order requests administrator authentication, TLS and automatic security
+updates. Use canonical IPv4 prefixes for clients, including /32 for one host.
+The preview creates no additional database user and requests no replica set.
+
+To keep the VM, apply `allow_forget = true` separately before removing the
+resource. **The VM and disks remain billable.** For permanent removal, back
+up the data and separately confirm the verified `creation_instance_id` with
+`delete_instance_id` while `allow_forget` is false. Imported receipts never
+authorize deletion. Check retained disks and backups separately.
+
+Supply the administrator password through the runner environment or a
+Terraform 1.11+ ephemeral variable passed to `admin_password_wo`. Use one
+method. Changes after creation do not rotate credentials.
+
+A running infrastructure status does not confirm authenticated database
+access. Verify connectivity separately. If creation fails, inspect the
+inventory receipt and any partial infrastructure before retrying. A second
+order may incur additional charges.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Use the catalog inventory item ID. Check the original inputs before applying.
+Terraform records them locally on adoption without submitting another order.
+
+{{codefile "shell" .ImportFile }}

@@ -251,11 +251,11 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	if db, ok := model.(*managedDBModel); ok {
-		item, err := r.client.WaitForCatalogExecution(ctx, id)
+		want := db.expectation()
+		want.OrderID = id
+		item, app, err := r.client.WaitForCatalogApp(ctx, want)
 		if item != nil && r.observe(m, item, d) {
-			if err == nil {
-				err = db.delivery(ctx, r.client, item, true)
-			}
+			db.recordDelivery(context.WithoutCancel(ctx), app, d)
 			d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
 		}
 		if err != nil {
@@ -294,7 +294,24 @@ func (r *vmOrderResource) observe(m *VMOrderModel, item *client.CatalogOrder, d 
 }
 
 // A no-change plan describes Terraform state, not service health.
-func (r *vmOrderResource) verify(ctx context.Context, m *VMOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) {
+func (r *vmOrderResource) verify(ctx context.Context, model vmOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) {
+	if db, ok := model.(*managedDBModel); ok {
+		want := db.expectation()
+		want.OrderID = item.ID
+		if !db.Members.IsNull() {
+			d.Append(db.Members.ElementsAs(ctx, &want.ExpectedIDs, false)...)
+			if d.HasError() {
+				return
+			}
+		}
+		app, err := r.client.VerifyCatalogApp(ctx, want, item)
+		db.recordDelivery(ctx, app, d)
+		if err != nil {
+			d.AddWarning("Check managed database delivery", err.Error())
+		}
+		return
+	}
+	m := model.base()
 	result := r.client.VerifyCatalogVM(ctx, item, m.Name.ValueString(), m.Network.ValueInt64())
 	m.VM = types.Int64Null()
 	if result.InstanceID > 0 {
@@ -329,13 +346,7 @@ func (r *vmOrderResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 	if r.observe(m, item, d) {
-		if db, ok := model.(*managedDBModel); ok {
-			if err := db.delivery(ctx, r.client, item, false); err != nil {
-				d.AddWarning("Check managed database delivery", err.Error())
-			}
-		} else {
-			r.verify(ctx, m, item, d)
-		}
+		r.verify(ctx, model, item, d)
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }
@@ -423,18 +434,9 @@ func (r *vmOrderResource) ImportState(ctx context.Context, req resource.ImportSt
 	}
 	model := r.newModel()
 	m := model.base()
-	if db, ok := model.(*managedDBModel); ok {
-		db.Members = types.ListNull(types.Int64Type)
-	}
 	*m = VMOrderModel{ID: types.StringValue(strconv.FormatInt(id, 10)), Product: types.Int64Value(product.ID), Forget: types.BoolValue(false)}
 	if r.observe(m, item, d) {
-		if db, ok := model.(*managedDBModel); ok {
-			if err := db.delivery(ctx, r.client, item, false); err != nil {
-				d.AddWarning("Check managed database delivery", err.Error())
-			}
-		} else {
-			r.verify(ctx, m, item, d)
-		}
+		r.verify(ctx, model, item, d)
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }

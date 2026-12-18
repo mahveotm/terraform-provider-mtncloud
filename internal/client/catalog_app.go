@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // AppSummary deliberately excludes owner details, configuration and task output.
@@ -102,7 +103,10 @@ func (c *Client) appLink(ctx context.Context, ref AppReference) (int64, int64, e
 	if err != nil {
 		return 0, 0, err
 	}
-	e := c.inspectCatalog(ctx, item, true)
+	return catalogAppLink(ref, item, c.inspectCatalog(ctx, item, true))
+}
+
+func catalogAppLink(ref AppReference, item *CatalogOrder, e catalogEvidence) (int64, int64, error) {
 	if e.failure != nil {
 		return 0, 0, e.failure
 	}
@@ -121,6 +125,10 @@ func (c *Client) ObserveApp(ctx context.Context, ref AppReference) (*AppObservat
 	if err != nil {
 		return nil, err
 	}
+	return c.readApp(ctx, ref, id, execution)
+}
+
+func (c *Client) readApp(ctx context.Context, ref AppReference, id, execution int64) (*AppObservation, error) {
 	a, err := getByID[appDetail](c, ctx, fmt.Sprintf("/apps/%d", id), "app")
 	if err != nil {
 		return nil, err
@@ -200,4 +208,79 @@ func (c *Client) ObserveApp(ctx context.Context, ref AppReference) (*AppObservat
 		out.Delivery = "running"
 	}
 	return out, nil
+}
+
+// CatalogAppExpectation ties delivery to the selected product and placement.
+// Only creation waits. Refresh and import inspect one receipt snapshot.
+type CatalogAppExpectation struct {
+	AppReference
+	ProductID  int64
+	Code, Name string
+	Nodes      int64
+}
+
+func (c *Client) WaitForCatalogApp(ctx context.Context, want CatalogAppExpectation) (*CatalogOrder, AppObservation, error) {
+	check, err := c.waitCatalog(ctx, want.OrderID, nil)
+	if err != nil && check.evidence.failure == nil {
+		return check.item, AppObservation{Delivery: "unverified"}, err
+	}
+	app, err := c.catalogAppResult(ctx, want, check.item, check.evidence, true)
+	return check.item, app, err
+}
+
+func (c *Client) VerifyCatalogApp(ctx context.Context, want CatalogAppExpectation, item *CatalogOrder) (AppObservation, error) {
+	return c.catalogAppResult(ctx, want, item, c.inspectCatalog(ctx, item, true), false)
+}
+
+// Pin the workflow link before polling for visibility. Polling inventory
+// again could combine a different execution with the original receipt.
+func (c *Client) catalogAppResult(ctx context.Context, want CatalogAppExpectation, item *CatalogOrder, e catalogEvidence, wait bool) (AppObservation, error) {
+	result := AppObservation{Delivery: "unverified"}
+	if item == nil || item.ID != want.OrderID || item.Type.ID != want.ProductID || item.Type.Code != "" && item.Type.Code != want.Code {
+		return result, fmt.Errorf("catalog application receipt does not match the ordered product")
+	}
+	if e.failure != nil {
+		result.Delivery = "failed"
+		return result, e.failure
+	}
+	id, execution, err := catalogAppLink(want.AppReference, item, e)
+	if err != nil {
+		return result, err
+	}
+	result.ID, result.ExecutionID = id, execution
+	for {
+		app, err := c.readApp(ctx, want.AppReference, id, execution)
+		switch {
+		case IsNotFound(err):
+			result.Delivery = "pending"
+		case err != nil:
+			result.Delivery = "unverified"
+			return result, fmt.Errorf("cannot verify application %d and its members (%s)", id, optionalReadIssue(err))
+		case want.Name != "" && app.Name != want.Name:
+			result.Delivery = "unverified"
+			return result, fmt.Errorf("application name mismatch for ID %d", id)
+		default:
+			result = *app
+			if want.Nodes > 0 && result.Delivery == "running" {
+				count := int64(len(app.Members))
+				if count < want.Nodes {
+					result.Delivery = "pending"
+				}
+				if count > want.Nodes {
+					result.Delivery = "drifted"
+				}
+			}
+		}
+		if result.Delivery == "running" {
+			return result, nil
+		}
+		if !wait || result.Delivery != "pending" {
+			return result, fmt.Errorf("application %d delivery %s, verify member placement, count and health", id, result.Delivery)
+		}
+		select {
+		case <-ctx.Done():
+			return result, fmt.Errorf("application %d delivery incomplete. Check inventory before retrying: %w", id, ctx.Err())
+		case <-time.After(10 * time.Second):
+		}
+	}
 }
