@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -175,7 +176,11 @@ func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID, pool
 	if name == "" {
 		return nil, fmt.Errorf("network name is required")
 	}
-	rows, err := inventoryPages(c, ctx, "/networks", "networks", func(n *Network) int64 { return n.ID }, name)
+	filters := map[string]string{"name": name}
+	if zoneID > 0 {
+		filters["zoneId"] = strconv.FormatInt(zoneID, 10)
+	}
+	rows, err := inventoryPages(c, ctx, "/networks", "networks", func(n *Network) int64 { return n.ID }, filters)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +193,14 @@ func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID, pool
 			continue
 		}
 		if zoneID != 0 && n.Zone.ID == 0 || poolID != 0 && n.ZonePool.ID == 0 {
-			return nil, fmt.Errorf("cannot verify scope of network %d", n.ID)
+			full, err := c.GetNetwork(ctx, n.ID)
+			if err != nil {
+				return nil, err
+			}
+			if full.Name != name || zoneID != 0 && full.Zone.ID == 0 || poolID != 0 && full.ZonePool.ID == 0 {
+				return nil, fmt.Errorf("cannot verify scope of network %d", n.ID)
+			}
+			n = *full
 		}
 		if !matches(n) {
 			continue

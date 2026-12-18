@@ -45,9 +45,9 @@ func TestRouterLifecycleWithMockAPI(t *testing.T) {
 				t.Error("network lookup must be scoped to cloud 8")
 			}
 			if r.URL.Query().Get("name") == "app-net" {
-				fmt.Fprint(w, `{"networks":[{"id":7,"name":"app-net"}]}`)
+				fmt.Fprint(w, `{"meta":{"total":1},"networks":[{"id":7,"name":"app-net"}]}`)
 			} else {
-				fmt.Fprint(w, `{"networks":[]}`)
+				fmt.Fprint(w, `{"meta":{"total":0},"networks":[]}`)
 			}
 		case "GET /api/options/openstackExternalNetworks":
 			query := r.URL.Query()

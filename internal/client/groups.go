@@ -34,7 +34,7 @@ func (c *Client) GetGroupByName(ctx context.Context, name string) (*Group, error
 	if name == "" {
 		return nil, fmt.Errorf("group name is required")
 	}
-	rows, err := inventoryPages(c, ctx, "/groups", "groups", func(g *Group) int64 { return g.ID }, name)
+	rows, err := inventoryPages(c, ctx, "/groups", "groups", func(g *Group) int64 { return g.ID }, map[string]string{"name": name})
 	if err != nil {
 		return nil, err
 	}
