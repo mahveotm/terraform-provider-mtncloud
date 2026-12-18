@@ -1,0 +1,156 @@
+package client
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// CatalogVMInput covers the placement and sizing widgets shared by
+// single-VM catalog forms. Catalog and compute plan IDs can differ.
+type CatalogVMInput struct {
+	Group, ResourcePool, Name, Plan, Version string
+	CloudID, NetworkID, RootVolumeSize       int64
+	DataVolumes                              []int64
+	SecurityGroups                           []string
+}
+
+type catalogDisk struct {
+	Name string `json:"name"`
+	Root bool   `json:"rootVolume"`
+	Size int64  `json:"size"`
+}
+
+type catalogNIC struct {
+	Primary bool              `json:"primaryInterface"`
+	Network map[string]string `json:"network"`
+}
+
+func (c *Client) catalogVMOrder(ctx context.Context, code, versionKey string, in CatalogVMInput) (CatalogOrderRequest, error) {
+	var empty CatalogOrderRequest
+	if in.NetworkID <= 0 || in.RootVolumeSize <= 0 || in.CloudID < 0 {
+		return empty, fmt.Errorf("the catalog order requires a positive network ID and root disk size in GiB, and a positive cloud ID if specified")
+	}
+	for _, v := range []string{in.ResourcePool, in.Name, in.Plan, in.Version} {
+		if strings.TrimSpace(v) == "" {
+			return empty, fmt.Errorf("the catalog order requires a project, name, plan, and version")
+		}
+	}
+	group, cloud, pool, err := c.catalogPlacement(ctx, CatalogScope{Group: in.Group, CloudID: in.CloudID, ResourcePool: in.ResourcePool})
+	if err != nil {
+		return empty, err
+	}
+	if pool == nil || pool.ID <= 0 || pool.ProvisioningCode() != fmt.Sprintf("pool-%d", pool.ID) {
+		return empty, fmt.Errorf("cannot verify catalog project ID and provisioning code")
+	}
+	net, err := c.GetNetwork(ctx, in.NetworkID)
+	if err != nil {
+		return empty, err
+	}
+	if net.Zone.ID != cloud || net.Group.ID != group || net.ZonePool.ID != pool.ID {
+		return empty, fmt.Errorf("network %d must belong to the selected group, cloud and project", in.NetworkID)
+	}
+	if (net.Active != nil && !bool(*net.Active)) || failedStatus(net.Status) || RemovalPending(net.Status) {
+		return empty, fmt.Errorf("network %d is not active", in.NetworkID)
+	}
+
+	if err := c.checkOrderName(ctx, in.Name, pool.ID); err != nil {
+		return empty, err
+	}
+	item, err := c.CatalogItemBy(ctx, 0, code, "")
+	if err != nil {
+		return empty, err
+	}
+	fields, err := c.CatalogFields(ctx, item.ID)
+	if err != nil {
+		return empty, err
+	}
+	groupID, cloudID, poolCode := strconv.FormatInt(group, 10), strconv.FormatInt(cloud, 10), pool.ProvisioningCode()
+	choice := func(key, selector string) (string, error) {
+		var f CatalogField
+		for _, field := range fields {
+			if field.FieldName == key {
+				if f.FieldName != "" {
+					return "", fmt.Errorf("duplicate catalog field %q", key)
+				}
+				f = field
+			}
+		}
+		if f.ID <= 0 || f.Type != "select" {
+			return "", fmt.Errorf("missing catalog selector %q", key)
+		}
+		opts, err := c.readCatalogOptions(ctx, item.ID, f, map[string]string{
+			"group-vpn": groupID, "cloud": cloudID, "resourcepool": poolCode, "config.customOptions.resourcepool": poolCode,
+		})
+		if err != nil {
+			return "", err
+		}
+		var value string
+		for _, opt := range opts {
+			if opt.Name == selector || opt.Value == selector {
+				if value != "" && value != opt.Value {
+					return "", fmt.Errorf("ambiguous catalog %s, use a unique option value", key)
+				}
+				value = opt.Value
+			}
+		}
+		if value == "" {
+			return "", fmt.Errorf("the selected %s is unavailable in this project. Check mtncloud_catalog_options", key)
+		}
+		return value, nil
+	}
+	plan, err := choice("plan", in.Plan)
+	if err != nil {
+		return empty, err
+	}
+	planID, err := strconv.ParseInt(plan, 10, 64)
+	if err != nil || planID <= 0 {
+		return empty, fmt.Errorf("the catalog plan has no valid numeric catalog ID")
+	}
+	version, err := choice(versionKey, in.Version)
+	if err != nil {
+		return empty, err
+	}
+	volumes := []catalogDisk{{Name: "root", Root: true, Size: in.RootVolumeSize}}
+	for i, size := range in.DataVolumes {
+		if size <= 0 {
+			return empty, fmt.Errorf("data volume size must be positive")
+		}
+		volumes = append(volumes, catalogDisk{Name: fmt.Sprintf("data-%d", i+1), Size: size})
+	}
+	values := map[string]any{
+		"group-vpn": groupID, "cloud": cloudID, "resourcepool": poolCode,
+		"name": in.Name, "plan": planID, versionKey: version,
+		"volumes":  volumes,
+		"networks": []catalogNIC{{Primary: true, Network: map[string]string{"id": fmt.Sprintf("network-%d", net.ID)}}},
+	}
+	if len(in.SecurityGroups) > 0 {
+		ids, err := c.ResolveInstanceGroups(ctx, cloud, poolCode, in.SecurityGroups)
+		if err != nil {
+			return empty, err
+		}
+		slices.Sort(ids)
+		values["securitygroups"] = idObjects(slices.Compact(ids))
+	}
+	return CatalogOrderRequest{Code: code, ProductID: item.ID, Values: values, disallowDefaults: []string{"floatingip"}}, nil
+}
+
+// A same-name VM is grounds to stop and investigate, never proof of ownership.
+func (c *Client) checkOrderName(ctx context.Context, name string, project int64) error {
+	instances, err := c.ListInstances(ctx)
+	if err != nil {
+		return fmt.Errorf("cannot check existing instance names (%s)", optionalReadIssue(err))
+	}
+	for _, vm := range instances {
+		if !strings.EqualFold(vm.Name, name) {
+			continue
+		}
+		pool := vm.Config.ResourcePoolID
+		if pool == nil || fmt.Sprint(pool) == "" || NormalizeResourcePoolID(fmt.Sprint(pool)) == fmt.Sprintf("pool-%d", project) {
+			return fmt.Errorf("an instance with this name is visible in the project or has unknown placement. Check Catalog > Inventory before submitting another order")
+		}
+	}
+	return nil
+}

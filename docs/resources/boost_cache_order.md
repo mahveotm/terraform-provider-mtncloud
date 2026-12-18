@@ -87,7 +87,7 @@ directly with MTN. Terraform never deletes infrastructure by matching a name.
 ### Required
 
 - `admin_username` (String) Initial administrator username.
-- `name` (String) Cache name submitted to MTN.
+- `name` (String) Service name submitted to MTN.
 - `network_id` (Number) Primary private network in this project.
 - `plan` (String) Exact plan label or value from the project's catalog choices.
 - `resource_pool` (String) Project name, ID or pool code.
@@ -97,7 +97,7 @@ directly with MTN. Terraform never deletes infrastructure by matching a name.
 ### Optional
 
 - `admin_password_env` (String) Name of the password environment variable. Defaults to MTN_CLOUD_BOOST_CACHE_PASSWORD. Only the variable name is stored. Changing its contents does not rotate credentials.
-- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the cache or stop billing.
+- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
 - `group` (String) Placement group name. Defaults to the provider group.
 

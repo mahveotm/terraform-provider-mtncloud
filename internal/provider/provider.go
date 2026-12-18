@@ -187,6 +187,7 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewRouterResource,
 		NewNetworkPeeringResource,
 		NewBoostCacheOrderResource,
+		NewMySQLOrderResource,
 		NewSecurityGroupResource,
 		NewSecurityGroupRuleResource,
 		NewStorageBucketResource,
