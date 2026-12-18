@@ -6,6 +6,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
@@ -42,7 +44,7 @@ func (r *securityGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"id":          computedIDAttribute("Numeric identifier of the security group."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name of the security group."},
 			"description": rschema.StringAttribute{Optional: true, Description: "Human-readable description of the security group."},
-			"active":      rschema.BoolAttribute{Computed: true, Description: "Whether the security group is active."},
+			"active":      rschema.BoolAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}, Description: "Whether the security group is active. Defaults to true on creation. Omit to preserve the observed setting on existing groups."},
 			"enabled":     rschema.BoolAttribute{Computed: true, Description: "Whether the security group is enabled."},
 		},
 	}
@@ -54,13 +56,30 @@ func (r *securityGroupResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sg, err := r.client.CreateSecurityGroup(ctx, plan.Name.ValueString(), plan.Description.ValueString())
+	input := plan.input()
+	if plan.Active.IsUnknown() || plan.Active.IsNull() {
+		input.Active = true
+	}
+	if r.defaults != nil && r.defaults.Group != "" && r.defaults.ResourcePool != "" {
+		scope, err := resolveRouterScope(ctx, r.client, r.defaults, "", "", 0)
+		if err != nil {
+			opError(&resp.Diagnostics, "Resolve", "Security Group Project", err)
+			return
+		}
+		input.CloudID, input.ResourcePoolID = scope.CloudID, scope.Pool.ID
+	}
+	sg, err := r.client.CreateSecurityGroup(ctx, input)
+	if sg != nil {
+		setSecurityGroupState(&plan, sg)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	}
 	if err != nil {
 		opError(&resp.Diagnostics, "Create", "Security Group", err)
-		return
 	}
-	setSecurityGroupState(&plan, sg)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (m securityGroupResourceModel) input() client.SecurityGroupInput {
+	return client.SecurityGroupInput{Name: m.Name.ValueString(), Description: m.Description.ValueString(), Active: m.Active.ValueBool()}
 }
 
 func (r *securityGroupResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -91,7 +110,11 @@ func (r *securityGroupResource) Update(ctx context.Context, req resource.UpdateR
 	if !ok {
 		return
 	}
-	sg, err := r.client.UpdateSecurityGroup(ctx, id, plan.Name.ValueString(), plan.Description.ValueString())
+	if plan.Active.IsUnknown() || plan.Active.IsNull() {
+		resp.Diagnostics.AddError("Unknown security group activation", "Set active explicitly because MTN Cloud did not return the current value.")
+		return
+	}
+	sg, err := r.client.UpdateSecurityGroup(ctx, id, plan.input())
 	if err != nil {
 		opError(&resp.Diagnostics, "Update", "Security Group", err)
 		return

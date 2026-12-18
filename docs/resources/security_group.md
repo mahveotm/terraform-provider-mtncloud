@@ -27,11 +27,11 @@ resource "mtncloud_security_group" "web" {
 
 ### Optional
 
+- `active` (Boolean) Whether the security group is active. Defaults to true on creation. Omit to preserve the observed setting on existing groups.
 - `description` (String) Human-readable description of the security group.
 
 ### Read-Only
 
-- `active` (Boolean) Whether the security group is active.
 - `enabled` (Boolean) Whether the security group is enabled.
 - `id` (String) Numeric identifier of the security group.
 

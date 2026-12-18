@@ -20,6 +20,12 @@ resource "mtncloud_instance" "web" {
   plan       = "G2S4"
   network_id = 123 # Replace with an active network ID in this project.
 
+  # Optional settings for a second network, a data disk and a public IP.
+  # additional_network_ids = [124]
+  # data_volumes          = [{ name = "logs", size_gb = 25 }]
+  # floating_ip_pool      = "public"
+  # power_state           = "running"
+
   labels = ["web"]          # effective labels_all = ["terraform", "web"]
   tags   = { role = "web" } # tags_all merges provider default_tags
 }
@@ -35,13 +41,30 @@ New instances require a primary network. For a managed network, set `network_id 
 The network must be active and belong to the selected project, group and cloud.
 The provider leaves address assignment to that network. Changing the primary
 network replaces the instance. The project default security group stays
-attached alongside any custom groups.
+attached alongside any custom groups. Review its rules before relying on
+a [gateway-specific ingress rule](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/private-api).
+
+## Provisioning workflows
+
+Set `workflow_id` to a provisioning workflow ID to configure a VM during
+creation. The [Linux worker example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/automated-provisioning) runs a
+`postProvision` task and exports the instance ID for a separate job.
+Editing the task does not rerun provisioning on an existing VM. Changing
+`workflow_id` replaces the VM.
+
+## Temporary instances
+
+For a [short-lived test VM](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/temporary-vm), set `shutdown_days = 1` and
+`expire_days = 2` at creation. Shutdown stops the VM and retains its disks.
+Changing either setting replaces the VM. Run `terraform destroy` in the
+test's dedicated state when the job finishes. If MTN removes an expired VM,
+a subsequent apply can recreate it while it remains in configuration.
 
 ## Management agent
 
 Omit `install_agent` to detect connectivity when creating the instance. The
 provider enables the agent if the primary network is attached to a router with
-an external network. If the router
+an external network. Secondary networks do not affect this choice. If the router
 lookup fails, the provider warns and keeps the previous default of enabling
 the agent.
 
@@ -49,6 +72,82 @@ Set `install_agent = true` or `install_agent = false` to skip the lookup.
 For example, disable the agent when firewall rules block access to MTN Cloud.
 Terraform retains the chosen value across network topology changes. Changing
 the value explicitly replaces the instance.
+
+### Verifying installation
+
+`install_agent` controls what Terraform requests. Read `agent_status` to see
+what MTN reports after provisioning or refresh.
+
+| Status | Meaning |
+| --- | --- |
+| `installed` | MTN explicitly reports the agent installed. |
+| `not_installed` | MTN explicitly reports the agent absent. |
+| `not_requested` | Installation was disabled and no agent evidence was returned. |
+| `restricted` | The account cannot read the optional agent details. |
+| `unverified` | The available evidence is insufficient, including while provisioning. |
+
+The provider checks embedded server data first. For a single server, it can
+also read the container and server records. Terraform records `agent_source`
+and `agent_version` when available. To inspect the latest heartbeat, run
+`TF_LOG_PROVIDER=DEBUG terraform plan -refresh-only` and look for
+`agent_last_update` in the provider logs. Heartbeats stay out of state so
+routine check-ins do not cause refresh differences. A running VM, a version
+string or a past update alone cannot confirm installation or current health.
+No guest login, workflow or network change is required. With
+`wait_for_ready = false`, refresh after provisioning to check the result.
+
+## Troubleshooting provisioning
+
+For failed VMs the provider looks up the latest process for the instance,
+including the failed step when available. If the process list is restricted
+or unavailable, the provider can use instance history. Optional lookups
+have a short timeout. Failure to read them does not remove a VM from state.
+Reading the instance and its managed security group membership still requires
+permission. A timeout includes the last observed status. Review the activity in
+MTN Cloud and the next Terraform plan before retrying.
+
+## Additional networks and storage
+
+Each secondary network must be active and in the same cloud, group and project
+as the primary network. Choose secondary networks and data disks at creation.
+Import reads these attachments. Leaving the sets out of configuration keeps
+them in place. The provider blocks plan changes and configuration changes that
+require replacement when data disks are present. Explicit destruction can
+still delete disks. Back up the data before destroying an instance.
+
+## Power and public addresses
+
+With `floating_ip_pool`, the provider resolves the pool name in the selected
+project and requests the address as part of VM provisioning. Keep
+`wait_for_ready = true` so Terraform can confirm the address once the VM runs.
+The provider then applies the desired power state if configured.
+Removing `power_state` leaves the current power state unchanged.
+
+The [recovery drill](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/disaster-recovery-drill) uses `stopped` between
+exercises and `running` during a restore. A new VM still boots before the
+provider stops it. Check the restored service separately because VM power
+state alone does not establish readiness.
+
+Some images acknowledge suspend requests but continue running. The provider
+reports an error if MTN still reports a running VM after two minutes. While
+MTN reports `suspending`, it waits up to the configured operation timeout.
+If you retry while MTN still reports `suspending`, the provider resumes
+checking status without sending a second suspend request.
+Use `stopped` when the image does not support suspension.
+
+A floating IP requires a single server and router connectivity to the external
+network. Choose either `floating_ip_pool` or `os_external_network_id`. Prefer
+the pool name because pool IDs vary by project. Adding a pool to an existing
+VM uses MTN's separate attachment operation, which can time out even with a
+matching router. Terraform will not replace the VM to allocate an address. To switch
+pools, remove `floating_ip_pool` and apply before configuring the new name.
+Detaching an address can leave it allocated to the project. Check the
+project's unassigned addresses in MTN Cloud after removing the pool.
+Import reports `external_ip` without taking ownership of the address.
+If you create the router in the same configuration, add a dependency on
+the router so the gateway is ready before the provider requests an address.
+If MTN accepts a request but does not confirm the address change, check the
+server in the console and refresh the instance before retrying.
 
 <!-- schema generated by tfplugindocs -->
 ## Schema
@@ -61,17 +160,21 @@ the value explicitly replaces the instance.
 
 ### Optional
 
+- `additional_network_ids` (Set of Number) Secondary network IDs in the same project. Set at creation. Omit to preserve existing interfaces.
 - `availability_zone` (String) Availability zone. Defaults to the provider's `availability_zone`. Changing it forces a new instance.
 - `create_backup` (Boolean) Whether to enable backups at create time. Changing it forces a new instance.
 - `create_user` (Boolean) Whether to create a cloud-init user on provisioning. Defaults to `true`. Changing it forces a new instance.
+- `data_volumes` (Attributes Set) Data disks provisioned alongside the root disk. Set at creation. Omit to preserve existing disks. (see [below for nested schema](#nestedatt--data_volumes))
 - `description` (String) Human-readable description of the instance.
 - `environment` (String) Environment the instance belongs to (e.g. `production`).
 - `expire_days` (Number) Number of days after which the instance automatically expires. Changing it forces a new instance.
+- `floating_ip_pool` (String) Project floating IP pool name. Removing this detaches the managed address from the VM. Requires wait_for_ready.
 - `group` (String) Group/site name. Defaults to the provider's `group`. Changing it forces a new instance.
 - `install_agent` (Boolean) Install the management agent. When omitted, the provider checks the primary network for a router with an external network at creation. Set `true` or `false` to override detection. Changing the value replaces the instance.
 - `labels` (List of String) Labels applied to the instance. Merged with the provider's default_labels into `labels_all`.
 - `network_id` (Number) Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.
 - `os_external_network_id` (String) ID of the external (OpenStack) network to attach. Changing it forces a new instance.
+- `power_state` (String) Desired power state (running, stopped or suspended). Omit to leave power unmanaged. Requires wait_for_ready.
 - `resource_pool` (String) Resource pool name/code. Defaults to the provider's `resource_pool`; if neither is set and the group has exactly one pool, that pool is used. Changing it forces a new instance.
 - `security_group` (String) Primary security group name. Defaults to `default`.
 - `security_groups` (List of String) Additional security group names to attach to the instance.
@@ -83,6 +186,9 @@ the value explicitly replaces the instance.
 
 ### Read-Only
 
+- `agent_source` (String) Source of the observed agent fields (`instance`, `container` or `server`), when available.
+- `agent_status` (String) Agent installation evidence reported by MTN. Values are `installed`, `not_installed`, `not_requested`, `unverified` and `restricted`.
+- `agent_version` (String) Management agent version reported by MTN, when available.
 - `cloud_id` (Number) ID of the cloud/zone the instance was provisioned in.
 - `external_ip` (String) External/public IP address of the instance, if assigned.
 - `group_id` (Number) Resolved numeric ID of the group.
@@ -94,6 +200,15 @@ the value explicitly replaces the instance.
 - `resource_pool_id` (String) Resolved resource pool ID (e.g. `pool-123`).
 - `status` (String) Current status of the instance.
 - `tags_all` (Map of String) Effective tags: the provider's default_tags merged with `tags` (resource values win).
+
+<a id="nestedatt--data_volumes"></a>
+### Nested Schema for `data_volumes`
+
+Required:
+
+- `name` (String) Unique data disk name other than root.
+- `size_gb` (Number) Disk size in GiB.
+
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`

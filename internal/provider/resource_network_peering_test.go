@@ -1,0 +1,102 @@
+package provider
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
+)
+
+func TestPeeringLifecycleWithMockAPI(t *testing.T) {
+	t.Setenv("MTN_CLOUD_USERNAME", "")
+	t.Setenv("MTN_CLOUD_PASSWORD", "")
+	var mu sync.Mutex
+	var members []int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/networks":
+			if len(members) == 0 {
+				fmt.Fprint(w, `{"networks":[]}`)
+			} else {
+				fmt.Fprint(w, `{"networks":[{"id":7,"labels":["pcx-group:office"]}]}`)
+			}
+		case "GET /api/networks/routers":
+			var routers []client.Router
+			for _, id := range members {
+				routers = append(routers, client.Router{ID: id, Interfaces: []client.RouterInterface{{Network: client.RouterRef{ID: 7}}}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"networkRouters": routers})
+		case "GET /api/catalog-item-types":
+			fmt.Fprint(w, `{"catalogItemTypes":[{"id":1,"code":"pcx-peer","name":"MTN Network Peering"}]}`)
+		case "POST /api/catalog/orders":
+			var in struct {
+				Order struct {
+					Items []struct {
+						Config struct {
+							PcxAction, PcxHub, PcxDesign, PcxGroup, PcxNewGroup string
+							PcxRouters                                          []int64
+						}
+					}
+				}
+			}
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Order.Items) != 1 {
+				t.Errorf("invalid order: %v", err)
+				return
+			}
+			cfg := in.Order.Items[0].Config
+			switch cfg.PcxAction {
+			case "create":
+				if cfg.PcxHub != "2" || cfg.PcxDesign != "hub" || cfg.PcxNewGroup != "office" {
+					t.Errorf("unexpected order: %+v", cfg)
+				}
+				members = cfg.PcxRouters
+			case "add":
+				if cfg.PcxGroup != "office" {
+					t.Errorf("wrong group: %+v", cfg)
+				}
+				members = append(members, cfg.PcxRouters...)
+			case "delete":
+				members = nil
+			default:
+				t.Errorf("unexpected order: %+v", cfg)
+			}
+			fmt.Fprint(w, `{"order":{"items":[{"id":12}]}}`)
+		case "GET /api/catalog/items/12":
+			fmt.Fprint(w, `{"item":{"id":12,"execution":{"status":"success"}}}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	config := func(ids string) string {
+		return fmt.Sprintf(`
+provider "mtncloud" {
+ url = %q
+ token = "test"
+}
+resource "mtncloud_network_peering" "office" {
+ name = "office"
+ design = "hub_and_spoke"
+ hub_router_id = 2
+ router_ids = [%s]
+}
+data "mtncloud_network_peering" "office" {
+ name = mtncloud_network_peering.office.id
+}
+`, server.URL, ids)
+	}
+	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: []resource.TestStep{
+		{Config: config("1,2")},
+		{Config: config("1,2,3"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "3")},
+		{ResourceName: "mtncloud_network_peering.office", ImportState: true, ImportStateId: "office/2", ImportStateVerify: true},
+	}})
+}

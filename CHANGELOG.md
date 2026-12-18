@@ -5,7 +5,90 @@ All notable changes to this provider are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased] (v0.3.0)
+
+### Upgrade notes
+
+- **New instances require `network_id`.** Choose an active primary network
+  in the target project, group and cloud. Changing the primary network
+  replaces the VM. Review the first plan after upgrading, especially for
+  imported VMs and networks.
+- **Review firewall rules before applying.** For TCP and UDP rules with
+  `destination_port_range` set, omitting `port_range` now sets the source
+  range to `1-65535` in place. Keep any intentional source restriction
+  explicit. For SSH, move the service port from `port_range` to
+  `destination_port_range = "22"`. Check the project's default security
+  group too, since it remains attached alongside custom groups.
+- **Review router gateways and network labels.** Removing
+  `external_network_id` detaches the gateway. Changing it can change the
+  public IP. Network labels beginning with `pcx-group:` are reserved for
+  peering and must be removed from user-managed label lists.
+
+### Added
+
+- Discover projects and instances by ID or exact name with
+  `mtncloud_project` and `mtncloud_instance`. List inventory with
+  `mtncloud_projects`, `mtncloud_plans`, `mtncloud_instances`,
+  `mtncloud_networks` and `mtncloud_routers`, with optional `name_regex`
+  filtering.
+- Provision secondary interfaces and data disks with `additional_network_ids`
+  and `data_volumes`. Import reads existing attachments. Omitting these
+  settings preserves them. The provider blocks resizing and replacement
+  when data disks are present. Explicit destruction can still delete disks.
+- Manage instance power and floating IPs with `power_state` and
+  `floating_ip_pool`. Both require `wait_for_ready = true`. Removing the
+  power setting leaves the VM as it is. Removing the pool detaches the
+  address from the VM. It may remain allocated to the project.
+- Control guest agent installation with `install_agent`. By default the
+  provider checks the primary network's router connectivity at creation.
+  Inspect `agent_status`, `agent_source` and `agent_version` on refresh.
+- Manage full mesh or hub-and-spoke peering with the
+  `mtncloud_network_peering` resource. Update membership in place and
+  inspect visible routers and networks with the matching data source.
+- Added the `mtncloud-terraform` agent skill with web VM and monitoring
+  templates. New examples cover inventory, temporary VMs, private APIs,
+  three-tier networks, shared services, recovery drills, provisioning
+  workflows and scheduled jobs.
+
+### Changed
+
+- Resolve instance service plans and security groups in the selected
+  project. The `mtncloud_service_plan` data source accepts `resource_pool`.
+  New root disks use the plan's storage size in whole GiB. Security group
+  changes and supported service plan changes update the VM in place.
+- Update router subnets, gateways and `enabled` in place and wait for
+  readiness. Security groups support setting `active` at creation and
+  updating it later.
+- Resolve `floating_ip_pool` by name in the selected project and request
+  the address during provisioning. Check the router gateway and confirm
+  the assigned address before reporting success.
+- Provisioning errors include the last observed status or failed process
+  step when available. HTTP 403 diagnostics distinguish API denials from
+  firewall blocks and omit raw denial bodies and query strings.
+
+### Fixed
+
+- Retain the instance ID if provisioning fails after allocation. Restore
+  placement and settings when importing instances and networks. Verify
+  instance metadata, security group membership and plan changes against MTN.
+- Correct SSH and HTTPS examples to use the destination port. Verify the
+  stored ports after updating a rule to use the full source range.
+- Decode boolean, numeric and string flags consistently. Reject unknown
+  flag values and report failed operations even when MTN returns HTTP 200.
+- Preserve router subnet IDs when MTN omits the interface CIDR and the
+  attached network has a single subnet.
+- Resume polling a VM already in `suspending` without issuing a second
+  suspend request. Back off when MTN rate-limits status checks.
+
+### Known limitations
+
+- Attaching a floating IP to an existing VM can time out even when the
+  router matches the pool. Prefer setting `floating_ip_pool` at creation.
+- MTN can accept a suspend request and return the VM to `running`.
+  The provider reports the unconfirmed change. Use `stopped` if the
+  image does not support suspension.
+
+## [0.2.16] - 2026-10-28
 
 ### Added
 
@@ -162,7 +245,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.15...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...HEAD
+[0.2.16]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.13...v0.2.14
 [0.2.13]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.12...v0.2.13

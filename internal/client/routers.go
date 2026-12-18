@@ -57,8 +57,9 @@ func (c *Client) HasExternalRouter(ctx context.Context, networkID int64) (bool, 
 }
 
 type RouterInterface struct {
-	CIDR    string    `json:"cidr"`
-	Network RouterRef `json:"network"`
+	IPAddress string    `json:"ipAddress"`
+	CIDR      string    `json:"cidr"`
+	Network   RouterRef `json:"network"`
 }
 
 type RouterNetwork struct {
@@ -139,7 +140,30 @@ func (c *Client) GetRouter(ctx context.Context, id int64) (*Router, error) {
 	if router.ID != id {
 		return nil, fmt.Errorf("router response did not contain requested ID %d", id)
 	}
+	if router.ExternalNetwork.ID > 0 && router.ExternalIP == "" {
+		for _, iface := range router.Interfaces {
+			if iface.Network.ID == router.ExternalNetwork.ID {
+				router.ExternalIP = iface.IPAddress
+				break
+			}
+		}
+	}
 	return router, nil
+}
+
+// UpdateRouter omits an unchanged gateway because resetting it may rotate the public IP.
+func (c *Client) UpdateRouter(ctx context.Context, id int64, enabled bool, subnets []int64, previousGateway, gateway int64) error {
+	fields := map[string]any{
+		"enabled":    enabled,
+		"interfaces": map[string]any{"networkSubnet": map[string]any{"id": subnets}},
+	}
+	if gateway != previousGateway {
+		fields["externalNetwork"] = nil
+		if gateway > 0 {
+			fields["externalNetwork"] = map[string]any{"id": gateway}
+		}
+	}
+	return c.put(ctx, fmt.Sprintf("/networks/routers/%d", id), map[string]any{"networkRouter": fields}, nil)
 }
 
 func (c *Client) DeleteRouter(ctx context.Context, id int64) error {

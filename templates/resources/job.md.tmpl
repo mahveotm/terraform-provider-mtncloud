@@ -1,0 +1,25 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Automation"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{tffile .ExampleFile }}
+{{- end }}
+
+## Testing a scheduled job
+
+The [batch processing example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/scheduled-batch-processing) points a manual
+job and a scheduled job at the same task and instance. Run the manual job
+from MTN Cloud and check its output before enabling the scheduled job.
+Set the timezone on the execute schedule to make the run time explicit.
+
+{{ .SchemaMarkdown | trimspace }}

@@ -10,10 +10,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -24,7 +24,6 @@ import (
 var _ resource.Resource = &routerResource{}
 var _ resource.ResourceWithConfigure = &routerResource{}
 var _ resource.ResourceWithImportState = &routerResource{}
-var _ resource.ResourceWithValidateConfig = &routerResource{}
 
 type routerResource struct{ resourceBase }
 type routerModel struct {
@@ -55,34 +54,14 @@ func (r *routerResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"type":                rschema.StringAttribute{Computed: true, Description: "MTN router backend code (neutronRouter)."},
 			"group":               rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}, Description: "Group name; defaults to the provider group. Changes replace the router. Shared routers are not supported."},
 			"cloud_id":            rschema.Int64Attribute{Optional: true, Computed: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace(), int64planmodifier.UseStateForUnknown()}, Description: "MTN Cloud ID. Inferred only when the group has exactly one cloud. Changes replace the router."},
-			"enabled":             rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Whether the router is enabled at creation. Changes replace the router.", PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
+			"enabled":             rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Whether the router is enabled. Updated in place."},
 			"resource_pool":       rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}, Description: "MTN resource pool name/code, inherited from the provider when omitted. Changes replace the router."},
-			"internal_subnet_ids": rschema.SetAttribute{Required: true, ElementType: types.Int64Type, PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()}, Description: "Morpheus internal subnet IDs to attach, available from mtncloud_network.subnet_ids. The subnets must belong to the selected resource pool. Changes replace the router."},
-			"external_network_id": rschema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}, Description: "Optional Morpheus external network ID. Changes replace the router."},
-			"status":              rschema.StringAttribute{Computed: true, Description: "Observed MTN router status. Creation waits up to five minutes for readiness."},
+			"internal_subnet_ids": rschema.SetAttribute{Required: true, ElementType: types.Int64Type, Validators: []validator.Set{setvalidator.SizeAtLeast(1), setvalidator.ValueInt64sAre(int64validator.AtLeast(1))}, Description: "Morpheus internal subnet IDs to attach, available from mtncloud_network.subnet_ids. The subnets must belong to the selected resource pool. Attachments are updated in place."},
+			"external_network_id": rschema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Morpheus gateway network ID. Removing it detaches the gateway. Changing the gateway can change the external IP."},
+			"status":              rschema.StringAttribute{Computed: true, Description: "Observed MTN router status. Creation and updates wait up to five minutes for readiness."},
 			"external_ip":         rschema.StringAttribute{Computed: true, Description: "External IP, if assigned."},
 		},
 	}
-}
-func (r *routerResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var data routerModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if !data.SubnetIDs.IsUnknown() && !data.SubnetIDs.IsNull() {
-		var ids []int64
-		resp.Diagnostics.Append(data.SubnetIDs.ElementsAs(ctx, &ids, false)...)
-		if len(ids) == 0 {
-			resp.Diagnostics.AddError("Missing Internal Subnet", "Specify at least one internal_subnet_ids value.")
-		}
-		for _, id := range ids {
-			if id < 1 {
-				resp.Diagnostics.AddError("Invalid Internal Subnet", "Subnet IDs must be positive.")
-			}
-		}
-	}
-
 }
 func (r *routerResource) createFields(ctx context.Context, data *routerModel) (map[string]any, error) {
 	fields := map[string]any{}
@@ -200,7 +179,7 @@ func (r *routerResource) Read(ctx context.Context, req resource.ReadRequest, res
 	var subnetIDs []int64
 	var pool *client.RouterRef
 	for _, iface := range router.Interfaces {
-		if iface.Network.ID == router.ExternalNetwork.ID {
+		if iface.Network.ID <= 0 || iface.Network.ID == router.ExternalNetwork.ID {
 			continue
 		}
 		network, err := r.client.GetRouterNetwork(ctx, iface.Network.ID)
@@ -209,11 +188,23 @@ func (r *routerResource) Read(ctx context.Context, req resource.ReadRequest, res
 			return
 		}
 		pool = &network.ZonePool
+		// MTN can clear the interface CIDR after a PUT while retaining the
+		// network ID. Only a single subnet is unambiguous in that case.
+		var matched int64
 		for _, subnet := range network.Subnets {
-			if subnet.CIDR == iface.CIDR {
-				subnetIDs = append(subnetIDs, subnet.ID)
+			if (iface.CIDR == "" && len(network.Subnets) == 1) || (iface.CIDR != "" && subnet.CIDR == iface.CIDR) {
+				if matched != 0 {
+					matched = 0
+					break
+				}
+				matched = subnet.ID
 			}
 		}
+		if matched <= 0 {
+			resp.Diagnostics.AddError("Cannot identify router subnet", fmt.Sprintf("Router %d network %d has no unique subnet matching interface CIDR %q.", id, iface.Network.ID, iface.CIDR))
+			return
+		}
+		subnetIDs = append(subnetIDs, matched)
 	}
 	value, diags := types.SetValueFrom(ctx, types.Int64Type, subnetIDs)
 	resp.Diagnostics.Append(diags...)
@@ -234,8 +225,37 @@ func (r *routerResource) Read(ctx context.Context, req resource.ReadRequest, res
 	data.ExternalIP = optionalString(router.ExternalIP)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
-func (r *routerResource) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("Router Replacement Required", "MTN router configuration changes require replacement.")
+func (r *routerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state routerModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id, ok := parseID(state.ID, "Router", &resp.Diagnostics)
+	if !ok {
+		return
+	}
+	var ids []int64
+	resp.Diagnostics.Append(plan.SubnetIDs.ElementsAs(ctx, &ids, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.client.UpdateRouter(ctx, id, plan.Enabled.ValueBool(), ids, state.ExternalNetworkID.ValueInt64(), plan.ExternalNetworkID.ValueInt64()); err != nil {
+		opError(&resp.Diagnostics, "Update", "Router", err)
+		return
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	router, err := r.client.WaitForRouter(waitCtx, id, false)
+	if err != nil {
+		opError(&resp.Diagnostics, "Wait for Updated", "Router", err)
+		return
+	}
+	plan.Type = state.Type
+	plan.Status = optionalString(router.Status)
+	plan.ExternalIP = optionalString(router.ExternalIP)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 func (r *routerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var data routerModel
@@ -246,6 +266,25 @@ func (r *routerResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	id, ok := parseID(data.ID, "Router", &resp.Diagnostics)
 	if !ok {
 		return
+	}
+	router, err := r.client.GetRouter(ctx, id)
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		opError(&resp.Diagnostics, "Check", "Router", err)
+		return
+	}
+	for _, networkID := range router.InternalNetworkIDs() {
+		network, err := r.client.GetNetwork(ctx, networkID)
+		if err != nil {
+			opError(&resp.Diagnostics, "Check", "Router Network", err)
+			return
+		}
+		if labels := client.PeeringLabels(network.Labels); len(labels) > 0 {
+			resp.Diagnostics.AddError("Router belongs to a peering group", fmt.Sprintf("Remove router %d from %v before deleting it. MTN Cloud may otherwise disconnect its networks before refusing deletion.", id, labels))
+			return
+		}
 	}
 	if err := r.client.DeleteRouter(ctx, id); err != nil {
 		if !client.IsNotFound(err) {
