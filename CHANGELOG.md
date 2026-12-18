@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
+### Upgrade notes
+
+- Network, group and security group name lookups now require a unique exact
+  match across the returned pages. Incomplete inventory produces a diagnostic.
+  Set `resource_pool_id` on network or security group lookups to select a
+  project. Network lookups also accept `cloud_id`.
+- Use the final console URL. The provider no longer follows redirects with
+  authenticated requests. Markup responses cannot confirm a write or deletion.
+
+### Added
+
+- Configure `token_file` or `MTN_CLOUD_TOKEN_FILE` to read a bearer token
+  from a regular file. Password and token-file authentication share one
+  login per client and can renew once after a 401. Static tokens do not renew.
+- Adopt selected VM metadata and power settings with `mtncloud_instance_settings`.
+  Omitted settings stay unmanaged. Destroy leaves the VM in place. Do not
+  manage the same VM with both this resource and `mtncloud_instance`.
+- Append secondary interfaces and data disks to a running single-server
+  instance. Existing attachment IDs must be verifiable. Removing disks,
+  changing their size or detaching interfaces is unsupported. Apply plan
+  changes separately. Explicit VM destruction can still delete data disks.
+- Manage private load balancers, pools, listeners, members and health monitors.
+  The private load balancer example requires one subnet and access to the
+  public `lboperate.terraform` task. Check backend health separately.
+- Preview billable Boost Cache and standalone MySQL catalog orders with
+  `mtncloud_boost_cache_order` and `mtncloud_mysql_order`. Workflow success
+  does not confirm service readiness. Destroy requires explicit opt-in and
+  only forgets the order. Remove the service separately to stop charges.
+
+### Changed
+
+- Compare schemas with the latest stable release and check a VM state
+  upgrade before publishing. Run the same verification workflow on tags
+  and check release dependencies before importing the signing key.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added
@@ -329,7 +366,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...v0.3.0
 [0.2.16]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.15...v0.2.16
