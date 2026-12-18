@@ -52,11 +52,11 @@ func maybeInt64(value *int64) types.Int64 {
 	return types.Int64Value(*value)
 }
 
-func maybeBool(value *bool) types.Bool {
+func maybeBool[T ~bool](value *T) types.Bool {
 	if value == nil {
 		return types.BoolNull()
 	}
-	return types.BoolValue(*value)
+	return types.BoolValue(bool(*value))
 }
 
 // mergeAPIString reconciles an Optional+Computed string with the API response.
@@ -83,9 +83,9 @@ func mergeAPIInt64(existing types.Int64, apiValue *int64) types.Int64 {
 	return existing
 }
 
-func mergeAPIBool(existing types.Bool, apiValue *bool) types.Bool {
+func mergeAPIBool[T ~bool](existing types.Bool, apiValue *T) types.Bool {
 	if apiValue != nil {
-		return types.BoolValue(*apiValue)
+		return types.BoolValue(bool(*apiValue))
 	}
 	if existing.IsUnknown() {
 		return types.BoolNull()

@@ -175,7 +175,7 @@ func (r *routerResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 	data.Name = types.StringValue(router.Name)
-	data.Enabled = types.BoolValue(router.Enabled)
+	data.Enabled = types.BoolValue(bool(router.Enabled))
 	if data.Type.IsNull() || (data.Type.ValueString() != router.Type.Name && data.Type.ValueString() != router.Type.Code) {
 		data.Type = types.StringValue(router.Type.Code)
 	}

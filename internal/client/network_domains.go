@@ -12,9 +12,9 @@ type NetworkDomain struct {
 	Description      string `json:"description"`
 	FQDN             string `json:"fqdn"`
 	Visibility       string `json:"visibility"`
-	Active           *bool  `json:"active"`
-	PublicZone       *bool  `json:"publicZone"`
-	DomainController *bool  `json:"domainController"`
+	Active           *Flag  `json:"active"`
+	PublicZone       *Flag  `json:"publicZone"`
+	DomainController *Flag  `json:"domainController"`
 	DomainUsername   string `json:"domainUsername"`
 }
 

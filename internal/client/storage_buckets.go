@@ -11,10 +11,10 @@ type StorageBucket struct {
 	BucketName                string         `json:"bucketName"`
 	ProviderType              string         `json:"providerType"`
 	Config                    map[string]any `json:"config"`
-	DefaultBackupTarget       *bool          `json:"defaultBackupTarget"`
-	CopyToStore               *bool          `json:"copyToStore"`
-	DefaultDeploymentTarget   *bool          `json:"defaultDeploymentTarget"`
-	DefaultVirtualImageTarget *bool          `json:"defaultVirtualImageTarget"`
+	DefaultBackupTarget       *Flag          `json:"defaultBackupTarget"`
+	CopyToStore               *Flag          `json:"copyToStore"`
+	DefaultDeploymentTarget   *Flag          `json:"defaultDeploymentTarget"`
+	DefaultVirtualImageTarget *Flag          `json:"defaultVirtualImageTarget"`
 	RetentionPolicyType       string         `json:"retentionPolicyType"`
 	RetentionPolicyDays       any            `json:"retentionPolicyDays"`
 	RetentionProvider         string         `json:"retentionProvider"`

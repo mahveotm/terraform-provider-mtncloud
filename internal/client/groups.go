@@ -9,7 +9,7 @@ type Group struct {
 	ID       int64     `json:"id"`
 	Name     string    `json:"name"`
 	Location string    `json:"location"`
-	Active   *bool     `json:"active"`
+	Active   *Flag     `json:"active"`
 	CloudIDs []int64   `json:"cloudIds"`
 	Zones    []ZoneRef `json:"zones"`
 }

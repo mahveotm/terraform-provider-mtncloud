@@ -21,7 +21,7 @@ type RouterRef struct {
 type Router struct {
 	ID              int64             `json:"id"`
 	Name            string            `json:"name"`
-	Enabled         bool              `json:"enabled"`
+	Enabled         Flag              `json:"enabled"`
 	Status          string            `json:"status"`
 	ExternalIP      string            `json:"externalIp"`
 	Type            RouterRef         `json:"type"`
@@ -77,8 +77,8 @@ type RouterType struct {
 	ID               int64             `json:"id"`
 	Name             string            `json:"name"`
 	Code             string            `json:"code"`
-	Creatable        bool              `json:"creatable"`
-	HasNetworkServer bool              `json:"hasNetworkServer"`
+	Creatable        Flag              `json:"creatable"`
+	HasNetworkServer Flag              `json:"hasNetworkServer"`
 	OptionTypes      []json.RawMessage `json:"optionTypes"`
 }
 
@@ -120,7 +120,7 @@ func (c *Client) GetRouterType(ctx context.Context, id int64) (*RouterType, erro
 func (c *Client) CreateRouter(ctx context.Context, fields map[string]any) (int64, error) {
 	var response struct {
 		ID      int64 `json:"id"`
-		Success bool  `json:"success"`
+		Success Flag  `json:"success"`
 	}
 	if err := c.post(ctx, "/networks/routers", map[string]any{"networkRouter": fields}, &response); err != nil {
 		return 0, err
@@ -144,7 +144,7 @@ func (c *Client) GetRouter(ctx context.Context, id int64) (*Router, error) {
 
 func (c *Client) DeleteRouter(ctx context.Context, id int64) error {
 	var response struct {
-		Success bool `json:"success"`
+		Success Flag `json:"success"`
 	}
 	if err := c.do(ctx, http.MethodDelete, fmt.Sprintf("/networks/routers/%d", id), nil, nil, &response); err != nil {
 		return err

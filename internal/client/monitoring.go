@@ -103,8 +103,8 @@ type Check struct {
 	Name          string `json:"name"`
 	Description   string `json:"description"`
 	CheckInterval *int64 `json:"checkInterval"`
-	InUptime      *bool  `json:"inUptime"`
-	Active        *bool  `json:"active"`
+	InUptime      *Flag  `json:"inUptime"`
+	Active        *Flag  `json:"active"`
 	Severity      string `json:"severity"`
 	CheckType     struct {
 		Code string `json:"code"`
@@ -185,9 +185,9 @@ type MonitoringGroup struct {
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	MinHappy    *int64  `json:"minHappy"`
-	InUptime    *bool   `json:"inUptime"`
+	InUptime    *Flag   `json:"inUptime"`
 	Severity    string  `json:"severity"`
-	Active      *bool   `json:"active"`
+	Active      *Flag   `json:"active"`
 	Checks      []idRef `json:"checks"`
 }
 
@@ -260,7 +260,7 @@ type Alert struct {
 	ID          int64   `json:"id"`
 	Name        string  `json:"name"`
 	MinSeverity string  `json:"minSeverity"`
-	AllChecks   *bool   `json:"allChecks"`
+	AllChecks   *Flag   `json:"allChecks"`
 	Checks      []idRef `json:"checks"`
 	Groups      []idRef `json:"groups"`
 	Apps        []idRef `json:"apps"`

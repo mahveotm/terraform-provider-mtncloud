@@ -10,13 +10,13 @@ type Budget struct {
 	ID          int64     `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
-	Enabled     *bool     `json:"enabled"`
+	Enabled     *Flag     `json:"enabled"`
 	Scope       string    `json:"refScope"`
 	Interval    string    `json:"interval"`
 	Year        string    `json:"year"`
 	Timezone    string    `json:"timezone"`
 	Currency    string    `json:"currency"`
-	Rollover    *bool     `json:"rollover"`
+	Rollover    *Flag     `json:"rollover"`
 	Costs       []float64 `json:"costs"`
 }
 

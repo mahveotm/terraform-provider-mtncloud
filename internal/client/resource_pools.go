@@ -28,7 +28,7 @@ func (c *Client) ListResourcePools(ctx context.Context, cloudID, groupID int64) 
 			// (e.g. "pool-214"); "code" is accepted as a fallback.
 			Value   string `json:"value"`
 			Code    string `json:"code"`
-			IsGroup bool   `json:"isGroup"`
+			IsGroup Flag   `json:"isGroup"`
 		} `json:"data"`
 	}
 	query := map[string]string{

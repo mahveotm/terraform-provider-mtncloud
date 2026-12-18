@@ -15,7 +15,7 @@ type User struct {
 	Email                string `json:"email"`
 	FirstName            string `json:"firstName"`
 	LastName             string `json:"lastName"`
-	ReceiveNotifications *bool  `json:"receiveNotifications"`
+	ReceiveNotifications *Flag  `json:"receiveNotifications"`
 	Roles                []struct {
 		ID int64 `json:"id"`
 	} `json:"roles"`

@@ -13,7 +13,7 @@ import (
 type Job struct {
 	ID            int64   `json:"id"`
 	Name          string  `json:"name"`
-	Enabled       *bool   `json:"enabled"`
+	Enabled       *Flag   `json:"enabled"`
 	Workflow      *jobRef `json:"workflow"`
 	Task          *jobRef `json:"task"`
 	TargetType    string  `json:"targetType"`

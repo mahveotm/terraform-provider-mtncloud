@@ -11,7 +11,7 @@ type ArchiveBucket struct {
 	Description     string         `json:"description"`
 	Code            string         `json:"code"`
 	Visibility      string         `json:"visibility"`
-	IsPublic        *bool          `json:"isPublic"`
+	IsPublic        *Flag          `json:"isPublic"`
 	StorageProvider map[string]any `json:"storageProvider"`
 	FileCount       *int64         `json:"fileCount"`
 	RawSize         *int64         `json:"rawSize"`

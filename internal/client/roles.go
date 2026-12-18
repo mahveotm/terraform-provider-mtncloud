@@ -15,8 +15,8 @@ type Role struct {
 	Authority         string `json:"authority"`
 	Description       string `json:"description"`
 	RoleType          string `json:"roleType"`
-	Multitenant       *bool  `json:"multitenant"`
-	MultitenantLocked *bool  `json:"multitenantLocked"`
+	Multitenant       *Flag  `json:"multitenant"`
+	MultitenantLocked *Flag  `json:"multitenantLocked"`
 }
 
 // RoleTypes are the role types the provider accepts. "account" (tenant) roles

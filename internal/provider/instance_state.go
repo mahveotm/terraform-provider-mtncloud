@@ -36,18 +36,18 @@ func (r *instanceResource) refreshInstance(ctx context.Context, m *instanceResou
 		m.LayoutID = types.Int64Value(vm.Layout.ID)
 	}
 	var pool client.ObjectRef
-	if value := vm.Config["resourcePoolId"]; value != nil && fmt.Sprint(value) != "" {
+	if value := vm.Config.ResourcePoolID; value != nil && fmt.Sprint(value) != "" {
 		pool.Code = client.NormalizeResourcePoolID(fmt.Sprint(value))
 		m.ResourcePoolID = types.StringValue(pool.Code)
 	}
-	if zone, ok := vm.Config["availabilityZone"].(string); ok && zone != "" {
+	if zone := vm.Config.AvailabilityZone; zone != "" {
 		m.AvailabilityZone = types.StringValue(zone)
 	}
-	if create, ok := vm.Config["createUser"].(bool); ok {
-		m.CreateUser = types.BoolValue(create)
+	if create := vm.Config.CreateUser; create != nil {
+		m.CreateUser = types.BoolValue(bool(*create))
 	}
-	if disabled, ok := vm.Config["noAgent"].(bool); ok {
-		m.InstallAgent = types.BoolValue(!disabled)
+	if disabled := vm.Config.NoAgent; disabled != nil {
+		m.InstallAgent = types.BoolValue(!bool(*disabled))
 	} else if m.InstallAgent.IsNull() {
 		m.InstallAgent = types.BoolValue(true)
 	}

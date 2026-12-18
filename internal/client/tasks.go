@@ -16,11 +16,11 @@ type Task struct {
 	Code              string `json:"code"`
 	ExecuteTarget     string `json:"executeTarget"`
 	ResultType        string `json:"resultType"`
-	Retryable         *bool  `json:"retryable"`
+	Retryable         *Flag  `json:"retryable"`
 	RetryCount        *int64 `json:"retryCount"`
 	RetryDelaySeconds *int64 `json:"retryDelaySeconds"`
-	ContinueOnError   *bool  `json:"continueOnError"`
-	AllowCustomConfig *bool  `json:"allowCustomConfig"`
+	ContinueOnError   *Flag  `json:"continueOnError"`
+	AllowCustomConfig *Flag  `json:"allowCustomConfig"`
 	Visibility        string `json:"visibility"`
 	TaskType          struct {
 		Code string `json:"code"`

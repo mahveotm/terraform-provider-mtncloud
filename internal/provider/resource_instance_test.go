@@ -80,7 +80,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 
 			fmt.Fprint(w, `{"instance":{"id":7,"status":"provisioning"}}`)
 		case "GET /api/instances/7":
-			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":%t},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"interfaces":[{"network":{"id":10},"primaryInterface":true}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, env, team)
+			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":"%t","createUser":"off"},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"interfaces":[{"network":{"id":10},"primaryInterface":"on"}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, env, team)
 		case "PUT /api/instances/7/resize":
 			var body struct {
 				Instance struct{ Plan struct{ ID int } }
@@ -158,6 +158,7 @@ resource "mtncloud_instance" "app" {
  name = "app"
  type = "vm"
  plan = "small"
+ create_user = false
  %s
  network_id = tonumber(mtncloud_network.net.id)
  environment = %q

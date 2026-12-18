@@ -255,28 +255,40 @@ func parseRetryAfter(header string) time.Duration {
 }
 
 func decodeResponse(resp *http.Response, out any) error {
+	if resp.StatusCode == http.StatusForbidden {
+		return forbiddenError(resp)
+	}
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
 	}
 
-	var body map[string]any
-	if len(bodyBytes) > 0 {
-		if err := json.Unmarshal(bodyBytes, &body); err != nil {
-			body = map[string]any{"raw": string(bodyBytes)}
+	// A mutation can fail even on HTTP 200 and even when the caller
+	// expects no result. HTTP errors take priority over malformed flags.
+	failed := resp.StatusCode < 200 || resp.StatusCode >= 300
+	if !failed && bytes.HasPrefix(bytes.TrimSpace(bodyBytes), []byte("{")) {
+		var envelope struct {
+			Success json.RawMessage `json:"success"`
 		}
-	} else {
-		body = map[string]any{}
+		if err := json.Unmarshal(bodyBytes, &envelope); err != nil {
+			return fmt.Errorf("cannot confirm MTN Cloud response (HTTP %d): malformed JSON object", resp.StatusCode)
+		}
+		if envelope.Success != nil {
+			var success Flag
+			if err := json.Unmarshal(envelope.Success, &success); err != nil {
+				return fmt.Errorf("cannot confirm MTN Cloud response (HTTP %d): invalid success flag", resp.StatusCode)
+			}
+			failed = !bool(success)
+		}
 	}
-
-	// MTN can refuse a mutation in a successful HTTP response, including
-	// operations that do not otherwise consume the response body.
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || body["success"] == false {
-		return &APIError{
-			StatusCode: resp.StatusCode,
-			Message:    extractMessage(body),
-			Body:       body,
+	if failed {
+		var body map[string]any
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, &body); err != nil {
+				body = map[string]any{"raw": string(bodyBytes)}
+			}
 		}
+		return &APIError{StatusCode: resp.StatusCode, Message: extractMessage(body), Body: body}
 	}
 
 	if out == nil {
@@ -300,7 +312,7 @@ func extractMessage(body map[string]any) string {
 	if errorsValue, ok := body["errors"]; ok {
 		return fmt.Sprint(errorsValue)
 	}
-	if len(body) > 0 && body["success"] != false {
+	if _, hasSuccess := body["success"]; len(body) > 0 && !hasSuccess {
 		return fmt.Sprint(body)
 	}
 	return "unknown error"

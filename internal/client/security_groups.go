@@ -10,8 +10,8 @@ type SecurityGroup struct {
 	ID          int64               `json:"id"`
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
-	Active      *bool               `json:"active"`
-	Enabled     *bool               `json:"enabled"`
+	Active      *Flag               `json:"active"`
+	Enabled     *Flag               `json:"enabled"`
 	Rules       []SecurityGroupRule `json:"rules"`
 }
 
@@ -29,7 +29,7 @@ type SecurityGroupRule struct {
 	Destination          string `json:"destination"`
 	Ethertype            string `json:"ethertype"`
 	Priority             *int64 `json:"priority"`
-	Enabled              *bool  `json:"enabled"`
+	Enabled              *Flag  `json:"enabled"`
 }
 
 type SecurityGroupRuleInput struct {

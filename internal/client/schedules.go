@@ -13,7 +13,7 @@ type ExecuteSchedule struct {
 	ID           int64  `json:"id"`
 	Name         string `json:"name"`
 	Description  string `json:"description"`
-	Enabled      *bool  `json:"enabled"`
+	Enabled      *Flag  `json:"enabled"`
 	Cron         string `json:"cron"`
 	Timezone     string `json:"scheduleTimezone"`
 	Visibility   string `json:"visibility"`

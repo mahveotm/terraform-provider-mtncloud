@@ -12,7 +12,7 @@ type Environment struct {
 	Description string `json:"description"`
 	Code        string `json:"code"`
 	Visibility  string `json:"visibility"`
-	Active      *bool  `json:"active"`
+	Active      *Flag  `json:"active"`
 }
 
 // EnvironmentInput is the create/update payload.

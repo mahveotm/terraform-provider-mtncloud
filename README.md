@@ -92,6 +92,23 @@ Supported environment variables:
 - `MTN_CLOUD_TIMEOUT`
 - `MTN_CLOUD_VERIFY_SSL`
 
+### Troubleshooting HTTP 403
+
+Use the method and endpoint in the diagnostic to identify the denied operation.
+An API denial suggests checking the token scope, account role and project access.
+A firewall block may include a support reference to share with MTN Cloud.
+If the response is inconclusive, check proxy and IP access policies. A 403 alone
+does not establish a geographic restriction. The provider omits query strings
+and raw denial bodies from these diagnostics.
+
+### Boolean responses
+
+MTN may return a flag as a JSON boolean, a numeric 1 or 0, or a string such as
+`"on"`, `"off"`, `"yes"`, `"no"`, `"true"`, `"false"`, `"1"` or `"0"`.
+The provider accepts mixed case and surrounding whitespace in these strings.
+An unrecognized value raises a decoding error. If MTN explicitly reports
+failure, Terraform reports the refusal even when the HTTP status is 200.
+
 ## Local Development
 
 ```bash

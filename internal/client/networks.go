@@ -23,7 +23,7 @@ type Network struct {
 	DNSSecondary        string          `json:"dnsSecondary"`
 	VlanID              *int64          `json:"vlanId"`
 	Status              string          `json:"status"`
-	Active              *bool           `json:"active"`
+	Active              *Flag           `json:"active"`
 	Visibility          string          `json:"visibility"`
 	Type                ObjectRef       `json:"type"`
 	Zone                ObjectRef       `json:"zone"`
@@ -31,9 +31,9 @@ type Network struct {
 	ZonePool            ObjectRef       `json:"zonePool"`
 	Group               ObjectRef       `json:"group"`
 	Labels              []string        `json:"labels"`
-	DHCPServer          *bool           `json:"dhcpServer"`
-	AssignPublicIP      *bool           `json:"assignPublicIp"`
-	AllowStaticOverride *bool           `json:"allowStaticOverride"`
+	DHCPServer          *Flag           `json:"dhcpServer"`
+	AssignPublicIP      *Flag           `json:"assignPublicIp"`
+	AllowStaticOverride *Flag           `json:"allowStaticOverride"`
 	Subnets             []NetworkSubnet `json:"subnets"`
 }
 

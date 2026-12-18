@@ -15,7 +15,7 @@ type Workflow struct {
 	Type              string        `json:"type"`
 	Visibility        string        `json:"visibility"`
 	Platform          string        `json:"platform"`
-	AllowCustomConfig *bool         `json:"allowCustomConfig"`
+	AllowCustomConfig *Flag         `json:"allowCustomConfig"`
 	TaskSetTasks      []TaskSetTask `json:"taskSetTasks"`
 }
 

@@ -15,7 +15,7 @@ type ExternalNetwork struct {
 
 func (c *Client) ListExternalNetworks(ctx context.Context, cloudID, groupID, routerTypeID int64, poolCode string) ([]ExternalNetwork, error) {
 	var response struct {
-		Success *bool             `json:"success"`
+		Success *Flag             `json:"success"`
 		Data    []ExternalNetwork `json:"data"`
 	}
 	query := map[string]string{

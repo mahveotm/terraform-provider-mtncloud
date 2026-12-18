@@ -9,18 +9,18 @@ import (
 type ScaleThreshold struct {
 	ID             int64    `json:"id"`
 	Name           string   `json:"name"`
-	AutoUp         *bool    `json:"autoUp"`
-	AutoDown       *bool    `json:"autoDown"`
+	AutoUp         *Flag    `json:"autoUp"`
+	AutoDown       *Flag    `json:"autoDown"`
 	MinCount       *int64   `json:"minCount"`
 	MaxCount       *int64   `json:"maxCount"`
 	ScaleIncrement *int64   `json:"scaleIncrement"`
-	CPUEnabled     *bool    `json:"cpuEnabled"`
+	CPUEnabled     *Flag    `json:"cpuEnabled"`
 	MinCPU         *float64 `json:"minCpu"`
 	MaxCPU         *float64 `json:"maxCpu"`
-	MemoryEnabled  *bool    `json:"memoryEnabled"`
+	MemoryEnabled  *Flag    `json:"memoryEnabled"`
 	MinMemory      *float64 `json:"minMemory"`
 	MaxMemory      *float64 `json:"maxMemory"`
-	DiskEnabled    *bool    `json:"diskEnabled"`
+	DiskEnabled    *Flag    `json:"diskEnabled"`
 	MinDisk        *float64 `json:"minDisk"`
 	MaxDisk        *float64 `json:"maxDisk"`
 }

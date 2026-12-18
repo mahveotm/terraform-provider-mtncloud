@@ -28,10 +28,15 @@ type Instance struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"tags"`
-	Plan   ObjectRef      `json:"plan"`
-	Layout ObjectRef      `json:"layout"`
-	Labels []string       `json:"labels"`
-	Config map[string]any `json:"config"`
+	Plan   ObjectRef `json:"plan"`
+	Layout ObjectRef `json:"layout"`
+	Labels []string  `json:"labels"`
+	Config struct {
+		ResourcePoolID   any    `json:"resourcePoolId"`
+		AvailabilityZone string `json:"availabilityZone"`
+		CreateUser       *Flag  `json:"createUser"`
+		NoAgent          *Flag  `json:"noAgent"`
+	} `json:"config"`
 }
 
 type CreateInstanceInput struct {
@@ -156,7 +161,7 @@ type InstanceDetail struct {
 	Instance
 	Interfaces []struct {
 		Network idRef `json:"network"`
-		Primary bool  `json:"primaryInterface"`
+		Primary Flag  `json:"primaryInterface"`
 	} `json:"interfaces"`
 }
 

@@ -3,8 +3,10 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -160,5 +162,69 @@ func TestMutationRefusedWithHTTP200(t *testing.T) {
 	err := c.DeleteInstance(t.Context(), 7)
 	if api, ok := err.(*APIError); !ok || api.Message != "refused (map[network:required])" || api.StatusCode != 200 {
 		t.Fatalf("expected API refusal, got %v", err)
+	}
+}
+
+func TestForbiddenDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		kind                  ForbiddenKind
+		body, hint, reference string
+	}{
+		{ForbiddenAPI, `{"success":false,"msg":"Access restricted to administrators secret"}`, "account role", "req-1234"},
+		{ForbiddenFirewall, `<h1>Access&nbsp;<em>Restricted</em></h1>Reference ID:<b>abc-1234</b> secret`, "web firewall", "abc-1234"},
+		{ForbiddenFirewall, `{"error":"Blocked By WAF","token":"secret"}`, "web firewall", "req-1234"},
+		{ForbiddenUnknown, `<script>Access Restricted</script>Proxy denied secret`, "proxy", "req-1234"},
+	} {
+		t.Run(string(tc.kind)+"/"+tc.reference, func(t *testing.T) {
+			c, closeServer := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("X-Request-ID", "req-1234")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			defer closeServer()
+			_, err := c.GetGroupByName(t.Context(), "secret")
+			var api *APIError
+			if !errors.As(err, &api) || api.StatusCode != 403 || api.Forbidden != tc.kind || api.Body != nil || api.Reference != tc.reference {
+				t.Fatalf("unexpected denial: %v", err)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, "GET /api/groups") || !strings.Contains(msg, tc.hint) || !strings.Contains(msg, tc.reference) || strings.Contains(msg, "secret") {
+				t.Fatalf("unsafe or incomplete diagnostic: %q", msg)
+			}
+		})
+	}
+}
+
+func TestMTNResponseFlags(t *testing.T) {
+	var vm Instance
+	if err := json.Unmarshal([]byte(`{"config":{"noAgent":" ON ","createUser":0},"name":"off"}`), &vm); err != nil {
+		t.Fatal(err)
+	}
+	if vm.Config.NoAgent == nil || !*vm.Config.NoAgent || vm.Config.CreateUser == nil || *vm.Config.CreateUser || vm.Name != "off" {
+		t.Fatal("expected checkbox on, numeric false and an unchanged name")
+	}
+	var net Network
+	if err := json.Unmarshal([]byte(`{"dhcpServer":"Yes","assignPublicIp":"no","active":null}`), &net); err != nil {
+		t.Fatal(err)
+	}
+	if net.Active != nil || net.DHCPServer == nil || !*net.DHCPServer || net.AssignPublicIP == nil || *net.AssignPublicIP {
+		t.Fatal("optional flags must distinguish null from false")
+	}
+	err := json.Unmarshal([]byte(`{"config":{"noAgent":"secret"}}`), &vm)
+	if err == nil || !strings.Contains(err.Error(), "noAgent") || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("expected a safe field-specific flag error, got %v", err)
+	}
+}
+
+func TestMutationSuccessFlag(t *testing.T) {
+	for _, value := range []string{`"off"`, `0`, `"unknown"`, `2`, `null`, `off`, `"1"`} {
+		resp := httptest.NewRecorder()
+		_, _ = resp.WriteString(`{"success":` + value + `}`)
+		result := resp.Result()
+		err := decodeResponse(result, nil)
+		_ = result.Body.Close()
+		if (err == nil) != (value == `"1"`) {
+			t.Errorf("unexpected result for success=%s: %v", value, err)
+		}
 	}
 }

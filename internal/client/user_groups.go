@@ -11,7 +11,7 @@ type UserGroup struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	SudoUser    *bool  `json:"sudoUser"`
+	SudoUser    *Flag  `json:"sudoUser"`
 	ServerGroup string `json:"serverGroup"`
 	Users       []struct {
 		ID int64 `json:"id"`

@@ -11,7 +11,7 @@ type Credential struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Enabled     *bool  `json:"enabled"`
+	Enabled     *Flag  `json:"enabled"`
 	Username    string `json:"username"`
 	Type        struct {
 		Code string `json:"code"`

@@ -11,7 +11,7 @@ type VirtualImage struct {
 	Code      string         `json:"code"`
 	ImageType string         `json:"imageType"`
 	OsType    map[string]any `json:"osType"`
-	IsPublic  *bool          `json:"isPublic"`
+	IsPublic  *Flag          `json:"isPublic"`
 }
 
 func (c *Client) GetVirtualImageByName(ctx context.Context, name string) (*VirtualImage, error) {
