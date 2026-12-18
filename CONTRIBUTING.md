@@ -30,6 +30,24 @@ make testacc    # acceptance tests — needs MTN_CLOUD_TOKEN (tokens expire ~hou
 make install-local   # install the provider for manual terraform testing
 ```
 
+## CI and releases
+
+Run these checks from the repository root with ShellCheck and Zizmor 1.33.1
+on your path. Leave `TF_ACC` unset. These checks need no cloud credentials.
+
+```sh
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+zizmor --offline .github/workflows
+shellcheck examples/automated-provisioning/prepare.sh examples/scheduled-batch-processing/summary.sh
+goreleaser check
+```
+
+The Go vulnerability scan runs on pull requests, pushes to main and Mondays
+at 05:23 UTC. A release tag must be a `v` followed by a semantic version,
+such as `v1.2.3` or `v1.2.3-rc.1`. The release workflow runs the full CI
+suite on the tagged commit before the publishing job can access signing
+secrets. Only that job has permission to write repository contents.
+
 ## Conventions that reviewers check
 
 - New resources reuse the shared seams (`resourceBase`, `parseID`,
