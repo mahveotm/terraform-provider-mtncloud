@@ -18,7 +18,18 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
-### Service catalog (v0.3.1)
+### Existing infrastructure and private services (v0.4.0)
+
+- [Manage selected settings on an existing VM](docs/resources/instance_settings.md)
+  without taking ownership of VM deletion.
+- [Distribute private traffic across existing servers](examples/private-load-balancer).
+  Check the backend health and the cost of the load balancer before deploying.
+
+### Service catalog
+
+- Preview [Boost Cache](docs/resources/boost_cache_order.md) or
+  [standalone MySQL](docs/resources/mysql_order.md) orders. Removing these
+  orders from state leaves the services running and billable.
 
 - [Browse products](docs/data-sources/catalog_items.md), [inspect a product's inputs](docs/data-sources/catalog_item.md)
   and [look up field choices](docs/data-sources/catalog_options.md). Keep secrets
@@ -97,7 +108,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.1"
+      version = "~> 0.4.0"
     }
   }
 }
