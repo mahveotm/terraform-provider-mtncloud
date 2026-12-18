@@ -65,9 +65,10 @@ func testAccMonitoringCheckConfig(name, description string) string {
 resource "mtncloud_monitoring_check" "test" {
   name        = %q
   check_type  = "webGetCheck"
+  active      = false
   description = %q
   severity    = "warning"
-  config      = jsonencode({ webUrl = "https://www.mtn.ng" })
+  config      = jsonencode({ webUrl = "https://example.invalid" })
 }
 `, name, description)
 }

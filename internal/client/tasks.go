@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 )
 
 // Task is an automation task in MTN Cloud. All task types live at /tasks and are
@@ -65,7 +66,7 @@ func TaskTypeFromCode(code string) string {
 }
 
 // TaskInput carries the union of fields across task types. Which ones are used
-// depends on Type; mapTaskPayload selects and shapes them.
+// depends on Type; taskPayload selects and shapes them.
 type TaskInput struct {
 	Type              string
 	Name              string
@@ -119,7 +120,7 @@ type TaskInput struct {
 	OperationalWorkflowName string
 }
 
-func mapTaskPayload(in TaskInput) map[string]any {
+func (c *Client) taskPayload(ctx context.Context, in TaskInput) (map[string]any, error) {
 	task := map[string]any{
 		"name":     in.Name,
 		"taskType": map[string]any{"code": taskTypeCodes[in.Type]},
@@ -211,16 +212,50 @@ func mapTaskPayload(in TaskInput) map[string]any {
 	case "write_attributes":
 		setIf(opts, "writeAttributes.attributes", in.Attributes)
 	case "nested_workflow":
-		if in.OperationalWorkflowID != nil {
-			opts["operationalWorkflowId"] = *in.OperationalWorkflowID
+		id, name, err := c.nestedWorkflow(ctx, in.OperationalWorkflowID, in.OperationalWorkflowName)
+		if err != nil {
+			return nil, err
 		}
-		setIf(opts, "operationalWorkflowName", in.OperationalWorkflowName)
+		opts["operationalWorkflowId"] = strconv.FormatInt(id, 10)
+		opts["operationalWorkflowName"] = name
 	}
 	if len(opts) > 0 {
 		task["taskOptions"] = opts
 	}
 
-	return map[string]any{"task": task}
+	return map[string]any{"task": task}, nil
+}
+
+// MTN requires both the name and the textual ID of an eligible operational
+// workflow. Resolve on each write because a referenced workflow can be renamed.
+func (c *Client) nestedWorkflow(ctx context.Context, id *int64, name string) (int64, string, error) {
+	var response struct {
+		Data []struct {
+			Name  string `json:"name"`
+			Value int64  `json:"value"`
+		} `json:"data"`
+	}
+	if id == nil && name == "" {
+		return 0, "", fmt.Errorf("an operational workflow ID or name is required")
+	}
+	if err := c.get(ctx, "/options/operationWorkflows", map[string]string{"max": "1000"}, &response); err != nil {
+		return 0, "", fmt.Errorf("list eligible operational workflows: %w", err)
+	}
+	var matchedID int64
+	var matchedName string
+	for _, option := range response.Data {
+		if option.Value <= 0 || option.Name == "" || (id != nil && option.Value != *id) || (name != "" && option.Name != name) {
+			continue
+		}
+		if matchedID != 0 {
+			return 0, "", fmt.Errorf("ambiguous operational workflow %q; specify its ID", name)
+		}
+		matchedID, matchedName = option.Value, option.Name
+	}
+	if matchedID == 0 {
+		return 0, "", fmt.Errorf("no eligible operational workflow matches the configured ID or name")
+	}
+	return matchedID, matchedName, nil
 }
 
 func addRemote(opts map[string]any, in TaskInput) {
@@ -240,7 +275,11 @@ func setIf(m map[string]any, key, value string) {
 }
 
 func (c *Client) CreateTask(ctx context.Context, input TaskInput) (*Task, error) {
-	return createObj[Task](c, ctx, "/tasks", "task", mapTaskPayload(input))
+	payload, err := c.taskPayload(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	return createObj[Task](c, ctx, "/tasks", "task", payload)
 }
 
 func (c *Client) GetTask(ctx context.Context, id int64) (*Task, error) {
@@ -252,7 +291,11 @@ func (c *Client) GetTaskByName(ctx context.Context, name string) (*Task, error) 
 }
 
 func (c *Client) UpdateTask(ctx context.Context, id int64, input TaskInput) (*Task, error) {
-	return updateObj[Task](c, ctx, fmt.Sprintf("/tasks/%d", id), "task", mapTaskPayload(input))
+	payload, err := c.taskPayload(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	return updateObj[Task](c, ctx, fmt.Sprintf("/tasks/%d", id), "task", payload)
 }
 
 func (c *Client) DeleteTask(ctx context.Context, id int64) error {

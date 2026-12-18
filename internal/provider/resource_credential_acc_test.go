@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"crypto/rand"
 	"fmt"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 // valid MTN_CLOUD_TOKEN; the sweeper "mtncloud_credential" cleans up leftovers.
 func TestAccCredentialResource(t *testing.T) {
 	name := accName("cred")
+	password := rand.Text()
 	const addr = "mtncloud_credential.test"
 
 	resource.Test(t, resource.TestCase{
@@ -20,16 +22,17 @@ func TestAccCredentialResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
-				Config: testAccCredentialConfig(name, "first"),
+				Config: testAccCredentialConfig(name, "first", password),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "name", name),
 					resource.TestCheckResourceAttr(addr, "type", "username-password"),
+					resource.TestCheckResourceAttr(addr, "username", "acc-user"),
 					resource.TestCheckResourceAttr(addr, "description", "first"),
 					resource.TestCheckResourceAttrSet(addr, "id"),
 				),
 			},
 			{ // update description in place (no replacement)
-				Config: testAccCredentialConfig(name, "second"),
+				Config: testAccCredentialConfig(name, "second", password),
 				Check:  resource.TestCheckResourceAttr(addr, "description", "second"),
 			},
 			{ // import round-trip; password is write-only and never returned
@@ -42,14 +45,14 @@ func TestAccCredentialResource(t *testing.T) {
 	})
 }
 
-func testAccCredentialConfig(name, description string) string {
+func testAccCredentialConfig(name, description, password string) string {
 	return testAccProviderConfig + fmt.Sprintf(`
 resource "mtncloud_credential" "test" {
   type        = "username-password"
   name        = %q
   description = %q
   username    = "acc-user"
-  password    = "acc-pass"
+  password    = %q
 }
-`, name, description)
+`, name, description, password)
 }

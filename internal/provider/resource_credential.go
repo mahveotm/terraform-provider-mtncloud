@@ -177,8 +177,7 @@ func (r *credentialResource) ImportState(ctx context.Context, req resource.Impor
 	resource.ImportStatePassthroughID(ctx, pathRootID(), req, resp)
 }
 
-// setCredentialState reconciles only non-secret metadata; all credential material
-// (access_key, secret_key, password, etc.) is write-only and kept from prior state.
+// setCredentialState preserves secret fields from prior state.
 func setCredentialState(data *credentialResourceModel, cred *client.Credential) {
 	data.ID = types.StringValue(strconv.FormatInt(cred.ID, 10))
 	data.Name = types.StringValue(cred.Name)
@@ -186,5 +185,10 @@ func setCredentialState(data *credentialResourceModel, cred *client.Credential) 
 	data.Enabled = mergeAPIBool(data.Enabled, cred.Enabled)
 	if cred.Type.Code != "" {
 		data.Type = types.StringValue(cred.Type.Code)
+	}
+	// Other credential types reuse the API username field for keys or IDs.
+	switch data.Type.ValueString() {
+	case "username-password", "username-api-key", "username-keypair", "username-password-keypair", "tenant-username-keypair":
+		data.Username = mergeAPIString(data.Username, cred.Username)
 	}
 }

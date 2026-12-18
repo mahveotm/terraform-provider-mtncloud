@@ -129,17 +129,18 @@ func TestCreateAlertRoundTrip(t *testing.T) {
 			"alert": map[string]any{
 				"id":       42,
 				"name":     "a1",
+				"checks":   []int64{5},
 				"contacts": []map[string]any{{"id": 11}},
 			},
 		})
 	})
 	defer closeFn()
 
-	alert, err := c.CreateAlert(context.Background(), AlertInput{Name: "a1", ContactIDs: []int64{11}})
+	alert, err := c.CreateAlert(context.Background(), AlertInput{Name: "a1", CheckIDs: []int64{5}, ContactIDs: []int64{11}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alert.ID != 42 || len(alert.ContactIDs()) != 1 || alert.ContactIDs()[0] != 11 {
+	if alert.ID != 42 || len(alert.CheckIDs()) != 1 || alert.CheckIDs()[0] != 5 || len(alert.ContactIDs()) != 1 || alert.ContactIDs()[0] != 11 {
 		t.Fatalf("unexpected alert: %#v", alert)
 	}
 }

@@ -25,7 +25,7 @@ func TestAccRoleResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
-				Config: testAccRoleConfig(name, "full"),
+				Config: testAccRoleConfig(name, "none"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "name", name),
 					resource.TestCheckResourceAttr(addr, "role_type", "user"),
