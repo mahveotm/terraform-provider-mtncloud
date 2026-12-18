@@ -54,6 +54,7 @@ func testVMOrder(t *testing.T, mysql bool) {
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
 	t.Setenv(env, secret)
 	var posts atomic.Int32
+	var removed atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.RawQuery, "Synthetic-Password") {
@@ -137,6 +138,19 @@ func testVMOrder(t *testing.T, mysql bool) {
 				t.Error("unexpected VM order payload")
 			}
 			fmt.Fprint(w, `{"order":{"items":[{"id":91}]}}`)
+		case "GET /api/job-executions/92":
+			fmt.Fprint(w, `{"jobExecution":{"id":92,"status":"success","process":{"status":"complete","instanceId":93,"events":[{"status":"complete","output":"{\"success\":true,\"config\":{\"success\":false}}"}]}}}`)
+		case "DELETE /api/instances/93":
+			if !mysql || removed.Swap(true) {
+				t.Error("unexpected VM delete")
+			}
+			fmt.Fprint(w, `{"success":true}`)
+		case "GET /api/instances/93":
+			if removed.Load() {
+				http.NotFound(w, r)
+				return
+			}
+			fmt.Fprint(w, `{"instance":{"id":93,"containers":[42],"name":"ordertest","status":"running","cloud":{"id":2},"config":{"resourcePoolId":"pool-6"},"interfaces":[{"network":{"id":10}}]}}`)
 		case "GET /api/catalog/items/91":
 			fmt.Fprintf(w, `{"item":{"id":91,"type":{"id":8,"code":%q,"name":"Service"},"status":"ORDERED","execution":{"id":92,"status":"success"}}}`, code)
 		default:
@@ -172,16 +186,22 @@ resource %q "test" {
 	}
 	steps = append(steps, []resource.TestStep{
 		{Config: config, Check: resource.ComposeTestCheckFunc(
-			resource.TestCheckResourceAttr(addr, "id", "91"),
+			resource.TestCheckResourceAttr(addr, "id", "91"), resource.TestCheckResourceAttr(addr, "instance_id", "93"),
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
 			resource.TestCheckResourceAttr(addr, envKey, env),
 			resource.TestCheckNoResourceAttr(addr, "database_password"),
 		)},
 		{Config: strings.Replace(config, "ordertest", "newname", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Immutable .* order")},
-		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
+		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "creation_instance_id", "creation_execution_id", "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
 		{Config: strings.Replace(config, "allow_forget = false", "allow_forget = true", 1)},
 	}...)
+	if mysql {
+		steps[len(steps)-1].Config = strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1)
+	}
 	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: steps})
+	if removed.Load() != mysql {
+		t.Fatal("VM retention mismatch")
+	}
 	if posts.Load() != 1 {
 		t.Fatalf("expected one submission, got %d", posts.Load())
 	}

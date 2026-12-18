@@ -70,7 +70,7 @@ func (r *mysqlOrderResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	attrs["password_expiry_days"] = schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(0)}, Description: "Password lifetime in days. Omit to use MTN's default. Zero is forwarded explicitly."}
 	attrs["security_groups"] = schema.SetAttribute{Optional: true, ElementType: types.StringType, Validators: []validator.Set{setvalidator.ValueStringsAre(nonempty...)}, Description: "Additional project security group names. The project default is retained."}
 	attrs["data_volume_sizes_gb"] = schema.ListAttribute{Optional: true, ElementType: types.Int64Type, Validators: []validator.List{listvalidator.ValueInt64sAre(int64validator.AtLeast(1))}, Description: "Additional disk sizes in GiB, in attachment order."}
-	resp.Schema = schema.Schema{Description: "Submits and tracks a billable standalone MySQL catalog order. Inputs are immutable. Workflow success does not verify database readiness. Destroy only forgets the order after explicit opt-in. Remove the service separately in MTN Cloud to stop billing.", Attributes: attrs}
+	resp.Schema = schema.Schema{Description: "Submits and tracks a billable standalone MySQL catalog order. Inputs are immutable. Workflow success does not verify database readiness. Destroy requires explicit retention or confirmation of the original VM ID.", Attributes: attrs}
 }
 
 func (r *mysqlOrderResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {

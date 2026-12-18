@@ -9,7 +9,7 @@ description: |-
 
 {{ .Description | trimspace }}
 
-> **Order-only preview.** Live provisioning, MySQL connectivity and removal
+> **Catalog preview.** Live provisioning, MySQL connectivity and removal
 > remain unverified. This resource targets standalone MySQL (`MySQLINST01`).
 > The managed database service (`MDBS001`) is a separate product.
 
@@ -33,9 +33,29 @@ plan and apply. The password stays outside Terraform state. Changing the
 runner secret does not rotate a database password. Grant ownership only
 when the initial user should own the named database.
 
+## Verifying delivery
+
+`execution_status` preserves MTN's raw workflow status. A completed task can
+still report a rejected request. Check `provisioning_status` for the provider's
+assessment. A rejection is `failed` even if MTN reports `success`. Missing
+execution details or ambiguous VM references leave the result `unverified`.
+
+Creation waits for a running VM identified by the workflow. The provider
+checks the VM's network and project and compares the requested name and
+network when known. A pending VM can appear after workflow completion.
+If verification fails, the order ID stays in state for reconciliation.
+Import and refresh report warnings without submitting a new order.
+A `running` VM does not establish service connectivity or grant deletion rights.
+
 ## Recovery and retention
 
-Terraform waits up to 30 minutes for the workflow. Check **Catalog > Inventory**
+A failed create can leave a tainted receipt. Terraform may then plan a
+replacement. With the default destroy-first ordering, the retention guard
+blocks replacement during apply. Avoid `create_before_destroy` because it
+can submit a second billable order before that guard runs. Reconcile the
+receipt and any partial resources before applying again.
+
+Terraform waits up to 30 minutes for workflow and VM verification. Check **Catalog > Inventory**
 and the execution status even if MTN reports `ORDERED`. On failure or timeout,
 check for partial resources before retrying. A refresh can warn about a
 failed order even when the plan shows no changes. A missing receipt or an
@@ -49,6 +69,15 @@ To stop tracking, apply `allow_forget = true` on the existing order before
 removing its block. **The database and disks remain billable.** Back up
 your data and arrange removal directly with MTN. Verify retained disks,
 snapshots and backups separately.
+
+## Optional VM removal
+
+Only a new order with a verified creation link can remove its VM. Back up
+the data, check that `creation_instance_id` still matches `instance_id`, and
+apply that numeric ID as `delete_instance_id` in a separate change with
+`allow_forget = false`. Destroy permanently removes that VM and can remove
+its disks. Terraform retains the inventory receipt in MTN. Check remaining
+backups and charges separately. Imports and older orders cannot enable deletion.
 
 {{ .SchemaMarkdown | trimspace }}
 
