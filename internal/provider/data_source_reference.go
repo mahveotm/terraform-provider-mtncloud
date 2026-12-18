@@ -51,7 +51,7 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 		fields["address"] = schema.StringAttribute{Computed: true, Description: "Reported external IP or load balancer VIP."}
 	}
 	switch d.kind {
-	case "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volumes":
+	case "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volumes":
 		fields["status"] = schema.StringAttribute{Computed: true, Description: "Reported status when available."}
 	}
 	return fields
@@ -71,6 +71,9 @@ func (d *referenceSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	} else {
 		a[d.kind] = schema.ListNestedAttribute{Computed: true, Description: "Matching entries sorted by ID.", NestedObject: schema.NestedAttributeObject{Attributes: d.fields()}}
 	}
+	if d.kind == "instance_snapshots" {
+		a["instance_id"] = schema.Int64Attribute{Required: true, Description: "Source instance ID."}
+	}
 	if strings.HasPrefix(d.kind, "load_balancer") {
 		a["network_id"] = schema.Int64Attribute{Required: true, Description: "Private network ID for MTN load balancer discovery."}
 	}
@@ -87,9 +90,12 @@ func (d *referenceSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 
 func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, out *datasource.ReadResponse) {
 	var name, id types.String
-	var network, pool types.Int64
+	var network, pool, instance types.Int64
 	get := func(k string, v any) { out.Diagnostics.Append(r.Config.GetAttribute(ctx, path.Root(k), v)...) }
 	get("exact_name", &name)
+	if d.kind == "instance_snapshots" {
+		get("instance_id", &instance)
+	}
 	if d.single() {
 		get("lookup_id", &id)
 		if (name.ValueString() == "") == (id.ValueString() == "") {
@@ -118,7 +124,7 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 	if d.single() {
 		kind += "s"
 	}
-	scope := client.ReferenceScope{NetworkID: network.ValueInt64(), PoolID: pool.ValueInt64()}
+	scope := client.ReferenceScope{InstanceID: instance.ValueInt64(), NetworkID: network.ValueInt64(), PoolID: pool.ValueInt64()}
 	if !project.IsNull() || defaults.ValueBool() {
 		if !pool.IsNull() || (!project.IsNull() && defaults.ValueBool()) {
 			out.Diagnostics.AddError("Conflicting project filters", "Select only one of resource_pool, resource_pool_id or use_provider_project.")

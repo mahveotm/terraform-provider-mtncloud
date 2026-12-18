@@ -18,6 +18,11 @@ type Reference struct {
 }
 
 var referenceRoutes = map[string][2]string{
+	"backup_jobs":          {"/backups/jobs", "jobs"},
+	"backups":              {"/backups", "backups"},
+	"backup_types":         {"/backups/types", "backupTypes"},
+	"backup_results":       {"/backups/results", "results"},
+	"backup_restores":      {"/backups/restores", "restores"},
 	"ssl_certificates":     {"/certificates", "certificates"},
 	"groups":               {"/groups", "groups"},
 	"security_groups":      {"/security-groups", "securityGroups"},
@@ -33,13 +38,25 @@ var referenceRoutes = map[string][2]string{
 }
 
 type ReferenceScope struct {
-	NetworkID, PoolID, CloudID int64
+	NetworkID, PoolID, CloudID, InstanceID int64
 }
 
 func (c *Client) References(ctx context.Context, kind string, scope ReferenceScope) ([]Reference, error) {
 	network, pool := scope.NetworkID, scope.PoolID
 	var out []Reference
 	switch kind {
+	case "instance_snapshots":
+		if scope.InstanceID < 1 {
+			return nil, fmt.Errorf("instance_id is required")
+		}
+		rows, e := c.Snapshots(ctx, scope.InstanceID)
+		if e != nil {
+			return nil, e
+		}
+		for _, x := range rows {
+			out = append(out, Reference{ID: strconv.FormatInt(x.ID, 10), Name: x.Name, Status: x.Status})
+		}
+		return out, nil
 	case "load_balancers":
 		if network <= 0 {
 			return nil, fmt.Errorf("network_id is required")
@@ -87,6 +104,8 @@ func (c *Client) References(ctx context.Context, kind string, scope ReferenceSco
 	type row struct {
 		ID                   int64
 		Name, Username, CIDR string
+		Backup               ObjectRef
+		LastStatus           string
 		Status               json.RawMessage
 		Network              ObjectRef
 		Locations            []struct {
@@ -144,6 +163,12 @@ func (c *Client) References(ctx context.Context, kind string, scope ReferenceSco
 				return nil, fmt.Errorf("unrecognized inventory status")
 			}
 			status = ref.Name
+		}
+		if kind == "backup_results" || kind == "backup_restores" {
+			v.Name = v.Backup.Name
+		}
+		if kind == "backups" {
+			status = v.LastStatus
 		}
 		ref := Reference{ID: strconv.FormatInt(v.ID, 10), Name: v.Name, Status: status, CIDR: v.CIDR, NetworkID: v.Network.ID, Active: v.Active, DHCPServer: v.DHCPServer}
 		switch kind {
