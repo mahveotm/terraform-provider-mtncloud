@@ -148,6 +148,7 @@ func (r *instanceSettingsResource) apply(ctx context.Context, config tfsdk.Confi
 		opError(d, "Read", "Instance", err)
 		return
 	}
+	ctx = r.client.WithPlacement(ctx, vm.Group.ID, vm.Cloud.ID, vm.Config.ResourcePoolID)
 	got := want
 	got.Address = prior.Address
 	got.Trigger = prior.Trigger

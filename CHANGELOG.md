@@ -9,12 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Opt in to tenant and principal checks at authentication and renewal.
+  Pin a placement policy for instance, network and storage registration
+  checks and review visible inventory with `mtncloud_placement_review`.
+- Use ephemeral `mtncloud_cypher_secret` reads and versioned write-only
+  arguments on `mtncloud_credential` with Terraform 1.11+. Existing sensitive
+  arguments retain their state behavior.
 - Configure UDP load balancer listeners and pools with `UDP-CONNECT`
   health monitors. A member can appear online when a firewall drops
   probes or ICMP replies. Verify packet delivery separately.
 
 ### Fixed
 
+- Report the amount over the limit for recognized MTN price policy
+  refusals during VM creation and omit raw validation fields.
+- Retry throttled identity checks before using an initial or renewed token.
+  Guarded requests wait one minute on HTTP 429 when MTN omits `Retry-After`.
 - Reject IPv6 primary CIDRs and gateways when planning creation or
   replacement of an `openstackPrivate` network. MTN requires IPv4 for
   the primary subnet. Existing networks remain readable and removable.

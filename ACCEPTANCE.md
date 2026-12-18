@@ -17,6 +17,77 @@ acceptance manually first. Set repository variable `MTN_LIVE_ENABLED` to
 `true` to opt into Tuesday runs at 04:17 UTC. Runs are serialized. The Go
 test has a twelve-minute deadline and the workflow has twenty minutes.
 
+## Tenant, placement and credential acceptance
+
+The following checks ran separately from `make acceptance` on 2026-12-18
+with Terraform 1.14.0 and a local provider build against MTN Cloud.
+
+- A wrong tenant, disallowed principal, invalid digest, expired approval and
+  unapproved CIDR each blocked a plan. One isolated private network was
+  created, updated in place and destroyed. The review reported the network
+  as covered or unapproved according to the policy. A denied refresh left
+  the prior state intact.
+- Two temporary Cypher string entries supplied synthetic values to four
+  disabled credentials. Password, API key, client secret and secret key
+  updates preserved the credential IDs. Changing the source alone yielded
+  an empty plan. Metadata changes without a version advance and version
+  rollback were rejected. The synthetic values were absent from the checked
+  plan archives, plan JSON, state, backups, Terraform debug logs and diagnostics.
+- Terraform destroyed all four credentials before their Cypher sources
+  were deleted. The final checks confirmed absence by name, ID and Cypher
+  path, empty Terraform state and removal of the network from the review.
+
+The console returned HTTP 429 during identity verification. The provider now
+retries the identity read while keeping the token unavailable to other
+requests. It rechecks the placement policy before each retry. A local TLS
+test covers throttled cross-tenant renewal without changing a live session.
+
+### Disposable VM
+
+A separate run created a private network with automatic public addressing
+disabled. The placement review matched the approved network. Removing
+that approval blocked the VM plan. MTN initially refused the smallest
+project plan (`G1S1`) under its price policy, both with a dedicated
+outbound router and after the router was removed. Terraform state and
+inventory checks found no VM or disk from the refused requests. A retry
+confirmed that the provider reported just the overage and guidance in
+place of the repeated validation fields.
+
+When capacity cleared, the isolated VM reached `running` with one root
+disk, one private NIC, a primary IP in the approved subnet and no floating
+IP. The review matched the VM's group, cloud, project, network and approval.
+Withdrawing network approval blocked refresh and left the state file
+byte-for-byte unchanged. Restoring approval allowed an in-place description
+change. Plans after creation and update were empty. The VM and its root
+disk disappeared from inventory before the private network was removed.
+
+### Application rotation
+
+A separate run used one enabled username/password credential, three
+synthetic Cypher values and a local Apache HTTP Server bound to loopback.
+Each request opened a new connection to a protected report. Successful
+responses had to include the run identifier.
+
+- Terraform supplied the same ephemeral value to `password_wo` and a
+  client provisioner. Apache accepted v1 and rejected v2. After changing
+  the server account and advancing the version, v2 returned HTTP 200 and
+  v1 returned HTTP 401.
+- For the next rotation a test helper read the credential by ID. MTN
+  masks the password. The helper matched its opaque `passwordHash` against
+  two temporary disabled credentials created independently with the known
+  v2 and v3 values. Only a unique match selected a Cypher value for
+  Apache's bcrypt password file. Publishing v3 alone left v2 working.
+  Advancing `password_wo_version` to 3 switched the same credential to v3.
+  The next sync reversed the HTTP results from 200/401 to 401/200.
+
+The helper relied on an observed property of this tenant. Identical test
+passwords produced matching verifiers. Apache had no native connection
+to the MTN credential store in this setup.
+Both rotations kept the credential ID, produced empty follow-up plans and
+left no test passwords in the checked plans, outputs, state or backups.
+The server exited. The credential and controls disappeared from inventory
+and reads of all three Cypher paths returned 404.
+
 ## Interrupted run
 
 The runner prints both generated names before creation and suppresses

@@ -233,6 +233,9 @@ func (c *Client) DeleteSnapshot(ctx context.Context, vm int64, want InstanceSnap
 }
 
 func (c *Client) RevertSnapshot(ctx context.Context, vm, id int64, name string) error {
+	if c.PlacementEnforced() {
+		return fmt.Errorf("placement policy blocks snapshot restore because the destination cannot be verified")
+	}
 	c.recovery.Lock()
 	defer c.recovery.Unlock()
 	if err := c.recoveryIdle(ctx, vm); err != nil {

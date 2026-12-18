@@ -10,11 +10,15 @@ import (
 // Inventory endpoints may cap max below the requested page size. Advance by
 // the actual number returned, and reject incomplete or repeated pages.
 func listInventory[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64) ([]T, error) {
-	return inventoryPages(c, ctx, path, listKey, idOf, nil)
+	return readInventory(c, ctx, path, listKey, idOf, nil, false)
 }
 
-// Named lookups need a complete count before treating one result as unique.
+// Named lookups and placement reviews both need a complete, stable count.
 func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64, filters map[string]string) ([]T, error) {
+	return readInventory(c, ctx, path, listKey, idOf, filters, true)
+}
+
+func readInventory[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64, filters map[string]string, requireTotal bool) ([]T, error) {
 	var rows []T
 	total := -1
 	seen := make(map[int64]bool)
@@ -40,7 +44,7 @@ func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string,
 				return nil, err
 			}
 		}
-		if len(filters) > 0 {
+		if requireTotal {
 			if meta.Total == nil || *meta.Total < len(rows)+len(page) || total >= 0 && *meta.Total != total {
 				return nil, fmt.Errorf("cannot confirm complete %s inventory", listKey)
 			}

@@ -2,16 +2,21 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type Instance struct {
-	StatusDate           string `json:"statusDate"`
+	PowerSchedule        json.RawMessage `json:"powerSchedule"`
+	StatusDate           string          `json:"statusDate"`
 	server               agentServer
 	multipleServers      bool
+	incompleteInterfaces bool
 	ID                   int64            `json:"id"`
 	Name                 string           `json:"name"`
 	Status               string           `json:"status"`
@@ -85,6 +90,16 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 	if input.CloudID <= 0 || input.GroupID <= 0 || input.LayoutID <= 0 || input.PlanID <= 0 || input.ResourcePoolID == "" || len(input.SecurityGroupIDs) == 0 {
 		return nil, fmt.Errorf("provisioning requires a cloud, group, layout, plan, project and security group")
 	}
+	check := func() error {
+		if input.OSExternalNetworkID != "" || input.WorkflowID != nil || input.CreateBackup != nil && *input.CreateBackup {
+			return fmt.Errorf("placement policy cannot verify external networks, workflow or backup destinations")
+		}
+		pl, err := c.placementPolicy.scope(input.GroupID, input.CloudID, projectNumber(input.ResourcePoolID))
+		if err != nil {
+			return err
+		}
+		return c.verifyNetworks(ctx, pl, input.NetworkID, input.AdditionalNetworkIDs)
+	}
 	// Plan storage is reported in bytes. OpenStack expects a whole GiB size.
 	const gib = 1 << 30
 	if input.RootVolumeBytes < gib || input.RootVolumeBytes%gib != 0 {
@@ -147,7 +162,10 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 	if input.ExpireDays != nil {
 		instancePayload["expireDays"] = *input.ExpireDays
 	}
-	if input.CreateBackup != nil {
+	if c.PlacementEnforced() {
+		// Never rely on a platform backup default with an unknown destination.
+		instancePayload["createBackup"] = false
+	} else if input.CreateBackup != nil {
 		instancePayload["createBackup"] = *input.CreateBackup
 	}
 
@@ -159,7 +177,7 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 			ExternalIP string
 		} `json:"instance"`
 	}
-	if err := c.post(ctx, "/instances", payload, &response); err != nil {
+	if err := c.doChecked(ctx, http.MethodPost, "/instances", nil, payload, &response, check); err != nil {
 		return nil, err
 	}
 	if response.Instance.ID <= 0 {
@@ -193,7 +211,7 @@ type InstanceDetail struct {
 	Interfaces     []instanceInterface `json:"interfaces"`
 }
 
-func (c *Client) GetInstance(ctx context.Context, id int64) (*Instance, error) {
+func (c *Client) getInstance(ctx context.Context, id int64) (*Instance, error) {
 	var response struct {
 		Detail InstanceDetail `json:"instance"`
 	}
@@ -204,7 +222,29 @@ func (c *Client) GetInstance(ctx context.Context, id int64) (*Instance, error) {
 	if vm.ID != id || id <= 0 {
 		return nil, fmt.Errorf("expected instance %d, got ID %d", id, vm.ID)
 	}
-	return response.Detail.Normalize(), nil
+	instance := response.Detail.Normalize()
+	if c.PlacementEnforced() {
+		// Normalize can drop a sparse secondary card or replace the primary
+		// with a server observation. Check both views against the final ID set.
+		observed := append([]int64{instance.NetworkID}, instance.AdditionalNetworkIDs...)
+		for _, cards := range [][]instanceInterface{response.Detail.Interfaces, instance.server.Interfaces} {
+			if len(cards) == 0 {
+				continue
+			}
+			seen := map[int64]bool{}
+			for _, card := range cards {
+				network := card.Network.ID
+				if network <= 0 || seen[network] || !slices.Contains(observed, network) {
+					instance.incompleteInterfaces = true
+				}
+				seen[network] = true
+			}
+			if len(cards) != len(observed) {
+				instance.incompleteInterfaces = true
+			}
+		}
+	}
+	return instance, nil
 }
 
 func completeInterfaces(cards []instanceInterface) bool {

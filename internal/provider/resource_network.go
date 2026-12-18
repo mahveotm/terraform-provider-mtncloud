@@ -134,13 +134,29 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 // MTN rejects IPv6 in the primary OpenStack network fields. Keep existing
 // networks readable and deletable even when their metadata differs.
 func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.Plan.Raw.IsNull() || (!req.State.Raw.IsNull() && len(resp.RequiresReplace) == 0) {
+	if req.Plan.Raw.IsNull() {
 		return
 	}
 	var plan networkResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	guarded := r.client != nil && r.client.PlacementEnforced()
+	replace := !req.State.Raw.IsNull()
+	if replace {
+		var prior networkResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		// Attribute-level replacement paths may be absent from ModifyPlan.
+		if len(resp.RequiresReplace) == 0 && plan.Group.Equal(prior.Group) && plan.ResourcePool.Equal(prior.ResourcePool) && plan.Type.Equal(prior.Type) {
+			if guarded && plan.CIDR.ValueString() != "" && !plan.CIDR.Equal(prior.CIDR) {
+				resp.Diagnostics.AddError("Network CIDR change blocked", "A placement policy prohibits changing the CIDR of an existing network.")
+			}
+			return // An existing network can be approved by ID alone.
+		}
 	}
 	switch plan.Type.ValueString() {
 	case "openstackPrivate", "OpenStack Private Network":
@@ -150,6 +166,9 @@ func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		if gateway, err := netip.ParseAddr(plan.Gateway.ValueString()); err == nil && gateway.Is6() {
 			resp.Diagnostics.AddAttributeError(path.Root("gateway"), "Unsupported IPv6 network gateway", "MTN requires an IPv4 gateway for the primary subnet of an openstackPrivate network.")
 		}
+	}
+	if guarded && !resp.Diagnostics.HasError() {
+		r.checkNetworkPlacement(ctx, req, resp, replace)
 	}
 }
 
@@ -196,9 +215,19 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 	// Record the allocation before polling, while the create context is valid.
 	partial := plan
 	setNetworkComputed(&partial, created)
+	if r.client.PlacementEnforced() {
+		// MTN may return only the new ID before publishing the subnet. Keep
+		// the requested tuple for the next guarded refresh, even on timeout.
+		partial.GroupID = types.Int64Value(resolved.GroupID)
+		partial.CloudID = types.Int64Value(resolved.CloudID)
+		partial.ResourcePoolID = types.Int64Value(*resolved.ResourcePoolID)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if resolved.ResourcePoolID != nil {
+		ctx = r.client.WithPlacement(ctx, resolved.GroupID, resolved.CloudID, *resolved.ResourcePoolID)
 	}
 	var network *client.Network
 	if firstNonEmpty(created.Type.Code, resolved.TypeCode) == "openstackPrivate" && input.CIDR != "" {
@@ -219,6 +248,10 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	// Imports have no prior placement. Bind future reads once IDs are known.
+	if !state.GroupID.IsNull() || !state.CloudID.IsNull() || !state.ResourcePoolID.IsNull() {
+		ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueInt64())
 	}
 	id, ok := parseID(state.ID, "Network", &resp.Diagnostics)
 	if !ok {
@@ -281,6 +314,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
+	ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueInt64())
 	id, ok := parseID(state.ID, "Network", &resp.Diagnostics)
 	if !ok {
 		return
@@ -324,6 +358,7 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
+	ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueInt64())
 	id, ok := parseID(state.ID, "Network", &resp.Diagnostics)
 	if !ok {
 		return
@@ -356,8 +391,8 @@ func (r *networkResource) resolveNetwork(ctx context.Context, plan networkResour
 	if err != nil {
 		return resolvedNetwork{}, err
 	}
-	if len(group.CloudIDs) == 0 {
-		return resolvedNetwork{}, fmt.Errorf("group %q has no cloud IDs", group.Name)
+	if err := r.checkProvisioningCloud(group); err != nil {
+		return resolvedNetwork{}, err
 	}
 	resolved := resolvedNetwork{GroupName: groupName, GroupID: group.ID, CloudID: group.CloudIDs[0]}
 

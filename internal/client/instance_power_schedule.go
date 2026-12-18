@@ -9,6 +9,14 @@ import (
 // A missing field must never be confused with an explicit null. Otherwise a
 // partial response could authorize replacing someone else's schedule.
 func (c *Client) InstancePowerSchedule(ctx context.Context, vm int64) (int64, error) {
+	// In guarded mode use the schedule from the same response as the verified NICs.
+	if c.PlacementEnforced() {
+		instance, err := c.GetInstance(ctx, vm)
+		if err != nil {
+			return 0, err
+		}
+		return powerScheduleID(vm, instance.PowerSchedule)
+	}
 	var response struct {
 		Instance struct {
 			ID            int64
@@ -21,7 +29,10 @@ func (c *Client) InstancePowerSchedule(ctx context.Context, vm int64) (int64, er
 	if response.Instance.ID != vm || vm <= 0 {
 		return 0, fmt.Errorf("cannot verify instance %d", vm)
 	}
-	raw := response.Instance.PowerSchedule
+	return powerScheduleID(vm, response.Instance.PowerSchedule)
+}
+
+func powerScheduleID(vm int64, raw json.RawMessage) (int64, error) {
 	if string(raw) == "null" {
 		return 0, nil
 	}

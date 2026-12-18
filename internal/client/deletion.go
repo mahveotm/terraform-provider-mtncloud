@@ -29,7 +29,9 @@ func (c *Client) DeleteInstanceAndWait(ctx context.Context, id int64) error {
 	return deleteAndWait(ctx, "instance", id, func() error {
 		return c.DeleteInstance(ctx, id)
 	}, func() (deletionCheck, error) {
-		vm, err := c.GetInstance(ctx, id)
+		// Removal may already have detached the network or cleared scope.
+		// checkPlacementWrite re-reads and verifies the target before DELETE.
+		vm, err := c.getInstance(ctx, id)
 		if err != nil {
 			return deletionCheck{}, err
 		}
@@ -43,7 +45,9 @@ func (c *Client) DeleteNetworkAndWait(ctx context.Context, id int64) error {
 	return deleteAndWait(ctx, "network", id, func() error {
 		return c.DeleteNetwork(ctx, id)
 	}, func() (deletionCheck, error) {
-		network, err := c.GetNetwork(ctx, id)
+		// Removal may already have detached the network or cleared scope.
+		// checkPlacementWrite re-reads and verifies the target before DELETE.
+		network, err := c.getNetwork(ctx, id)
 		if err != nil {
 			return deletionCheck{}, err
 		}
