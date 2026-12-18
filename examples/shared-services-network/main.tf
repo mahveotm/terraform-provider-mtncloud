@@ -49,13 +49,6 @@ data "mtncloud_network" "site" {
   for_each = mtncloud_network.site
   name     = each.value.name
   cloud_id = each.value.cloud_id
-
-  lifecycle {
-    postcondition {
-      condition     = self.id == each.value.id && length(self.subnet_ids) == 1
-      error_message = "Expected the newly created network with one internal subnet."
-    }
-  }
 }
 
 resource "mtncloud_router" "site" {
@@ -64,6 +57,13 @@ resource "mtncloud_router" "site" {
   name                = "demo-${each.key}-router"
   cloud_id            = each.value.cloud_id
   internal_subnet_ids = each.value.subnet_ids
+
+  lifecycle {
+    precondition {
+      condition     = each.value.id == mtncloud_network.site[each.key].id && length(each.value.subnet_ids) == 1
+      error_message = "Expected the newly created network with one internal subnet."
+    }
+  }
 }
 
 resource "mtncloud_network_peering" "services" {
