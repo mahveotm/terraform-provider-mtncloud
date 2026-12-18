@@ -5,13 +5,16 @@ description: "Understand deletion authority and verification limits."
 
 # Lifecycle and verification matrix
 
-44 of 46 resources document import. Load balancer floating IP allocations
+48 of 50 resources document import. Load balancer floating IP allocations
 and backend member groups require creation through this provider. Read the individual schema for
 replacement rules. The observations below describe release testing in one
 tenant and may differ with other permissions or service plans.
 
 | Resource family | Terraform ownership | Evidence and limits |
 |---|---|---|
+| Backup jobs | Schedule and retention | Live create, update, import and delete verified. Assign sources separately. |
+| VM snapshots | Recovery point and explicit restore action | Inventory checked live. Creation and rollback submission simulated. |
+| Block storage | Independent disk and HVM attachment | Discovery checked live. Write lifecycle simulated. Requires eligible storage servers. |
 | Instance | VM and attached infrastructure | Created and removed a disposable VM. Back up data before replacement. |
 | Instance settings | Selected settings only | Adoption, description, restart, clean plan and release checked live. Review disk growth, plan, group and IP operations before using them. |
 | Network | Private network | Disposable network created and removed. Remove dependants first. |
