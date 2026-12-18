@@ -238,6 +238,24 @@ func (c *Client) validateChoice(ctx context.Context, id int64, f orderField, fie
 			if key == "resourcepool" {
 				q["config.customOptions.resourcepool"] = q[key]
 			}
+		case "typeahead":
+			// MTN lists every hub unless the selected router IDs are
+			// supplied as a comma-separated dependency. Never send free text.
+			if key == dependency {
+				ids, ok := v.([]int64)
+				if !ok || len(ids) == 0 {
+					return fmt.Errorf("expected numeric IDs for dependency %q", key)
+				}
+				parts := make([]string, len(ids))
+				for i, id := range ids {
+					if id <= 0 {
+						return fmt.Errorf("invalid ID for dependency %q", key)
+					}
+					parts[i] = strconv.FormatInt(id, 10)
+				}
+				q[key] = strings.Join(parts, ",")
+				q["config.customOptions."+key] = q[key]
+			}
 		case "select", "radio", "checkbox":
 			if key == dependency {
 				q[key] = fmt.Sprint(v)
