@@ -93,13 +93,13 @@ func (c *Client) SubmitCatalogOrder(ctx context.Context, req CatalogOrderRequest
 	if err := once.post(ctx, "/catalog/orders", payload, &response); err != nil {
 		// MTN can echo submitted fields in its error body.
 		var api *APIError
-		if errors.As(err, &api) && api.StatusCode >= 400 && api.StatusCode < 500 {
+		if errors.As(err, &api) && api.StatusCode >= 400 && api.StatusCode < 500 && api.StatusCode != http.StatusRequestTimeout {
 			return 0, fmt.Errorf("catalog order rejected (%s). Check Catalog > Inventory before retrying", optionalReadIssue(err))
 		}
-		return 0, fmt.Errorf("catalog order outcome unknown (%s). Check Catalog > Inventory before retrying", optionalReadIssue(err))
+		return 0, fmt.Errorf("%w (%s). Check Catalog > Inventory before retrying", ErrCatalogOutcomeUnknown, optionalReadIssue(err))
 	}
 	if len(response.Order.Items) != 1 || response.Order.Items[0].ID <= 0 {
-		return 0, fmt.Errorf("catalog order returned no unique item ID. Check Catalog > Inventory before retrying")
+		return 0, fmt.Errorf("%w because MTN returned no unique item ID. Check Catalog > Inventory before retrying", ErrCatalogOutcomeUnknown)
 	}
 	return response.Order.Items[0].ID, nil
 }
@@ -112,40 +112,74 @@ func catalogFailure(s string) bool {
 	return false
 }
 
-// WaitForCatalogExecution is only for products that publish execution
-// status. ORDERED alone does not prove workflow or service readiness.
-func (c *Client) WaitForCatalogExecution(ctx context.Context, id int64) (*CatalogOrder, error) {
+// ErrCatalogOutcomeUnknown means the POST may have succeeded without a usable receipt.
+var ErrCatalogOutcomeUnknown = errors.New("catalog order outcome unknown")
+
+// A workflow can finish before its service is visible. The resource adapter
+// supplies a read-only readiness check. A terminal failure is distinct from
+// a read error: only the latter leaves an order pending.
+type catalogCheck struct {
+	item        *CatalogOrder
+	done        bool
+	observation string
+}
+
+type catalogReady func(context.Context) (bool, error)
+
+func (c *Client) checkCatalog(ctx context.Context, id int64, ready catalogReady) (catalogCheck, error) {
 	if id <= 0 {
-		return nil, fmt.Errorf("invalid catalog inventory ID")
+		return catalogCheck{}, fmt.Errorf("invalid catalog inventory ID")
 	}
-	last := "not visible"
+	item, err := c.GetCatalogOrder(ctx, id)
+	if IsNotFound(err) {
+		return catalogCheck{observation: "not visible"}, nil
+	}
+	if err != nil {
+		return catalogCheck{observation: "inventory read interrupted"}, fmt.Errorf("cannot verify catalog item %d (%s). Check Catalog > Inventory before retrying", id, optionalReadIssue(err))
+	}
+	check := catalogCheck{item: item, observation: "waiting for execution"}
+	status := item.Status
+	if !catalogFailure(status) {
+		if item.Execution == nil {
+			return check, nil
+		}
+		status = item.Execution.Status
+	}
+	if catalogFailure(status) {
+		check.done = true
+		return check, fmt.Errorf("catalog item %d ended with status %q", id, status)
+	}
+	switch strings.ToLower(status) {
+	case "success", "complete", "completed":
+		check.done = true
+		if ready != nil {
+			check.observation = "workflow completed, waiting for inventory"
+			ok, err := ready(ctx)
+			check.done = ok && err == nil
+			if err != nil {
+				return check, fmt.Errorf("cannot confirm service inventory after catalog item %d (%s). Refresh before retrying", id, optionalReadIssue(err))
+			}
+		}
+	}
+	return check, nil
+}
+
+func (c *Client) waitCatalog(ctx context.Context, id int64, ready catalogReady) (catalogCheck, error) {
 	for {
-		item, err := c.GetCatalogOrder(ctx, id)
-		if err == nil {
-			if catalogFailure(item.Status) {
-				return item, fmt.Errorf("catalog item %d ended with status %q", id, item.Status)
-			}
-			last = "no execution status"
-			if item.Execution != nil {
-				status := item.Execution.Status
-				if catalogFailure(status) {
-					return item, fmt.Errorf("catalog item %d workflow ended with status %q", id, status)
-				}
-				switch strings.ToLower(status) {
-				case "success", "complete", "completed":
-					return item, nil
-				}
-				if safe := diagnosticText(status); safe != "" {
-					last = safe
-				}
-			}
-		} else if !IsNotFound(err) && ctx.Err() == nil {
-			return nil, fmt.Errorf("cannot verify catalog item %d (%s). Check Catalog > Inventory before retrying", id, optionalReadIssue(err))
+		check, err := c.checkCatalog(ctx, id, ready)
+		if check.done || (err != nil && ctx.Err() == nil) {
+			return check, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("catalog item %d outcome unknown (last observation %q). Check Catalog > Inventory before retrying: %w", id, last, ctx.Err())
+			return check, fmt.Errorf("catalog item %d outcome unknown (%s). Check Catalog > Inventory before retrying: %w", id, check.observation, ctx.Err())
 		case <-time.After(3 * time.Second):
 		}
 	}
+}
+
+// WaitForCatalogExecution checks execution only. ORDERED is not completion.
+func (c *Client) WaitForCatalogExecution(ctx context.Context, id int64) (*CatalogOrder, error) {
+	check, err := c.waitCatalog(ctx, id, nil)
+	return check.item, err
 }

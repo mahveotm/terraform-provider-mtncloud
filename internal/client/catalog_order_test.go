@@ -1,7 +1,9 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -22,7 +24,10 @@ func TestCatalogOrderValidationAndSubmission(t *testing.T) {
  {"fieldName":"enabled","type":"checkbox","defaultValue":true}
  ]}]}}}`)
 		case "POST /api/catalog/orders":
-			posts.Add(1)
+			if posts.Add(1) == 2 {
+				fmt.Fprint(w, `{"order":{"items":[]}}`)
+				return
+			}
 			var in struct {
 				Order struct {
 					Items []struct {
@@ -66,6 +71,9 @@ func TestCatalogOrderValidationAndSubmission(t *testing.T) {
 	if posts.Load() != 1 {
 		t.Fatalf("got %d submissions, want one", posts.Load())
 	}
+	if _, err := c.SubmitCatalogOrder(t.Context(), req); !errors.Is(err, ErrCatalogOutcomeUnknown) || posts.Load() != 2 {
+		t.Fatalf("missing receipt should stop without replay: %v", err)
+	}
 }
 
 func TestCatalogExecutionFailure(t *testing.T) {
@@ -75,5 +83,21 @@ func TestCatalogExecutionFailure(t *testing.T) {
 	defer closeServer()
 	if _, err := c.WaitForCatalogExecution(t.Context(), 7); err == nil || !strings.Contains(err.Error(), "failed") {
 		t.Fatalf("expected workflow failure, got %v", err)
+	}
+}
+
+func TestCatalogWaitInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"item":{"id":8,"status":"ORDERED","execution":{"status":"success"}}}`)
+	})
+	defer closeServer()
+	check, err := c.waitCatalog(ctx, 8, func(context.Context) (bool, error) {
+		cancel()
+		return false, nil
+	})
+	if check.done || !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "item 8") {
+		t.Fatalf("lost receipt on cancellation: %+v %v", check, err)
 	}
 }
