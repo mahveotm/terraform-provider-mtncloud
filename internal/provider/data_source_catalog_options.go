@@ -47,6 +47,9 @@ func (d *catalogOptionsSource) Read(ctx context.Context, req datasource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if cloud.IsNull() && d.defaults != nil && d.defaults.CloudID > 0 {
+		cloud = types.Int64Value(d.defaults.CloudID)
+	}
 	if (!cloud.IsNull() && cloud.ValueInt64() <= 0) || field.ValueString() == "" {
 		resp.Diagnostics.AddError("Invalid catalog option selector", "Use a positive cloud ID and a non-empty field name.")
 		return

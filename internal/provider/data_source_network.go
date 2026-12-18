@@ -66,6 +66,9 @@ func (d *networkDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		resp.Diagnostics.AddError("Invalid network scope", "cloud_id and resource_pool_id must be positive when specified.")
 		return
 	}
+	if data.CloudID.IsNull() && d.defaults != nil && d.defaults.CloudID > 0 {
+		data.CloudID = types.Int64Value(d.defaults.CloudID)
+	}
 	network, err := d.client.GetNetworkByName(ctx, data.Name.ValueString(), data.CloudID.ValueInt64(), data.ResourcePoolID.ValueInt64())
 	if err != nil {
 		resp.Diagnostics.AddError("Read MTN Cloud Network Failed", err.Error())
