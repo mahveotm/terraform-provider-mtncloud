@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type NetworkSubnet struct {
@@ -142,6 +143,32 @@ func (c *Client) GetNetwork(ctx context.Context, id int64) (*Network, error) {
 		response.Network.Group = response.Network.Site
 	}
 	return &response.Network, nil
+}
+
+// WaitForNetworkSubnet waits for the subnet ID required by router attachments.
+// MTN may report an active network before it publishes its subnet.
+func (c *Client) WaitForNetworkSubnet(ctx context.Context, id int64) (*Network, error) {
+	for {
+		network, err := c.GetNetwork(ctx, id)
+		if err != nil && !IsNotFound(err) {
+			return nil, err
+		}
+		if err == nil {
+			if failedStatus(network.Status) || RemovalPending(network.Status) {
+				return nil, fmt.Errorf("network %d entered status %q", id, network.Status)
+			}
+			for _, subnet := range network.Subnets {
+				if subnet.ID > 0 {
+					return network, nil
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID int64) (*Network, error) {

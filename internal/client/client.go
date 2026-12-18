@@ -146,7 +146,8 @@ func (c *Client) delete(ctx context.Context, path string, query map[string]strin
 
 func (c *Client) do(ctx context.Context, method, path string, query map[string]string, payload any, out any) error {
 	if err := c.Authenticate(ctx); err != nil {
-		return err
+		// A 404 from the token endpoint cannot confirm a missing resource.
+		return fmt.Errorf("authenticate MTN Cloud request: %w", err)
 	}
 
 	u, err := url.Parse(c.apiURL + "/" + strings.TrimLeft(path, "/"))

@@ -31,10 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mtncloud_projects`, `mtncloud_plans`, `mtncloud_instances`,
   `mtncloud_networks` and `mtncloud_routers`, with optional `name_regex`
   filtering.
-- Provision secondary interfaces and data disks with `additional_network_ids`
-  and `data_volumes`. Import reads existing attachments. Omitting these
-  settings preserves them. The provider blocks resizing and replacement
-  when data disks are present. Explicit destruction can still delete disks.
+- Set `additional_network_ids` and `data_volumes` at instance creation.
+  The provider rejects later changes to secondary interfaces and data
+  disks. Import reads existing attachments, and omitting these settings
+  preserves them. The provider blocks resizing and replacement when data
+  disks are present. Explicit destruction can still delete disks.
 - Manage instance power and floating IPs with `power_state` and
   `floating_ip_pool`. Both require `wait_for_ready = true`. Removing the
   power setting leaves the VM as it is. Removing the pool detaches the
@@ -45,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Manage full mesh or hub-and-spoke peering with the
   `mtncloud_network_peering` resource. Update membership in place and
   inspect visible routers and networks with the matching data source.
+  Import a full mesh by group name or a hub-and-spoke group with
+  `name/hub_router_id`.
 - Added the `mtncloud-terraform` agent skill with web VM and monitoring
   templates. New examples cover inventory, temporary VMs, private APIs,
   three-tier networks, shared services, recovery drills, provisioning
@@ -57,8 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New root disks use the plan's storage size in whole GiB. Security group
   changes and supported service plan changes update the VM in place.
 - Update router subnets, gateways and `enabled` in place and wait for
-  readiness. Security groups support setting `active` at creation and
-  updating it later.
+  readiness. The provider blocks router deletion while any attached
+  internal network belongs to a peering group.
+- Set `active` on security groups at creation or update. Omitting it
+  activates new groups and preserves the observed setting on existing groups.
+- When deleting an instance or network, wait for MTN to confirm removal
+  with HTTP 404. If confirmation fails or times out, Terraform keeps the resource
+  in state. Retrying while removal is pending resumes polling without
+  sending another delete request.
 - Resolve `floating_ip_pool` by name in the selected project and request
   the address during provisioning. Check the router gateway and confirm
   the assigned address before reporting success.
@@ -68,9 +77,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wait for MTN to publish a subnet ID when creating an `openstackPrivate`
+  network with a CIDR. Keep the allocated network ID in state if the
+  confirmation read fails or times out.
+- Treat an HTTP 404 from the OAuth token endpoint as an authentication
+  error. Only a 404 from the resource itself confirms its absence.
 - Retain the instance ID if provisioning fails after allocation. Restore
   placement and settings when importing instances and networks. Verify
   instance metadata, security group membership and plan changes against MTN.
+- Continue refreshing instances when access to optional guest agent
+  details is restricted. Report `agent_status = "restricted"` in that case.
+  Log heartbeat timestamps at debug level and keep them out of Terraform
+  state so routine check-ins do not cause drift.
 - Correct SSH and HTTPS examples to use the destination port. Verify the
   stored ports after updating a rule to use the full source range.
 - Decode boolean, numeric and string flags consistently. Reject unknown

@@ -164,9 +164,25 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		opError(&resp.Diagnostics, "Create", "Network", err)
 		return
 	}
-	network, err := r.client.GetNetwork(ctx, created.ID)
+	if created.ID <= 0 {
+		resp.Diagnostics.AddError("Missing network ID", "MTN returned no usable ID. Check the project before retrying.")
+		return
+	}
+	// Record the allocation before polling, while the create context is valid.
+	partial := plan
+	setNetworkComputed(&partial, created)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	var network *client.Network
+	if firstNonEmpty(created.Type.Code, resolved.TypeCode) == "openstackPrivate" && input.CIDR != "" {
+		network, err = r.client.WaitForNetworkSubnet(ctx, created.ID)
+	} else {
+		network, err = r.client.GetNetwork(ctx, created.ID)
+	}
 	if err != nil {
-		resp.Diagnostics.AddError("Read MTN Cloud Network Failed", err.Error())
+		resp.Diagnostics.AddError("Confirm MTN Cloud Network Failed", fmt.Sprintf("Network %d was created but could not be confirmed: %v", created.ID, err))
 		return
 	}
 	setNetworkComputed(&plan, network)
@@ -297,6 +313,7 @@ func (r *networkResource) ImportState(ctx context.Context, req resource.ImportSt
 }
 
 type resolvedNetwork struct {
+	TypeCode         string
 	GroupName        string
 	GroupID          int64
 	CloudID          int64
@@ -325,6 +342,7 @@ func (r *networkResource) resolveNetwork(ctx context.Context, plan networkResour
 			return resolvedNetwork{}, err
 		}
 		resolved.TypeID = &networkType.ID
+		resolved.TypeCode = networkType.Code
 	}
 	if poolName := firstNonEmpty(plan.ResourcePool.ValueString(), r.defaults.ResourcePool); poolName != "" {
 		pool, err := r.client.GetResourcePool(ctx, poolName, group)
