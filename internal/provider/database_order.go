@@ -42,15 +42,17 @@ type databaseOrderResource struct {
 
 func (p databaseProduct) resource(newModel func() vmOrderModel) resource.Resource {
 	return &databaseOrderResource{
-		vmOrderResource: vmOrderResource{label: p.label, code: string(p.engine), newModel: newModel},
+		vmOrderResource: vmOrderResource{label: p.label, code: string(p.engine), passwordAttr: "database_password_wo", newModel: newModel},
 		product:         p,
 	}
 }
 
 type DatabaseOrderModel struct {
 	VMOrderModel
+	DeleteVM            types.Int64  `tfsdk:"delete_instance_id"`
 	DatabaseName        types.String `tfsdk:"database_name"`
 	DatabaseUser        types.String `tfsdk:"database_user"`
+	PasswordWO          types.String `tfsdk:"database_password_wo"`
 	PasswordEnv         types.String `tfsdk:"database_password_env"`
 	AllowedCIDRs        types.Set    `tfsdk:"allowed_cidrs"`
 	UserOwnsDatabase    types.Bool   `tfsdk:"user_owns_database"`
@@ -61,6 +63,8 @@ type DatabaseOrderModel struct {
 	SecurityGroups      types.Set    `tfsdk:"security_groups"`
 	DataVolumes         types.List   `tfsdk:"data_volume_sizes_gb"`
 }
+
+func (m *DatabaseOrderModel) deleteTarget() types.Int64 { return m.DeleteVM }
 
 func newDatabaseOrderModel() DatabaseOrderModel {
 	return DatabaseOrderModel{AllowedCIDRs: types.SetNull(types.StringType), SecurityGroups: types.SetNull(types.StringType), DataVolumes: types.ListNull(types.Int64Type)}
@@ -79,7 +83,8 @@ func (r *databaseOrderResource) Schema(_ context.Context, _ resource.SchemaReque
 	attrs[strings.ToLower(r.label)+"_version"] = schema.StringAttribute{Required: true, Validators: nonempty, Description: "Exact " + r.label + " version label or value from the standalone catalog form."}
 	attrs["allowed_cidrs"] = schema.SetAttribute{Required: true, ElementType: types.StringType, Validators: []validator.Set{setvalidator.SizeAtLeast(1)}, Description: "Client IPv4 network prefixes. Use /32 for one host. Prefixes with host bits and /0 are rejected."}
 	attrs["database_name"] = schema.StringAttribute{Optional: true, Validators: nonempty, Description: "Initial database to create."}
-	attrs["database_user"] = schema.StringAttribute{Optional: true, Validators: nonempty, Description: "Initial database user. Requires a password in the runner environment."}
+	attrs["database_user"] = schema.StringAttribute{Optional: true, Validators: nonempty, Description: "Initial database user. Provide database_password_wo or a password in the runner environment."}
+	attrs["database_password_wo"] = orderPasswordAttribute("database_password_env")
 	attrs["database_password_env"] = schema.StringAttribute{Optional: true, Validators: []validator.String{stringvalidator.RegexMatches(r.product.envPattern, "use "+r.product.passwordEnv+" with an optional uppercase underscore suffix")}, Description: "Password variable name for database_user. Defaults to " + r.product.passwordEnv + " when a user is requested. Only the variable name is stored."}
 	attrs["user_owns_database"] = checkbox("Make the initial user the database owner. Requires database_name and database_user. Defaults to false.", false)
 	attrs["require_ssl"] = checkbox("Request encrypted "+r.label+" connections. Defaults to true.", true)
@@ -88,13 +93,7 @@ func (r *databaseOrderResource) Schema(_ context.Context, _ resource.SchemaReque
 	attrs["password_expiry_days"] = schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(0)}, Description: "Password lifetime in days. Omit to use MTN's default. Zero is forwarded explicitly."}
 	attrs["security_groups"] = schema.SetAttribute{Optional: true, ElementType: types.StringType, Validators: []validator.Set{setvalidator.ValueStringsAre(nonempty...)}, Description: "Additional project security group names. The project default is retained."}
 	attrs["data_volume_sizes_gb"] = schema.ListAttribute{Optional: true, ElementType: types.Int64Type, Validators: []validator.List{listvalidator.ValueInt64sAre(int64validator.AtLeast(1))}, Description: "Additional disk sizes in GiB, in attachment order."}
-	description := "Submits and tracks a billable standalone " + r.label + " catalog order. Inputs are immutable. Workflow success does not verify database readiness. "
-	if r.product.engine == client.MySQL {
-		description += "Destroy requires explicit retention or confirmation of the original VM ID."
-	} else {
-		delete(attrs, "delete_instance_id")
-		description += "Destroy only forgets the order after explicit opt-in. Remove the service separately in MTN Cloud to stop billing."
-	}
+	description := "Submits and tracks a billable standalone " + r.label + " catalog order. Inputs are immutable. Workflow success does not verify database readiness. Destroy requires explicit retention or confirmation of the original VM ID."
 	resp.Schema = schema.Schema{Description: description, Attributes: attrs}
 }
 
@@ -103,6 +102,7 @@ func (r *databaseOrderResource) ValidateConfig(ctx context.Context, req resource
 	d := &resp.Diagnostics
 	d.Append(req.Config.GetAttribute(ctx, path.Root("database_name"), &m.DatabaseName)...)
 	d.Append(req.Config.GetAttribute(ctx, path.Root("database_user"), &m.DatabaseUser)...)
+	d.Append(req.Config.GetAttribute(ctx, path.Root("database_password_wo"), &m.PasswordWO)...)
 	d.Append(req.Config.GetAttribute(ctx, path.Root("database_password_env"), &m.PasswordEnv)...)
 	d.Append(req.Config.GetAttribute(ctx, path.Root("user_owns_database"), &m.UserOwnsDatabase)...)
 	d.Append(req.Config.GetAttribute(ctx, path.Root("allowed_cidrs"), &m.AllowedCIDRs)...)
@@ -110,8 +110,8 @@ func (r *databaseOrderResource) ValidateConfig(ctx context.Context, req resource
 		return
 	}
 
-	if m.DatabaseUser.IsNull() && !m.PasswordEnv.IsNull() {
-		d.AddError("Missing database user", "database_password_env requires database_user.")
+	if m.DatabaseUser.IsNull() && (!m.PasswordEnv.IsNull() || !m.PasswordWO.IsNull()) {
+		d.AddError("Missing database user", "A database password requires database_user.")
 	}
 	if m.UserOwnsDatabase.ValueBool() && (m.DatabaseName.IsNull() || m.DatabaseUser.IsNull()) {
 		d.AddError("Missing database ownership inputs", "user_owns_database requires database_name and database_user.")
@@ -138,7 +138,7 @@ func (r *databaseOrderResource) ValidateConfig(ctx context.Context, req resource
 	}
 }
 
-func (m *DatabaseOrderModel) databaseRequest(ctx context.Context, c *client.Client, group string, product databaseProduct, version types.String) (client.CatalogOrderRequest, error) {
+func (m *DatabaseOrderModel) databaseRequest(ctx context.Context, c *client.Client, group, password string, product databaseProduct, version types.String) (client.CatalogOrderRequest, error) {
 	in := client.DatabaseInput{
 		CatalogVMInput: client.CatalogVMInput{
 			Name: m.Name.ValueString(), Group: group, ResourcePool: m.Pool.ValueString(),
@@ -160,7 +160,9 @@ func (m *DatabaseOrderModel) databaseRequest(ctx context.Context, c *client.Clie
 		(!m.DataVolumes.IsNull() && m.DataVolumes.ElementsAs(ctx, &in.DataVolumes, false).HasError()) {
 		return empty, fmt.Errorf("provide concrete client networks, security groups and volume sizes")
 	}
-	if in.DatabaseUser != "" {
+	if in.DatabaseUser != "" && password != "" {
+		in.DatabasePassword = password
+	} else if in.DatabaseUser != "" {
 		env := firstNonEmpty(m.PasswordEnv.ValueString(), product.passwordEnv)
 		if !product.envPattern.MatchString(env) {
 			return empty, fmt.Errorf("invalid %s password variable name", product.label)
@@ -169,8 +171,8 @@ func (m *DatabaseOrderModel) databaseRequest(ctx context.Context, c *client.Clie
 		if strings.TrimSpace(in.DatabasePassword) == "" {
 			return empty, fmt.Errorf("set the %s password environment variable on the Terraform runner", product.label)
 		}
-	} else if !m.PasswordEnv.IsNull() {
-		return empty, fmt.Errorf("database_password_env requires database_user")
+	} else if !m.PasswordEnv.IsNull() || password != "" {
+		return empty, fmt.Errorf("a database password requires database_user")
 	}
 	return c.DatabaseOrder(ctx, product.engine, in)
 }

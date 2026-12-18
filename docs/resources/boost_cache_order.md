@@ -56,6 +56,11 @@ This initial form uses one root volume and one primary network. Review MTN's
 default security groups before use. Terraform checks the live form again
 before submitting and waits up to 30 minutes for workflow and VM verification.
 
+With Terraform 1.11 or later you can use `admin_password_wo` instead of
+`admin_password_env`. Pass an ephemeral, sensitive variable and omit the
+environment argument. The write-only value is used for creation and excluded
+from plans and state. Changing the password input does not rotate credentials.
+
 ## Verifying delivery
 
 `execution_status` preserves MTN's raw workflow status. A completed task can
@@ -126,6 +131,7 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 ### Optional
 
 - `admin_password_env` (String) Name of the password environment variable. Defaults to MTN_CLOUD_BOOST_CACHE_PASSWORD. Only the variable name is stored. Changing its contents does not rotate credentials.
+- `admin_password_wo` (String, Sensitive) Creation-only password for Terraform 1.11+. Conflicts with admin_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
 - `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
 - `delete_instance_id` (Number) Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget.
@@ -144,7 +150,9 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 
 ## Import
 
-Use the numeric inventory item ID. Terraform checks the catalog product
+Use the numeric inventory item ID. If MTN hides all product codes, import
+requires a unique recognized product name and a matching inventory product
+ID. New orders always require a live product code. Terraform checks the catalog product
 and reads workflow status. The first apply records your supplied order
 inputs locally because order history cannot verify them. Review them
 against the original order before applying.

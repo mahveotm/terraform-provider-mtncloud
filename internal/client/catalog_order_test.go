@@ -178,6 +178,15 @@ func TestCatalogCompletedRejection(t *testing.T) {
 
 // Only an unambiguous workflow link can authorize a VM readiness lookup.
 func TestCatalogVMRequiresUniqueLink(t *testing.T) {
+	var job catalogJob
+	job.Status, job.Process.Status = "success", "complete"
+	job.Process.AppID, job.Process.InstanceID = 7, 83
+	var evidence catalogEvidence
+	job.inspect(&evidence)
+	if evidence.processVM != 0 || evidence.processApp != 7 {
+		t.Fatal("application member claimed for standalone deletion")
+	}
+
 	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/catalog/items/81":

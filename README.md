@@ -31,20 +31,26 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ### Service catalog
 
-- Preview [Boost Cache](docs/resources/boost_cache_order.md) or
-  [standalone MySQL](docs/resources/mysql_order.md) orders. Removing these
-  orders from state leaves the services running and billable. Newly
-  verified orders can separately authorize permanent VM deletion.
-- [PostgreSQL](docs/resources/postgresql_order.md) and [MariaDB](docs/resources/mariadb_order.md)
-  preview orders only support retention. Remove services separately.
-
+- Preview orders for [Boost Cache](docs/resources/boost_cache_order.md),
+  [MySQL](docs/resources/mysql_order.md), [PostgreSQL](docs/resources/postgresql_order.md)
+  and [MariaDB](docs/resources/mariadb_order.md). Use a runner environment
+  variable or a write-only password with Terraform 1.11+. A running VM
+  does not confirm that a database or cache accepts connections.
+- Destroy is blocked by default. Apply `allow_forget = true` to leave the
+  service running and billable, or separately confirm the original VM with
+  `delete_instance_id` for permanent removal where creation evidence permits.
+  Imported receipts cannot authorize VM deletion.
+- [List applications](docs/data-sources/apps.md) or
+  [inspect one](docs/data-sources/app.md) by application ID or a verified
+  workflow link. Supply known member IDs to detect additions and removals.
+  A matching name alone never identifies an application's owner.
 - [Browse products](docs/data-sources/catalog_items.md), [inspect a product's inputs](docs/data-sources/catalog_item.md)
   and [look up field choices](docs/data-sources/catalog_options.md). Keep secrets
   out of `form_values`. They would appear in request URLs and Terraform state.
 - [List existing orders](docs/data-sources/catalog_orders.md) or [check one inventory item](docs/data-sources/catalog_order.md)
   by its inventory ID. An `ORDERED` status alone does not confirm workflow success.
 
-All five data sources are read-only. [Network peering](docs/resources/network_peering.md)
+These data sources are read-only. [Network peering](docs/resources/network_peering.md)
 submits orders internally when you apply changes. If an order times out,
 check **Catalog > Inventory** and router membership before retrying.
 

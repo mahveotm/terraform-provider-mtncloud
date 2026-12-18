@@ -12,7 +12,6 @@ import (
 var mysqlProduct = newDatabaseProduct(client.MySQL, "MySQL")
 
 type mysqlOrderModel struct {
-	DeleteVM types.Int64 `tfsdk:"delete_instance_id"`
 	DatabaseOrderModel
 	Version types.String `tfsdk:"mysql_version"`
 }
@@ -23,8 +22,6 @@ func NewMySQLOrderResource() resource.Resource {
 	})
 }
 
-func (m *mysqlOrderModel) request(ctx context.Context, c *client.Client, group string) (client.CatalogOrderRequest, error) {
-	return m.databaseRequest(ctx, c, group, mysqlProduct, m.Version)
+func (m *mysqlOrderModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
+	return m.databaseRequest(ctx, c, group, password, mysqlProduct, m.Version)
 }
-
-func (m *mysqlOrderModel) deleteTarget() types.Int64 { return m.DeleteVM }

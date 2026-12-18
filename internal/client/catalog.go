@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Only decode discovery metadata. The full payload can include workflow
@@ -73,6 +74,44 @@ func (c *Client) CatalogItemBy(ctx context.Context, id int64, code, name string)
 		return nil, err
 	}
 	return findCatalogItem(rows, id, code, name)
+}
+
+// CatalogOrderProduct resolves the expected product for import. A restricted
+// customer catalog may omit every code. Only in that case accept a unique
+// known name, including historical names. The caller must still match the
+// receipt's product ID. Never use this fallback to authorize an order.
+func (c *Client) CatalogOrderProduct(ctx context.Context, code string) (*CatalogItem, error) {
+	rows, err := c.ListCatalogItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(rows, func(r CatalogItem) bool { return r.Code != "" }) {
+		return findCatalogItem(rows, 0, code, "")
+	}
+	var names []string
+	switch code {
+	case "Valkey01":
+		names = []string{"MTN Boost Cache"}
+	case "MySQLINST01":
+		names = []string{"MTN MySQL Server", "MTN SQL Database - MySQL", "MTN MySQL"}
+	case "PoSQLINST01":
+		names = []string{"MTN PostgreSQL Server", "MTN SQL Database · PostgreSQL", "MTN SQL Database - PostgreSQL", "MTN PostgreSQL"}
+	case "MariaDB2378":
+		names = []string{"MTN MariaDB Server", "MTN SQL Database - MariaDB", "MTN MariaDB"}
+	}
+	var match *CatalogItem
+	for i, row := range rows {
+		if slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(row.Name, n) }) {
+			if match != nil {
+				return nil, fmt.Errorf("ambiguous catalog names for product %q", code)
+			}
+			match = &rows[i]
+		}
+	}
+	if match == nil || match.ID <= 0 {
+		return nil, fmt.Errorf("cannot confirm product %q in the customer catalog", code)
+	}
+	return match, nil
 }
 
 func findCatalogItem(rows []CatalogItem, id int64, code, name string) (*CatalogItem, error) {

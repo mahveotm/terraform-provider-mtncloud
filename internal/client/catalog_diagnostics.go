@@ -17,6 +17,7 @@ type catalogEvidence struct {
 	failure     error
 	instanceID  int64
 	processVM   int64
+	processApp  int64
 	unavailable bool
 }
 
@@ -45,6 +46,7 @@ type catalogJob struct {
 	Process struct {
 		Status     string
 		InstanceID int64
+		AppID      int64
 		Events     []struct {
 			ID, InstanceID        int64
 			Status, Error, Output string
@@ -110,7 +112,12 @@ func (c *Client) inspectCatalog(ctx context.Context, item *CatalogOrder, inspect
 
 func (j *catalogJob) inspect(e *catalogEvidence) (rejected bool, eventID int64, reason string) {
 	if catalogComplete(j.Status) && catalogComplete(j.Process.Status) {
-		e.processVM = j.Process.InstanceID
+		// An application workflow may also reference a member VM.
+		// That member cannot be claimed for standalone VM removal.
+		if j.Process.AppID == 0 {
+			e.processVM = j.Process.InstanceID
+		}
+		e.processApp = j.Process.AppID
 	}
 	e.link(j.Process.InstanceID)
 	rejected = catalogFailure(j.Status) || catalogFailure(j.Process.Status)

@@ -82,7 +82,7 @@ func (c *Client) catalogVMResult(ctx context.Context, item *CatalogOrder, eviden
 		return issue("unverified", "the VM has no verifiable primary network")
 	}
 	net, err := c.GetNetwork(ctx, vm.NetworkID)
-	if err != nil || net.ZonePool.ID <= 0 || net.Zone.ID <= 0 || vm.Cloud.ID != net.Zone.ID || NormalizeResourcePoolID(fmt.Sprint(vm.Config.ResourcePoolID)) != fmt.Sprintf("pool-%d", net.ZonePool.ID) {
+	if err != nil || !matchesVMPlacement(vm, net) {
 		return issue("unverified", "VM and network project placement could not be confirmed")
 	}
 	return CatalogVMVerification{Status: "running", InstanceID: vm.ID, Owned: evidence.processVM == vm.ID}
@@ -112,4 +112,10 @@ func (c *Client) DeleteCatalogVM(ctx context.Context, item *CatalogOrder, execut
 		return fmt.Errorf("VM not verified running in its original network")
 	}
 	return c.DeleteInstanceAndWait(ctx, target)
+}
+
+// A VM must agree with its primary network on both cloud and project.
+func matchesVMPlacement(vm *Instance, net *Network) bool {
+	return net.ZonePool.ID > 0 && net.Zone.ID > 0 && vm.Cloud.ID == net.Zone.ID &&
+		NormalizeResourcePoolID(fmt.Sprint(vm.Config.ResourcePoolID)) == fmt.Sprintf("pool-%d", net.ZonePool.ID)
 }
