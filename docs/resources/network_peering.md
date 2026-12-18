@@ -20,6 +20,14 @@ resource "mtncloud_network_peering" "private" {
 }
 ```
 
+## Catalog validation
+
+When router IDs are known, Terraform checks planned changes against the
+current MTN peering form and available choices. The provider checks again
+before each order, including deletion. If MTN returns an uncertain result,
+check **Catalog > Inventory** and the current peering membership before
+retrying. The provider does not automatically resubmit an order.
+
 ## Shared services
 
 The [shared services example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/shared-services-network) creates a

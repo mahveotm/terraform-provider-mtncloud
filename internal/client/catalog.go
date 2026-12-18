@@ -3,6 +3,7 @@ package client
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 )
@@ -21,6 +22,12 @@ type CatalogField struct {
 	Required, IsHidden, IsLocked, NoBlank                      *Flag
 	RequireOnCode, VisibleOnCode, DependsOnCode, VerifyPattern string
 	MinVal, MaxVal                                             *int64
+}
+
+// Order defaults are private to the form reader and never mapped into Terraform state.
+type orderField struct {
+	CatalogField
+	DefaultValue json.RawMessage
 }
 
 type CatalogOrder struct {
@@ -65,6 +72,10 @@ func (c *Client) CatalogItemBy(ctx context.Context, id int64, code, name string)
 	if err != nil {
 		return nil, err
 	}
+	return findCatalogItem(rows, id, code, name)
+}
+
+func findCatalogItem(rows []CatalogItem, id int64, code, name string) (*CatalogItem, error) {
 	var match *CatalogItem
 	hasCodes := false
 	for i, r := range rows {
@@ -86,12 +97,24 @@ func (c *Client) CatalogItemBy(ctx context.Context, id int64, code, name string)
 }
 
 func (c *Client) CatalogFields(ctx context.Context, id int64) ([]CatalogField, error) {
-	type group struct{ Options []CatalogField }
+	form, err := c.readCatalogForm(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	fields := make([]CatalogField, len(form))
+	for i, f := range form {
+		fields[i] = f.CatalogField
+	}
+	return fields, nil
+}
+
+func (c *Client) readCatalogForm(ctx context.Context, id int64) ([]orderField, error) {
+	type group struct{ Options []orderField }
 	type detail struct {
 		ID          int64
-		OptionTypes []CatalogField
+		OptionTypes []orderField
 		Form        struct {
-			Options     []CatalogField
+			Options     []orderField
 			FieldGroups []group
 		}
 	}
@@ -106,8 +129,8 @@ func (c *Client) CatalogFields(ctx context.Context, id int64) ([]CatalogField, e
 	for _, g := range item.Form.FieldGroups {
 		fields = append(fields, g.Options...)
 	}
-	fields = slices.DeleteFunc(fields, func(f CatalogField) bool { return f.FieldName == "" })
-	slices.SortStableFunc(fields, func(a, b CatalogField) int {
+	fields = slices.DeleteFunc(fields, func(f orderField) bool { return f.FieldName == "" })
+	slices.SortStableFunc(fields, func(a, b orderField) int {
 		return cmp.Or(cmp.Compare(a.DisplayOrder, b.DisplayOrder), cmp.Compare(a.FieldName, b.FieldName))
 	})
 	return fields, nil

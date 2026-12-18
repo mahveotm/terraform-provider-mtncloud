@@ -22,6 +22,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 type networkPeeringResource struct{ resourceBase }
@@ -111,21 +113,6 @@ func (r *networkPeeringResource) Update(ctx context.Context, req resource.Update
 	r.apply(ctx, req.Plan, false, &resp.State, &resp.Diagnostics)
 }
 
-// routersExcept preserves the order of the retained IDs across catalog batches.
-func routersExcept(ids, exclude []int64) []int64 {
-	excluded := make(map[int64]bool, len(exclude))
-	for _, id := range exclude {
-		excluded[id] = true
-	}
-	var result []int64
-	for _, id := range ids {
-		if !excluded[id] {
-			result = append(result, id)
-		}
-	}
-	return result
-}
-
 func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, create bool, state *tfsdk.State, d *diag.Diagnostics) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
@@ -155,15 +142,65 @@ func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, cre
 		return
 	}
 	m.ID = m.Name
+	batches, err := m.batches(create, have, want)
+	if err != nil {
+		opError(d, "Plan", "Network Peering", err)
+		return
+	}
+	for _, batch := range batches {
+		if err := r.client.OrderPeering(ctx, batch.config); err != nil {
+			opError(d, "Change", "Network Peering", err)
+			return
+		}
+		// Preserve progress if a later order fails.
+		var diags diag.Diagnostics
+		m.Routers, diags = types.SetValueFrom(ctx, types.Int64Type, batch.members)
+		d.Append(diags...)
+		d.Append(state.Set(ctx, &m)...)
+		if d.HasError() {
+			return
+		}
+	}
+	if len(batches) == 0 {
+		d.Append(state.Set(ctx, &m)...)
+	}
+}
+
+type peeringBatch struct {
+	config  map[string]any
+	members []int64
+}
+
+// routersExcept preserves the order of the retained IDs across catalog batches.
+func routersExcept(ids, exclude []int64) []int64 {
+	excluded := make(map[int64]bool, len(exclude))
+	for _, id := range exclude {
+		excluded[id] = true
+	}
+	var result []int64
+	for _, id := range ids {
+		if !excluded[id] {
+			result = append(result, id)
+		}
+	}
+	return result
+}
+
+func (m peeringModel) batches(create bool, have, want []int64) ([]peeringBatch, error) {
+	name := m.Name.ValueString()
 	added := routersExcept(want, have)
 	removed := routersExcept(have, want)
 	slices.Sort(added)
 	// The hub must be in the initial order, even for groups larger than one order.
 	if create && !m.Hub.IsNull() {
 		i := slices.Index(added, m.Hub.ValueInt64())
+		if i < 0 {
+			return nil, fmt.Errorf("include the hub router in the initial group")
+		}
 		added[0], added[i] = added[i], added[0]
 	}
-	order := func(action string, ids []int64) bool {
+	var batches []peeringBatch
+	order := func(action string, ids []int64) {
 		for batch := range slices.Chunk(ids, maxOrderSize) {
 			cfg := map[string]any{"pcxAction": action, "pcxGroup": name, "pcxRouters": batch}
 			if create {
@@ -173,35 +210,68 @@ func (r *networkPeeringResource) apply(ctx context.Context, plan tfsdk.Plan, cre
 					cfg["pcxHub"] = strconv.FormatInt(m.Hub.ValueInt64(), 10)
 				}
 			}
-			if err := r.client.OrderPeering(ctx, cfg); err != nil {
-				opError(d, "Change", "Network Peering", err)
-				return false
-			}
 			create = false
 			if action == "remove" {
 				have = routersExcept(have, batch)
 			} else {
 				have = append(have, batch...)
 			}
-			// Preserve progress if a later order fails.
-			m.Routers, _ = types.SetValueFrom(ctx, types.Int64Type, have)
-			d.Append(state.Set(ctx, &m)...)
-			if d.HasError() {
-				return false
-			}
+			batches = append(batches, peeringBatch{cfg, slices.Clone(have)})
 		}
-		return true
 	}
 	// Free only the capacity needed for additions, keeping two routers throughout.
 	first := max(0, len(have)+len(added)-maxPeers)
 	if first > len(removed) || first > 0 && len(have)-first < 2 {
-		d.AddError("Too many router changes", "Change membership in stages to keep 2 to 29 routers throughout the update.")
+		return nil, fmt.Errorf("change membership in stages to keep 2 to 29 routers throughout the update")
+	}
+	order("remove", removed[:first])
+	order("add", added)
+	order("remove", removed[first:])
+	return batches, nil
+}
+
+// Read the live form only for actual changes with known inputs. Terraform
+// may still be creating routers, in which case apply performs the check.
+func (r *networkPeeringResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.client == nil || req.Plan.Raw.IsNull() {
 		return
 	}
-	if !order("remove", removed[:first]) || !order("add", added) || !order("remove", removed[first:]) {
+	var m, old peeringModel
+	d := &resp.Diagnostics
+	d.Append(req.Plan.Get(ctx, &m)...)
+	create := req.State.Raw.IsNull()
+	if !create {
+		d.Append(req.State.Get(ctx, &old)...)
+	}
+	if d.HasError() || m.Name.IsUnknown() || m.Design.IsUnknown() || m.Hub.IsUnknown() || m.Routers.IsUnknown() {
 		return
 	}
-	d.Append(state.Set(ctx, &m)...)
+	for _, id := range m.Routers.Elements() {
+		if id.IsUnknown() {
+			return
+		}
+	}
+	m.validate(d)
+	var have, want []int64
+	d.Append(m.Routers.ElementsAs(ctx, &want, false)...)
+	create = create || !m.Name.Equal(old.Name) || !m.Design.Equal(old.Design) || !m.Hub.Equal(old.Hub)
+	if !create {
+		d.Append(old.Routers.ElementsAs(ctx, &have, false)...)
+	}
+	if d.HasError() {
+		return
+	}
+	batches, err := m.batches(create, have, want)
+	if err != nil {
+		opError(d, "Plan", "Network Peering", err)
+		return
+	}
+	for _, batch := range batches {
+		if err := r.client.ValidateCatalogOrder(ctx, client.CatalogOrderRequest{Code: "pcx-peer", Values: batch.config}); err != nil {
+			opError(d, "Validate", "Peering Order", err)
+			return
+		}
+	}
 }
 
 func (r *networkPeeringResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
