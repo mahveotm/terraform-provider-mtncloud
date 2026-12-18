@@ -1,0 +1,1 @@
+terraform import mtncloud_scale_threshold.web_cpu 123

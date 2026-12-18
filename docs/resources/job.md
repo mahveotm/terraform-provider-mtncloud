@@ -65,3 +65,11 @@ Set the timezone on the execute schedule to make the run time explicit.
 
 - `id` (String) Numeric identifier of the job.
 - `labels_all` (List of String) Effective labels: the provider's default_labels merged (union) with `labels`.
+
+## Import
+
+Use the numeric job ID. Check targeting and schedule before applying.
+
+```shell
+terraform import mtncloud_job.nightly_maintenance 123
+```

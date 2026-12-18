@@ -61,3 +61,13 @@ output "budget_currency" {
 
 - `currency` (String) Currency code for the budget amounts. Set by MTN Cloud to the account currency (the budget API ignores any requested currency), so this is read-only.
 - `id` (String) Numeric identifier of the budget.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_budget.monthly 123
+```

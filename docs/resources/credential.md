@@ -54,3 +54,14 @@ resource "mtncloud_credential" "object_store" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the credential.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Restore secrets separately and review the plan before applying.
+terraform import mtncloud_credential.registry 123
+```

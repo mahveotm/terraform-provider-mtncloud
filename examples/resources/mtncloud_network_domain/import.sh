@@ -1,0 +1,1 @@
+terraform import mtncloud_network_domain.corp 123

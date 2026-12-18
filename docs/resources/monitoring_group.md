@@ -47,3 +47,13 @@ resource "mtncloud_monitoring_group" "frontends" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the check group.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_monitoring_group.frontends 123
+```

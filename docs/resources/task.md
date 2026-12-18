@@ -118,3 +118,13 @@ resource "mtncloud_task" "run_ops" {
 
 - `id` (String) Numeric identifier of the task.
 - `labels_all` (List of String) Effective labels: the provider's default_labels merged (union) with `labels`.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_task.deploy 123
+```

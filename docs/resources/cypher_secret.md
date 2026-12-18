@@ -35,3 +35,14 @@ resource "mtncloud_cypher_secret" "db_password" {
 ### Read-Only
 
 - `id` (String) Numeric identifier of the cypher entry.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Use the path relative to secret/. Even the same value can replace the secret on first apply. Review before applying.
+terraform import mtncloud_cypher_secret.db_password myapp/db-password
+```

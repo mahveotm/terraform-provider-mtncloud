@@ -70,3 +70,13 @@ Required:
 
 - `phase` (String) Phase the task runs in. For `operation` workflows this is `operation`; for `provision` workflows one of: `configure`, `preProvision`, `provision`, `postProvision`, `start`, `stop`, `preDeploy`, `deploy`, `reconfigure`, `teardown`, `shutdown`, `startup`.
 - `task_id` (Number) ID of the task to include.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import mtncloud_workflow.maintenance 123
+```
