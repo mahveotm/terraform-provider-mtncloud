@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `mtncloud_network_subnets` to a project by name, code or explicit
   provider opt-in. Read security group location UUIDs and subnet network
   IDs, DHCP settings and activation status.
+- Manage ingress and egress using IPv4 or IPv6 CIDRs and same-project
+  security group UUIDs. Use `mtncloud_security_group.external_id` for
+  peer rules. TCP and UDP require a destination port or range. Omit both
+  ports for ICMP and ICMPv6.
+- Check ICMP reachability with `type = "PING"` on a load balancer health
+  monitor. Use HTTP or TCP for application health.
 
 ### Fixed
 

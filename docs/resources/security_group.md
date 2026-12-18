@@ -33,6 +33,7 @@ resource "mtncloud_security_group" "web" {
 ### Read-Only
 
 - `enabled` (Boolean) Whether the security group is enabled.
+- `external_id` (String) Cloud UUID for rules referencing this group, when one available location can be verified.
 - `id` (String) Numeric identifier of the security group.
 
 ## Import

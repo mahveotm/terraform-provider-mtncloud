@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -22,6 +23,7 @@ type securityGroupResource struct {
 }
 
 type securityGroupResourceModel struct {
+	ExternalID  types.String `tfsdk:"external_id"`
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
 	Description types.String `tfsdk:"description"`
@@ -41,6 +43,7 @@ func (r *securityGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = rschema.Schema{
 		Description: "Manages an MTN Cloud security group.",
 		Attributes: map[string]rschema.Attribute{
+			"external_id": rschema.StringAttribute{Computed: true, Description: "Cloud UUID for rules referencing this group, when one available location can be verified."},
 			"id":          computedIDAttribute("Numeric identifier of the security group."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name of the security group."},
 			"description": rschema.StringAttribute{Optional: true, Description: "Human-readable description of the security group."},
@@ -69,6 +72,11 @@ func (r *securityGroupResource) Create(ctx context.Context, req resource.CreateR
 		input.CloudID, input.ResourcePoolID = scope.CloudID, scope.Pool.ID
 	}
 	sg, err := r.client.CreateSecurityGroup(ctx, input)
+	if err == nil && sg != nil && input.ResourcePoolID > 0 {
+		wait, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		sg, err = r.client.WaitForGroupLocation(wait, sg, input.ResourcePoolID)
+	}
 	if sg != nil {
 		setSecurityGroupState(&plan, sg)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -143,6 +151,7 @@ func (r *securityGroupResource) ImportState(ctx context.Context, req resource.Im
 }
 
 func setSecurityGroupState(data *securityGroupResourceModel, sg *client.SecurityGroup) {
+	data.ExternalID = optionalString(sg.CloudGroupID())
 	data.ID = types.StringValue(strconv.FormatInt(sg.ID, 10))
 	data.Name = types.StringValue(sg.Name)
 	data.Description = optionalString(sg.Description)

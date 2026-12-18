@@ -16,15 +16,61 @@ var (
 	cloudIdentity = regexp.MustCompile(`^catalog-([1-9][0-9]*)-([0-9a-f]{24})$`)
 	cloudName     = regexp.MustCompile(`^[a-zA-Z0-9 ._/-]{0,200}$`)
 	cloudLine     = regexp.MustCompile(`^  - \[([a-f0-9]{8})\] (.+)$`)
-	cloudIngress  = regexp.MustCompile(`^ingress (IPv[46]) (TCP|UDP) ([0-9-]+) from ([^ ]+) \(([^ ]+)(?: (.+))?\)$`)
+	cloudEntry    = regexp.MustCompile(`^(ingress|egress) (IPv[46]) (TCP|UDP|ICMP|ICMPv6)(?: ([0-9-]+))? (from|to) (.+) \(([^ ]+)(?: (.+))?\)$`)
 )
 
-func ValidateCloudRule(in SecurityGroupRuleInput) error {
-	if in.Direction != "ingress" || in.Policy != "accept" || in.DestinationType != "instance" || in.Destination != "" || in.Priority != nil || (in.PortRange != "" && in.PortRange != "1-65535") {
-		return fmt.Errorf("enabled rules require ingress, accept, an instance destination, no priority and unrestricted source ports")
+func (in SecurityGroupRuleInput) remote() (string, string) {
+	if in.Direction == "egress" {
+		return in.DestinationType, in.Destination
 	}
-	if in.Protocol != "tcp" && in.Protocol != "udp" {
-		return fmt.Errorf("enabled rules require tcp or udp")
+	return in.SourceType, in.Source
+}
+
+func ValidateCloudRule(in SecurityGroupRuleInput) error {
+	if in.Policy != "accept" || in.Priority != nil || (in.PortRange != "" && in.PortRange != "1-65535") {
+		return fmt.Errorf("enabled rules require accept, no priority and unrestricted source ports")
+	}
+	switch in.Direction {
+	case "ingress":
+		if in.DestinationType != "instance" || in.Destination != "" {
+			return fmt.Errorf("ingress requires an instance destination without a destination value")
+		}
+	case "egress":
+		if in.SourceType != "instance" || in.Source != "" {
+			return fmt.Errorf("egress requires source_type = instance without a source value")
+		}
+	default:
+		return fmt.Errorf("expected ingress or egress")
+	}
+	kind, remote := in.remote()
+	switch kind {
+	case "group":
+		if !cloudUUID.MatchString(remote) {
+			return fmt.Errorf("use the remote security group's external_id UUID")
+		}
+	case "cidr":
+		prefix, err := netip.ParsePrefix(remote)
+		if err != nil || prefix.Masked().String() != remote || prefix.Addr().Is4In6() {
+			return fmt.Errorf("use a canonical remote network prefix")
+		}
+		if in.Ethertype != "" && in.Ethertype != ruleFamily(remote) {
+			return fmt.Errorf("ethertype must match remote CIDR")
+		}
+	default:
+		return fmt.Errorf("use a cidr or group remote for enabled rules")
+	}
+	if !cloudName.MatchString(in.Name) || strings.TrimSpace(in.Name) != in.Name {
+		return fmt.Errorf("use up to 200 letters, digits, spaces or ._/- in the rule name without surrounding whitespace")
+	}
+	switch in.Protocol {
+	case "icmp":
+		if in.PortRange != "" || in.DestinationPortRange != "" {
+			return fmt.Errorf("omit both port ranges for ICMP")
+		}
+		return nil
+	case "tcp", "udp":
+	default:
+		return fmt.Errorf("enabled rules require tcp, udp or icmp")
 	}
 	ports := strings.Split(in.DestinationPortRange, "-")
 	var prev int
@@ -34,16 +80,6 @@ func ValidateCloudRule(in SecurityGroupRuleInput) error {
 			return fmt.Errorf("specify destination_port_range as a port or ascending range within 1-65535")
 		}
 		prev = n
-	}
-	prefix, err := netip.ParsePrefix(in.Source)
-	if in.SourceType != "cidr" || err != nil || prefix.Masked().String() != in.Source || prefix.Addr().Is4In6() {
-		return fmt.Errorf("enabled rules require source_type = cidr and a canonical network prefix in source")
-	}
-	if in.Ethertype != "" && in.Ethertype != ruleFamily(in.Source) {
-		return fmt.Errorf("ethertype must match source CIDR")
-	}
-	if !cloudName.MatchString(in.Name) || strings.TrimSpace(in.Name) != in.Name {
-		return fmt.Errorf("use up to 200 letters, digits, spaces or ._/- in the rule name without surrounding whitespace")
 	}
 	return nil
 }
@@ -55,11 +91,51 @@ func ruleFamily(source string) string {
 	return "IPv4"
 }
 
+// Synced groups sometimes expose the UUID only on their location.
+func (g *SecurityGroup) CloudGroupID() string {
+	if len(g.Locations) != 1 {
+		return ""
+	}
+	loc := g.Locations[0]
+	if loc.Status != "available" || !cloudUUID.MatchString(loc.ExternalID) || (g.ExternalID != "" && g.ExternalID != loc.ExternalID) {
+		return ""
+	}
+	return loc.ExternalID
+}
+
+// WaitForGroupLocation keeps the created identity even if MTN never
+// confirms the requested project, so Terraform can clean it up.
+func (c *Client) WaitForGroupLocation(ctx context.Context, g *SecurityGroup, project int64) (*SecurityGroup, error) {
+	for {
+		if g.CloudGroupID() != "" && g.Locations[0].ZonePool.ID > 0 {
+			if g.Locations[0].ZonePool.ID != project {
+				return g, fmt.Errorf("security group %d has a different project than requested", g.ID)
+			}
+			return g, nil
+		}
+		current, err := c.GetSecurityGroup(ctx, g.ID)
+		if err != nil && !IsNotFound(err) {
+			return g, err
+		}
+		if err == nil {
+			g = current
+			if g.CloudGroupID() != "" && g.Locations[0].ZonePool.ID > 0 {
+				continue
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return g, fmt.Errorf("security group %d location not confirmed: %w", g.ID, ctx.Err())
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
 func (g *SecurityGroup) ruleForm(action string) (map[string]any, error) {
-	if len(g.Locations) != 1 || !cloudUUID.MatchString(g.ExternalID) || g.Locations[0].ExternalID != g.ExternalID || g.Locations[0].Status != "available" || g.Locations[0].ZonePool.ID <= 0 {
+	if g.CloudGroupID() == "" || g.Locations[0].ZonePool.ID <= 0 {
 		return nil, fmt.Errorf("security group %d needs one available cloud location with a matching external ID and project", g.ID)
 	}
-	return map[string]any{"sgrAction": action, "sgrProject": strconv.FormatInt(g.Locations[0].ZonePool.ID, 10), "sgrGroup": g.ExternalID}, nil
+	return map[string]any{"sgrAction": action, "sgrProject": strconv.FormatInt(g.Locations[0].ZonePool.ID, 10), "sgrGroup": g.CloudGroupID()}, nil
 }
 
 // Execution status alone does not prove the cloud accepted the requested rule.
@@ -147,19 +223,60 @@ type CloudRule struct {
 	Input      SecurityGroupRuleInput
 }
 
-// A unique description prevents adoption of an existing equivalent rule.
-// A short ID on its own is insufficient proof of ownership for removal.
-func matchCloudRule(rules map[string]string, tag string) (*CloudRule, error) {
+// The receipt prints group names even though the order takes a UUID.
+// Do not guess when names are ambiguous within a project.
+func (c *Client) remoteGroups(ctx context.Context, g *SecurityGroup) (map[string]string, error) {
+	item, err := c.CatalogItemBy(ctx, 0, "sgr-rules", "")
+	if err != nil {
+		return nil, err
+	}
+	choices, err := c.CatalogOptions(ctx, item.ID, "sgrRemoteGroup1", CatalogScope{Values: map[string]string{"sgrProject": strconv.FormatInt(g.Locations[0].ZonePool.ID, 10)}})
+	if err != nil {
+		return nil, err
+	}
+	groups := make(map[string]string)
+	for _, choice := range choices {
+		if _, exists := groups[choice.Name]; exists {
+			groups[choice.Name] = ""
+		} else {
+			groups[choice.Name] = choice.Value
+		}
+	}
+	return groups, nil
+}
+
+// A short ID alone is insufficient proof of ownership for removal.
+func matchCloudRule(rules map[string]string, tag string, groups map[string]string) (*CloudRule, error) {
 	var found *CloudRule
 	for prefix, line := range rules {
 		if !strings.Contains(line, tag) {
 			continue
 		}
-		m := cloudIngress.FindStringSubmatch(line)
-		if found != nil || m == nil || m[5] != tag {
+		m := cloudEntry.FindStringSubmatch(line)
+		if found != nil || m == nil || m[7] != tag || (m[1] == "ingress") != (m[5] == "from") {
 			return nil, fmt.Errorf("ambiguous or unrecognized managed rule")
 		}
-		in := SecurityGroupRuleInput{Name: m[6], Direction: "ingress", Policy: "accept", Protocol: strings.ToLower(m[2]), PortRange: "1-65535", DestinationPortRange: m[3], SourceType: "cidr", Source: m[4], DestinationType: "instance", Ethertype: m[1]}
+		in := SecurityGroupRuleInput{Name: m[8], Direction: m[1], Policy: "accept", Ethertype: m[2], Protocol: strings.ToLower(m[3]), DestinationPortRange: m[4], SourceType: "instance", DestinationType: "instance"}
+		if in.Protocol == "icmp" || in.Protocol == "icmpv6" {
+			if (in.Protocol == "icmpv6") != (in.Ethertype == "IPv6") {
+				return nil, fmt.Errorf("unexpected ICMP family")
+			}
+			in.Protocol = "icmp"
+		} else {
+			in.PortRange = "1-65535"
+		}
+		kind, remote := "cidr", m[6]
+		if name, ok := strings.CutPrefix(remote, "group "); ok {
+			kind, remote = "group", groups[name]
+			if remote == "" {
+				return nil, fmt.Errorf("cannot uniquely resolve the remote group in this project")
+			}
+		}
+		if in.Direction == "ingress" {
+			in.SourceType, in.Source = kind, remote
+		} else {
+			in.DestinationType, in.Destination = kind, remote
+		}
 		if err := ValidateCloudRule(in); err != nil {
 			return nil, err
 		}
@@ -188,22 +305,51 @@ func (c *Client) AddCloudRule(ctx context.Context, sg int64, in SecurityGroupRul
 		return nil, err
 	}
 	tag := fmt.Sprintf("tf-%d-%x", sg, nonce)
-	in.Ethertype = ruleFamily(in.Source)
+	kind, remote := in.remote()
+	if in.Ethertype == "" {
+		in.Ethertype = ruleFamily(remote)
+	}
 	form["sgrDirection1"], form["sgrEthertype1"] = in.Direction, strings.ToLower(in.Ethertype)
-	form["sgrProtocol1"], form["sgrPorts1"] = in.Protocol, in.DestinationPortRange
-	form["sgrRemoteType1"], form["sgrRemoteCidr1"] = in.SourceType, in.Source
+	form["sgrProtocol1"] = in.Protocol
+	if in.Protocol != "icmp" {
+		in.PortRange = "1-65535"
+		form["sgrPorts1"] = in.DestinationPortRange
+	} else if in.Ethertype == "IPv6" {
+		form["sgrProtocol1"] = "ipv6-icmp"
+	}
+	form["sgrRemoteType1"] = kind
+	var groups map[string]string
+	if kind == "group" {
+		groups, err = c.remoteGroups(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		matches := 0
+		for _, uuid := range groups {
+			if uuid == remote {
+				matches++
+			}
+		}
+		if matches != 1 {
+			return nil, fmt.Errorf("expected one uniquely named remote group in the same project")
+		}
+		form["sgrRemoteGroup1"] = remote
+	} else {
+		form["sgrRemoteCidr1"] = remote
+	}
 	form["sgrDescription1"], form["sgrMore1"] = strings.TrimSpace(tag+" "+in.Name), false
 	order, err := c.SubmitCatalogOrder(ctx, CatalogOrderRequest{Code: "sgr-rules", Values: form})
 	if err != nil {
 		return nil, err
 	}
+	in.Enabled = nil
 	result := &CloudRule{ID: fmt.Sprintf("catalog-%d-%x", order, nonce), Input: in}
 	rules, err := c.ruleResult(ctx, order, g.Name)
 	if err != nil {
 		return result, fmt.Errorf("verify catalog item %d: %w", order, err)
 	}
-	found, err := matchCloudRule(rules, tag)
-	if err != nil || found == nil || found.Input.Name != in.Name || found.Input.Protocol != in.Protocol || found.Input.DestinationPortRange != in.DestinationPortRange || found.Input.Source != in.Source {
+	found, err := matchCloudRule(rules, tag, groups)
+	if err != nil || found == nil || found.Input != in {
 		return result, fmt.Errorf("catalog item %d did not confirm the exact managed cloud rule. Check Security Groups before retrying", order)
 	}
 	result.Prefix = found.Prefix
@@ -224,7 +370,18 @@ func (c *Client) LookupCloudRule(ctx context.Context, g *SecurityGroup, id, exte
 	if err != nil {
 		return nil, err
 	}
-	rule, err := matchCloudRule(rules, fmt.Sprintf("tf-%d-%s", g.ID, parts[2]))
+	tag := fmt.Sprintf("tf-%d-%s", g.ID, parts[2])
+	var groups map[string]string
+	for _, line := range rules {
+		if strings.Contains(line, tag) && (strings.Contains(line, " from group ") || strings.Contains(line, " to group ")) {
+			groups, err = c.remoteGroups(ctx, g)
+			if err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	rule, err := matchCloudRule(rules, tag, groups)
 	if rule == nil && external != "" {
 		for prefix := range rules {
 			if strings.HasPrefix(external, prefix) {
@@ -290,14 +447,14 @@ func (c *Client) DeleteCloudRule(ctx context.Context, sg int64, id, external str
 
 // SyncedCloudRule resolves a short ID only after MTN exposes the tagged rule.
 // The native rules collection can stay empty long after traffic is flowing.
-func (g *SecurityGroup) SyncedCloudRule(id, external string) (uuid string, removed bool) {
+func (g *SecurityGroup) SyncedCloudRule(id, external string, expected SecurityGroupRuleInput) (uuid string, removed bool) {
 	if cloudUUID.MatchString(external) {
 		for _, rule := range g.Rules {
 			if rule.ExternalID == external {
 				return external, false
 			}
 		}
-		return "", g.Rules != nil
+		return "", g.CloudGroupID() != "" && g.Rules != nil
 	}
 	parts := cloudIdentity.FindStringSubmatch(id)
 	if len(external) != 8 || parts == nil {
@@ -305,9 +462,34 @@ func (g *SecurityGroup) SyncedCloudRule(id, external string) (uuid string, remov
 	}
 	tag := fmt.Sprintf("tf-%d-%s", g.ID, parts[2])
 	for _, rule := range g.Rules {
-		if cloudUUID.MatchString(rule.ExternalID) && strings.HasPrefix(rule.ExternalID, external) && (rule.Name == tag || strings.HasPrefix(rule.Name, tag+" ")) {
-			return rule.ExternalID, false
+		if !cloudUUID.MatchString(rule.ExternalID) || !strings.HasPrefix(rule.ExternalID, external) {
+			continue
+		}
+		// Native sync often omits the description. Accept a unique prefix only
+		// with matching CIDR, direction, protocol and service port in that case.
+		if uuid != "" {
+			return "", false
+		}
+		if rule.Name == tag || strings.HasPrefix(rule.Name, tag+" ") || (rule.Name == "" && rule.matchesCloudCIDR(expected)) {
+			uuid = rule.ExternalID
+		} else {
+			return "", false
 		}
 	}
-	return "", false
+	return uuid, false
+}
+
+func (rule SecurityGroupRule) matchesCloudCIDR(expected SecurityGroupRuleInput) bool {
+	kind, remote := expected.remote()
+	if kind != "cidr" || expected.Direction != rule.Direction || expected.Protocol != rule.Protocol {
+		return false
+	}
+	if rule.Direction == "ingress" && (rule.SourceType != "cidr" || rule.Source != remote) {
+		return false
+	}
+	if rule.Direction == "egress" && (rule.DestinationType != "cidr" || rule.Destination != remote) {
+		return false
+	}
+	// Synced native entries can report the service port as portRange.
+	return rule.DestinationPortRange == expected.DestinationPortRange && rule.PortRange == "" || rule.DestinationPortRange == "" && rule.PortRange == expected.DestinationPortRange
 }
