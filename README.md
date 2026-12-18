@@ -18,10 +18,12 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
-### Tenant and placement controls
+### Tenant, placement and credential controls
 
 - [Restrict the authenticated tenant and placements](docs/index.md#tenant-and-placement-controls)
   and [review visible infrastructure](docs/data-sources/placement_review.md).
+- [Read an existing Cypher secret for one operation](docs/ephemeral-resources/cypher_secret.md)
+  and pass it to a [write-only credential](docs/resources/credential.md) using Terraform 1.11+.
 
 ### Existing infrastructure and private services
 

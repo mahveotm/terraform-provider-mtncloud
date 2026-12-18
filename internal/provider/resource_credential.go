@@ -17,6 +17,8 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
+var _ resource.ResourceWithValidateConfig = &credentialResource{}
+var _ resource.ResourceWithModifyPlan = &credentialResource{}
 var _ resource.Resource = &credentialResource{}
 var _ resource.ResourceWithConfigure = &credentialResource{}
 var _ resource.ResourceWithImportState = &credentialResource{}
@@ -26,21 +28,29 @@ type credentialResource struct {
 }
 
 type credentialResourceModel struct {
-	ID           types.String `tfsdk:"id"`
-	Type         types.String `tfsdk:"type"`
-	Name         types.String `tfsdk:"name"`
-	Description  types.String `tfsdk:"description"`
-	Enabled      types.Bool   `tfsdk:"enabled"`
-	AccessKey    types.String `tfsdk:"access_key"`
-	SecretKey    types.String `tfsdk:"secret_key"`
-	Username     types.String `tfsdk:"username"`
-	Password     types.String `tfsdk:"password"`
-	ClientID     types.String `tfsdk:"client_id"`
-	ClientSecret types.String `tfsdk:"client_secret"`
-	Email        types.String `tfsdk:"email"`
-	APIKey       types.String `tfsdk:"api_key"`
-	Tenant       types.String `tfsdk:"tenant"`
-	KeyPairID    types.Int64  `tfsdk:"key_pair_id"`
+	ID                    types.String `tfsdk:"id"`
+	Type                  types.String `tfsdk:"type"`
+	Name                  types.String `tfsdk:"name"`
+	Description           types.String `tfsdk:"description"`
+	Enabled               types.Bool   `tfsdk:"enabled"`
+	AccessKey             types.String `tfsdk:"access_key"`
+	SecretKey             types.String `tfsdk:"secret_key"`
+	Username              types.String `tfsdk:"username"`
+	Password              types.String `tfsdk:"password"`
+	ClientID              types.String `tfsdk:"client_id"`
+	ClientSecret          types.String `tfsdk:"client_secret"`
+	Email                 types.String `tfsdk:"email"`
+	APIKey                types.String `tfsdk:"api_key"`
+	Tenant                types.String `tfsdk:"tenant"`
+	KeyPairID             types.Int64  `tfsdk:"key_pair_id"`
+	PasswordWO            types.String `tfsdk:"password_wo"`
+	PasswordWOVersion     types.Int64  `tfsdk:"password_wo_version"`
+	APIKeyWO              types.String `tfsdk:"api_key_wo"`
+	APIKeyWOVersion       types.Int64  `tfsdk:"api_key_wo_version"`
+	ClientSecretWO        types.String `tfsdk:"client_secret_wo"`
+	ClientSecretWOVersion types.Int64  `tfsdk:"client_secret_wo_version"`
+	SecretKeyWO           types.String `tfsdk:"secret_key_wo"`
+	SecretKeyWOVersion    types.Int64  `tfsdk:"secret_key_wo_version"`
 }
 
 func NewCredentialResource() resource.Resource {
@@ -61,10 +71,18 @@ func (r *credentialResource) Metadata(_ context.Context, req resource.MetadataRe
 
 func (r *credentialResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an entry in the MTN Cloud credential store. Secret fields are write-only; the API never returns them.",
+		Description: "Manages an entry in the MTN Cloud credential store. Legacy sensitive arguments remain in Terraform state. With Terraform 1.11+ use one matching write-only argument and its version to avoid persisting the secret. Increase the version for every update, including metadata changes. Remote secret drift is not observable.",
 		Attributes: map[string]rschema.Attribute{
-			"id":   computedIDAttribute("Numeric identifier of the credential."),
-			"name": rschema.StringAttribute{Required: true, Description: "Name of the credential."},
+			"password_wo":              writeOnlySecret("password"),
+			"password_wo_version":      secretVersion("password"),
+			"api_key_wo":               writeOnlySecret("api_key"),
+			"api_key_wo_version":       secretVersion("api_key"),
+			"client_secret_wo":         writeOnlySecret("client_secret"),
+			"client_secret_wo_version": secretVersion("client_secret"),
+			"secret_key_wo":            writeOnlySecret("secret_key"),
+			"secret_key_wo_version":    secretVersion("secret_key"),
+			"id":                       computedIDAttribute("Numeric identifier of the credential."),
+			"name":                     rschema.StringAttribute{Required: true, Description: "Name of the credential."},
 			"type": rschema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
@@ -112,7 +130,15 @@ func (r *credentialResource) Create(ctx context.Context, req resource.CreateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	cred, err := r.client.CreateCredential(ctx, r.input(plan))
+	input, transient := r.writeInput(ctx, req.Config, plan, credentialResourceModel{}, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	cred, err := r.client.CreateCredential(ctx, input)
+	if transient && (err != nil || cred.ID <= 0) {
+		resp.Diagnostics.AddError("Create Credential Failed", "Could not confirm the write-only credential. Check the MTN Cloud credential store before retrying.")
+		return
+	}
 	if err != nil {
 		opError(&resp.Diagnostics, "Create", "Credential", err)
 		return
@@ -132,6 +158,10 @@ func (r *credentialResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	cred, err := r.client.GetCredential(ctx, id)
+	if !state.secretVersion().IsNull() && !client.IsNotFound(err) && (err != nil || cred.ID != id || cred.Type.Code != "" && cred.Type.Code != state.Type.ValueString()) {
+		resp.Diagnostics.AddError("Read Credential Failed", "Cannot confirm the identity of the write-only credential. Check access and refresh before retrying.")
+		return
+	}
 	if handleReadError(ctx, err, "Credential", &resp.State, &resp.Diagnostics) {
 		return
 	}
@@ -149,7 +179,17 @@ func (r *credentialResource) Update(ctx context.Context, req resource.UpdateRequ
 	if !ok {
 		return
 	}
-	cred, err := r.client.UpdateCredential(ctx, id, r.input(plan))
+	var prior credentialResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	input, transient := r.writeInput(ctx, req.Config, plan, prior, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	cred, err := r.client.UpdateCredential(ctx, id, input)
+	if transient && (err != nil || cred.ID != id) {
+		resp.Diagnostics.AddError("Update Credential Failed", "Could not confirm the write-only credential update. Verify the credential before retrying.")
+		return
+	}
 	if err != nil {
 		opError(&resp.Diagnostics, "Update", "Credential", err)
 		return
@@ -169,6 +209,10 @@ func (r *credentialResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 	if err := r.client.DeleteCredential(ctx, id); err != nil && !client.IsNotFound(err) {
+		if !state.secretVersion().IsNull() {
+			resp.Diagnostics.AddError("Delete Credential Failed", "Cannot confirm removal of the write-only credential. Check the credential store before retrying.")
+			return
+		}
 		opError(&resp.Diagnostics, "Delete", "Credential", err)
 	}
 }
@@ -177,7 +221,7 @@ func (r *credentialResource) ImportState(ctx context.Context, req resource.Impor
 	resource.ImportStatePassthroughID(ctx, pathRootID(), req, resp)
 }
 
-// setCredentialState preserves secret fields from prior state.
+// Reads preserve legacy secrets and version counters. Write-only values are never set.
 func setCredentialState(data *credentialResourceModel, cred *client.Credential) {
 	data.ID = types.StringValue(strconv.FormatInt(cred.ID, 10))
 	data.Name = types.StringValue(cred.Name)

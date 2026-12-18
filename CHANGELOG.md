@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opt in to tenant and principal checks at authentication and renewal.
   Pin a placement policy for instance, network and storage registration
   checks and review visible inventory with `mtncloud_placement_review`.
+- Use ephemeral `mtncloud_cypher_secret` reads and versioned write-only
+  arguments on `mtncloud_credential` with Terraform 1.11+. Existing sensitive
+  arguments retain their state behavior.
 - Inspect applications with the read-only `mtncloud_apps` and
   `mtncloud_app` data sources. Look up an application by ID or a verified
   catalog workflow link, check member VM status and placement, and compare

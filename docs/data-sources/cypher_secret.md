@@ -3,12 +3,12 @@
 page_title: "mtncloud_cypher_secret Data Source - mtncloud"
 subcategory: ""
 description: |-
-  Reads a secret from the MTN Cloud Cypher store (under the secret/ mount) by key.
+  Reads a secret from the MTN Cloud Cypher store (under the secret/ mount) by key. The value is retained in Terraform state. Use the ephemeral resource for transient reads.
 ---
 
 # mtncloud_cypher_secret (Data Source)
 
-Reads a secret from the MTN Cloud Cypher store (under the `secret/` mount) by key.
+Reads a secret from the MTN Cloud Cypher store (under the `secret/` mount) by key. The value is retained in Terraform state. Use the ephemeral resource for transient reads.
 
 ## Example Usage
 

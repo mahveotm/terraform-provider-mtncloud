@@ -121,6 +121,27 @@ The manifest tenant must match any explicit tenant ID.
   cannot detect objects hidden from the principal or prove where data, backups,
   replicas or logs reside. Confirm physical locations with the service operator.
 
+## Credentials without persisted secret values
+
+With Terraform 1.11+, pass an ephemeral `mtncloud_cypher_secret` value directly
+to `password_wo`, `api_key_wo`, `client_secret_wo` or `secret_key_wo` on
+`mtncloud_credential`. Supply its matching positive `_wo_version`. Use a
+version-specific key so that plan and apply resolve the intended value. Avoid
+literal secrets, ordinary variables and the stateful Cypher data source.
+
+Changing only the upstream secret produces no credential update. Increase
+the version for each update, including metadata edits, because an omitted
+password on PUT has no verified preservation guarantee. Changing the version
+writes the credential store. Rotate the upstream account separately and
+test consumers before retiring the old secret.
+
+To migrate, replace the legacy secret argument with its write-only pair and
+a newly rotated value. The credential ID stays the same. Imported credentials
+have no version history. Set an initial version to write the intended secret.
+Protect historical state, backups and saved migration plans that may still
+contain the old secret. The managed Cypher resource and ordinary Cypher data source still
+store secret values in Terraform state.
+
 ## More examples
 
 - [Inventory VM network attachments and public addresses](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/project-inventory)

@@ -125,13 +125,15 @@ backups and charges separately. Imports and older orders cannot enable deletion.
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
 - `auto_security_updates` (Boolean) Enable automatic security updates. Defaults to false.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
 - `data_volume_sizes_gb` (List of Number) Additional disk sizes in GiB, in attachment order.
 - `database_name` (String) Initial database to create.
 - `database_password_env` (String) Password variable name for database_user. Defaults to MTN_CLOUD_MYSQL_PASSWORD when a user is requested. Only the variable name is stored.
-- `database_password_wo` (String, Sensitive) Creation-only password for Terraform 1.11+. Conflicts with database_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
+- `database_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Creation-only password for Terraform 1.11+. Conflicts with database_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
 - `database_user` (String) Initial database user. Provide database_password_wo or a password in the runner environment.
 - `delete_instance_id` (Number) Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget.
 - `group` (String) Placement group name. Defaults to the provider group.
