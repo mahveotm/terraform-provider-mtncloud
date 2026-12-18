@@ -114,7 +114,7 @@ func (c *Client) GetSecurityGroupByName(ctx context.Context, name string, poolID
 		SecurityGroup
 		Locations []struct{ ZonePool ObjectRef }
 	}
-	rows, err := inventoryPages(c, ctx, "/security-groups", "securityGroups", func(g *locatedGroup) int64 { return g.ID }, name)
+	rows, err := inventoryPages(c, ctx, "/security-groups", "securityGroups", func(g *locatedGroup) int64 { return g.ID }, map[string]string{"name": name})
 	if err != nil {
 		return nil, err
 	}

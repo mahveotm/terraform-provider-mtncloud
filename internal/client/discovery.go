@@ -10,18 +10,18 @@ import (
 // Inventory endpoints may cap max below the requested page size. Advance by
 // the actual number returned, and reject incomplete or repeated pages.
 func listInventory[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64) ([]T, error) {
-	return inventoryPages(c, ctx, path, listKey, idOf, "")
+	return inventoryPages(c, ctx, path, listKey, idOf, nil)
 }
 
 // Named lookups need a complete count before treating one result as unique.
-func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64, name string) ([]T, error) {
+func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64, filters map[string]string) ([]T, error) {
 	var rows []T
 	total := -1
 	seen := make(map[int64]bool)
 	for {
 		query := map[string]string{"max": "500", "offset": strconv.Itoa(len(rows)), "sort": "id", "direction": "asc"}
-		if name != "" {
-			query["name"] = name
+		for k, v := range filters {
+			query[k] = v
 		}
 		var env map[string]json.RawMessage
 		if err := c.get(ctx, path, query, &env); err != nil {
@@ -40,7 +40,7 @@ func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string,
 				return nil, err
 			}
 		}
-		if name != "" {
+		if len(filters) > 0 {
 			if meta.Total == nil || *meta.Total < len(rows)+len(page) || total >= 0 && *meta.Total != total {
 				return nil, fmt.Errorf("cannot confirm complete %s inventory", listKey)
 			}
