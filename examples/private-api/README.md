@@ -23,7 +23,7 @@ zones         = ["replace-with-domain-a", "replace-with-domain-b"]
 Run `terraform init` and `terraform plan` in an isolated state. Expect two VMs,
 one security group and one rule allowing TCP destination port 443 from the
 gateway. If updating the old example,
-[review the in-place source port change](../../docs/resources/security_group_rule.md#correcting-an-existing-rule).
+[review the rule replacement](../../docs/resources/security_group_rule.md#correcting-an-existing-rule).
 Reordering the zones replaces VMs.
 No floating IP is requested. If MTN reports one after creation, Terraform
 stops without rolling back the VM. Isolate it and investigate.

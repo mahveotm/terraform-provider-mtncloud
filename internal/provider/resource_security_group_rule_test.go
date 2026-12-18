@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort locks in the fix for
@@ -40,7 +41,7 @@ func TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort(t *testing.T) {
 				},
 			},
 			{
-				// Move the service port to the destination on the same rule.
+				// Move the service port to the destination by replacing the rule.
 				Config: testAccSecurityGroupRuleConfig(name, `destination_port_range = "22"`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("mtncloud_security_group_rule.test", "port_range", "1-65535"),
@@ -48,7 +49,8 @@ func TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort(t *testing.T) {
 				),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("mtncloud_security_group_rule.test", plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("mtncloud_security_group_rule.test", plancheck.ResourceActionDestroyBeforeCreate),
+						plancheck.ExpectUnknownValue("mtncloud_security_group_rule.test", tfjsonpath.New("id")),
 					},
 					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},

@@ -13,12 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the target project, group and cloud. Changing the primary network
   replaces the VM. Review the first plan after upgrading, especially for
   imported VMs and networks.
-- **Review firewall rules before applying.** For TCP and UDP rules with
-  `destination_port_range` set, omitting `port_range` now sets the source
-  range to `1-65535` in place. Keep any intentional source restriction
-  explicit. For SSH, move the service port from `port_range` to
-  `destination_port_range = "22"`. Check the project's default security
-  group too, since it remains attached alongside custom groups.
+- **Security group rule changes now replace the rule.** MTN rejected
+  in-place edits during live testing. Terraform normally removes the old
+  rule first, which can interrupt access. Review the replacement order
+  and the project's default group before applying.
+- For TCP and UDP rules with `destination_port_range` set, omitting
+  `port_range` now sets the source range to `1-65535`. Keep intentional
+  source restrictions explicit. For SSH, move the service port from
+  `port_range` to `destination_port_range = "22"`.
 - **Review router gateways and network labels.** Removing
   `external_network_id` detaches the gateway. Changing it can change the
   public IP. Network labels beginning with `pcx-group:` are reserved for
@@ -55,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Terraform skill now distinguishes spending limits from budget targets,
+  covers recovery after partial creation or interrupted deletion, and accepts
+  networks reporting `ok` or `active` in the web template.
 - The automated provisioning and scheduled batch examples now load shell
   scripts from a pinned GitHub commit. This avoids sending inline shell
   commands through MTN's web application firewall. The task runner needs
@@ -81,6 +86,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When MTN refuses to delete a provisioning VM because of its current
+  state, wait for provisioning to settle and retry once within the original
+  `timeouts.delete`. If removal starts independently, only poll for completion.
+- Restore usernames on import and refresh for username-based credentials.
+  Keep secret fields in Terraform state when MTN omits them.
+- Read monitoring alert targets returned as numeric IDs or objects, so a
+  successful creation can be recorded in state in either case.
+- Resolve nested tasks by eligible operational workflow ID or unique name.
+  Send both the ID and name when creating or updating the task.
 - Send `workflow_id` as the top-level `taskSetId` when creating an instance.
   Previously MTN could create the VM without running its provisioning tasks.
   Existing VMs do not rerun the workflow on refresh.
@@ -96,8 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details is restricted. Report `agent_status = "restricted"` in that case.
   Log heartbeat timestamps at debug level and keep them out of Terraform
   state so routine check-ins do not cause drift.
-- Correct SSH and HTTPS examples to use the destination port. Verify the
-  stored ports after updating a rule to use the full source range.
+- Correct SSH and HTTPS examples to use the destination port.
 - Decode boolean, numeric and string flags consistently. Reject unknown
   flag values and report failed operations even when MTN returns HTTP 200.
 - Preserve router subnet IDs when MTN omits the interface CIDR and the
