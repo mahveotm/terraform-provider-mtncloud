@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+
 ### Fixed
 
+- Confirm the same active policy, settings and final position in the last
+  listener snapshot before removing a Layer 7 policy.
+- Reject duplicate member identities and stop refresh when a backend
+  group no longer contains any previously tracked member. Inspect the
+  pool manually if creation timed out before recording member IDs.
 - Fix imports of the Managed Database and MongoDB catalog previews when
   MTN omits security groups or client prefixes. When product codes are
   unavailable, import requires a unique recognized name and a matching
@@ -490,7 +497,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...v0.4.0
