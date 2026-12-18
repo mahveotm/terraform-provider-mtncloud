@@ -1,0 +1,38 @@
+name: Live acceptance
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mtn-live-acceptance
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MTN_LIVE_ENABLED == 'true')
+    environment: mtn-acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+      - run: go mod download && go mod verify
+      - name: Verify catalog contracts and monitoring lifecycle
+        env:
+          MTN_CLOUD_TOKEN: ${{ secrets.MTN_CLOUD_TOKEN }}
+        run: |
+          set -eu
+          test -n "$MTN_CLOUD_TOKEN"
+          make acceptance
