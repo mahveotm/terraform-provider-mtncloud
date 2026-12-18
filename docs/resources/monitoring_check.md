@@ -18,7 +18,7 @@ Manages an MTN Cloud monitoring check: an individual monitor (HTTP, ping, SNMP, 
 resource "mtncloud_monitoring_check" "home" {
   name           = "home-page"
   check_type     = "webGetCheck"
-  description     = "Front door health"
+  description    = "Front door health"
   severity       = "critical"
   check_interval = 120000 # milliseconds
 

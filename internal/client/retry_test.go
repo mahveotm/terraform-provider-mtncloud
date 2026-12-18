@@ -57,7 +57,7 @@ func TestDoesNotRetryPostOn5xx(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.CreateSecurityGroup(context.Background(), "n", ""); err == nil {
+	if _, err := c.CreateSecurityGroup(context.Background(), SecurityGroupInput{Name: "n", Active: true}); err == nil {
 		t.Fatal("expected error")
 	}
 	if got := atomic.LoadInt32(&calls); got != 1 {
@@ -75,7 +75,7 @@ func TestRetriesPostOn429(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"securityGroup": map[string]any{"id": 5, "name": "n"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"securityGroup": map[string]any{"id": 5, "name": "n", "active": true}})
 	}))
 	defer server.Close()
 
@@ -83,7 +83,7 @@ func TestRetriesPostOn429(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sg, err := c.CreateSecurityGroup(context.Background(), "n", "")
+	sg, err := c.CreateSecurityGroup(context.Background(), SecurityGroupInput{Name: "n", Active: true})
 	if err != nil {
 		t.Fatal(err)
 	}

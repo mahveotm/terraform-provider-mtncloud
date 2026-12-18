@@ -9,22 +9,27 @@ import (
 )
 
 type Instance struct {
-	ID              int64     `json:"id"`
-	Name            string    `json:"name"`
-	Status          string    `json:"status"`
-	StatusMsg       string    `json:"statusMessage"`
-	IPAddress       string    `json:"ipAddress"`
-	ExternalIP      string    `json:"externalIp"`
-	NetworkID       int64     `json:"-"` // Primary private network from interfaces.
-	Cloud           ObjectRef `json:"cloud"`
-	Site            ObjectRef `json:"site"`
-	Group           ObjectRef `json:"group"`
-	InstanceType    ObjectRef `json:"instanceType"`
-	Type            string    `json:"type"`
-	Description     string    `json:"description"`
-	Environment     string    `json:"environment"`
-	InstanceContext *string   `json:"instanceContext"`
-	Tags            []struct {
+	server               agentServer
+	multipleServers      bool
+	ID                   int64            `json:"id"`
+	Name                 string           `json:"name"`
+	Status               string           `json:"status"`
+	StatusMsg            string           `json:"statusMessage"`
+	IPAddress            string           `json:"ipAddress"`
+	ExternalIP           string           `json:"externalIp"`
+	NetworkID            int64            `json:"-"` // Primary private network from interfaces.
+	AdditionalNetworkIDs []int64          `json:"-"`
+	DataVolumes          []InstanceVolume `json:"-"`
+	Containers           []int64          `json:"containers"`
+	Cloud                ObjectRef        `json:"cloud"`
+	Site                 ObjectRef        `json:"site"`
+	Group                ObjectRef        `json:"group"`
+	InstanceType         ObjectRef        `json:"instanceType"`
+	Type                 string           `json:"type"`
+	Description          string           `json:"description"`
+	Environment          string           `json:"environment"`
+	InstanceContext      *string          `json:"instanceContext"`
+	Tags                 []struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"tags"`
@@ -40,28 +45,30 @@ type Instance struct {
 }
 
 type CreateInstanceInput struct {
-	Name                string
-	CloudID             int64
-	NetworkID           int64
-	SecurityGroupIDs    []int64
-	RootVolumeBytes     int64
-	Type                string
-	GroupID             int64
-	LayoutID            int64
-	PlanID              int64
-	ResourcePoolID      string
-	Description         string
-	Environment         string
-	Labels              []string
-	Tags                map[string]string
-	AvailabilityZone    string
-	OSExternalNetworkID string
-	CreateUser          bool
-	InstallAgent        bool
-	WorkflowID          *int64
-	ShutdownDays        *int64
-	ExpireDays          *int64
-	CreateBackup        *bool
+	Name                 string
+	CloudID              int64
+	NetworkID            int64
+	AdditionalNetworkIDs []int64
+	DataVolumes          []InstanceVolume
+	SecurityGroupIDs     []int64
+	RootVolumeBytes      int64
+	Type                 string
+	GroupID              int64
+	LayoutID             int64
+	PlanID               int64
+	ResourcePoolID       string
+	Description          string
+	Environment          string
+	Labels               []string
+	Tags                 map[string]string
+	AvailabilityZone     string
+	OSExternalNetworkID  string
+	CreateUser           bool
+	InstallAgent         bool
+	WorkflowID           *int64
+	ShutdownDays         *int64
+	ExpireDays           *int64
+	CreateBackup         *bool
 }
 
 type UpdateInstanceInput struct {
@@ -100,15 +107,18 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 		"zoneId":   input.CloudID, "layoutSize": 1, "copies": 1,
 		"securityGroups": idObjects(input.SecurityGroupIDs),
 	}
-	// Leave IP assignment to the selected network.
-	payload["networkInterfaces"] = []map[string]any{{
-		"network":          map[string]string{"id": fmt.Sprintf("network-%d", input.NetworkID)},
-		"primaryInterface": true,
-	}}
-	payload["volumes"] = []map[string]any{{
-		"id": -1, "name": "root", "rootVolume": true,
-		"size": input.RootVolumeBytes / gib, "storageType": 11, "datastoreId": "auto",
-	}}
+	// Leave IP assignment to each selected network.
+	var interfaces []map[string]any
+	for i, id := range append([]int64{input.NetworkID}, input.AdditionalNetworkIDs...) {
+		interfaces = append(interfaces, map[string]any{"network": map[string]string{"id": fmt.Sprintf("network-%d", id)}, "primaryInterface": i == 0})
+	}
+	payload["networkInterfaces"] = interfaces
+	disks := []InstanceVolume{{Name: "root", SizeGB: input.RootVolumeBytes / gib}}
+	var volumes []map[string]any
+	for i, disk := range append(disks, input.DataVolumes...) {
+		volumes = append(volumes, map[string]any{"id": -1, "name": disk.Name, "rootVolume": i == 0, "size": disk.SizeGB, "storageType": 11, "datastoreId": "auto"})
+	}
+	payload["volumes"] = volumes
 	if len(input.Tags) > 0 {
 		payload["tags"] = mapTags(input.Tags)
 	}
@@ -159,7 +169,22 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 
 type InstanceDetail struct {
 	Instance
-	Interfaces []struct {
+	Volumes []struct {
+		Name       string
+		Size       int64
+		RootVolume Flag
+	}
+	EnvironmentPrefix string
+	Evars             []struct {
+		Name  string
+		Value any
+	}
+	ContainerDetails []struct {
+		InternalIP string
+		Server     agentServer
+	}
+	ConnectionInfo []struct{ IP string }
+	Interfaces     []struct {
 		Network idRef `json:"network"`
 		Primary Flag  `json:"primaryInterface"`
 	} `json:"interfaces"`
@@ -191,9 +216,59 @@ func (detail *InstanceDetail) Normalize() *Instance {
 		vm.Type = vm.InstanceType.Code
 	}
 
+	if detail.Interfaces != nil {
+		vm.AdditionalNetworkIDs = []int64{}
+	}
 	for _, nic := range detail.Interfaces {
 		if nic.Primary || len(detail.Interfaces) == 1 {
 			vm.NetworkID = nic.Network.ID
+		} else if nic.Network.ID > 0 {
+			vm.AdditionalNetworkIDs = append(vm.AdditionalNetworkIDs, nic.Network.ID)
+		}
+	}
+	if detail.Volumes != nil {
+		vm.DataVolumes = []InstanceVolume{}
+	}
+	for _, v := range detail.Volumes {
+		if !v.RootVolume {
+			vm.DataVolumes = append(vm.DataVolumes, InstanceVolume{Name: v.Name, SizeGB: v.Size})
+		}
+	}
+	vm.multipleServers = len(detail.ContainerDetails) > 1
+	if len(detail.ContainerDetails) == 1 {
+		container := detail.ContainerDetails[0]
+		vm.server = container.Server
+		if vm.IPAddress == "" {
+			vm.IPAddress = container.InternalIP
+		}
+		if vm.IPAddress == "" {
+			vm.IPAddress = container.Server.InternalIP
+		}
+	}
+	if vm.IPAddress == "" {
+		var candidates []string
+		for _, env := range detail.Evars {
+			address, ok := env.Value.(string)
+			if ok && strings.HasSuffix(env.Name, "_IP") && (detail.EnvironmentPrefix == "" || env.Name == detail.EnvironmentPrefix+"_IP") {
+				candidates = append(candidates, address)
+			}
+		}
+		if len(candidates) == 1 {
+			vm.IPAddress = candidates[0]
+		}
+	}
+	if vm.ExternalIP == "" && vm.IPAddress != "" {
+		if len(detail.ContainerDetails) == 1 {
+			if ip := detail.ContainerDetails[0].Server.ExternalIP; ip != "" && ip != vm.IPAddress {
+				vm.ExternalIP = ip
+				return vm
+			}
+		}
+		for _, connection := range detail.ConnectionInfo {
+			if connection.IP != "" && connection.IP != vm.IPAddress {
+				vm.ExternalIP = connection.IP
+				break
+			}
 		}
 	}
 	return vm
@@ -244,87 +319,54 @@ func (c *Client) waitForInstance(ctx context.Context, id int64, target string, p
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	started := time.Now()
+	status := "unknown"
+	var lastMessage string
+	var agentRequested bool
+	waitError := func(err error) error {
+		if target == "suspended" && ctx.Err() == context.DeadlineExceeded {
+			return fmt.Errorf("MTN did not confirm suspension of instance %d (last status %q). Check the console before retrying. If the image does not support suspend, use stopped: %w", id, status, err)
+		}
+		if ctx.Err() == context.DeadlineExceeded {
+			hint := ""
+			if lastMessage != "" {
+				hint += " " + lastMessage + "."
+			}
+			if agentRequested && status == "provisioning" {
+				hint += " Check the primary network route and firewall access to MTN Cloud for agent registration."
+			}
+			return fmt.Errorf("instance %d did not reach %s (last status %q).%s Check MTN Cloud activity before retrying: %w", id, target, status, hint, err)
+		}
+		return err
+	}
 
 	for {
-		instance, err := c.GetInstance(ctx, id)
+		instance, err := c.pollInstance(ctx, id)
 		if err != nil {
-			return nil, err
+			return nil, waitError(err)
 		}
-		status := strings.ToLower(instance.Status)
-		if status == target && (planID == 0 || instance.Plan.ID == planID) {
+		status = strings.ToLower(instance.Status)
+		lastMessage = diagnosticText(instance.StatusMsg)
+		agentRequested = instance.Config.NoAgent != nil && !bool(*instance.Config.NoAgent)
+		if (status == target || instance.PowerState() == target) && (planID == 0 || instance.Plan.ID == planID) {
 			return instance, nil
 		}
-		if status == "failed" || status == "error" {
-			return nil, &APIError{StatusCode: 500, Message: fmt.Sprintf("instance %d entered %s state: %s", id, status, c.failureDetail(ctx, id, instance.StatusMsg))}
+		// An unsupported suspend may return to running. MTN can also take
+		// several minutes in "suspending", so honor the caller's timeout
+		// while the operation is still in progress.
+		if target == "suspended" && instance.PowerState() == "running" && time.Since(started) >= 2*time.Minute {
+			return nil, fmt.Errorf("instance %d is still running after MTN accepted suspend. The image may not support suspension. Check the console or use stopped", id)
+		}
+		if failedStatus(status) {
+			return nil, &APIError{Message: c.InstanceFailure(ctx, instance)}
 		}
 
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, waitError(ctx.Err())
 		case <-ticker.C:
 		}
 	}
-}
-
-// failureDetail enriches a failed-instance message with the most recent process
-// history events, falling back to the status message alone on any error.
-func (c *Client) failureDetail(ctx context.Context, id int64, statusMsg string) string {
-	detail := strings.TrimSpace(statusMsg)
-	events, err := c.GetInstanceHistory(ctx, id)
-	if err == nil && len(events) > 0 {
-		start := len(events) - 2
-		if start < 0 {
-			start = 0
-		}
-		recent := strings.Join(events[start:], "; ")
-		if detail == "" {
-			detail = recent
-		} else {
-			detail = detail + " (" + recent + ")"
-		}
-	}
-	if detail == "" {
-		return "no status message provided"
-	}
-	return detail
-}
-
-// GetInstanceHistory returns human-readable messages from the instance's process
-// history, newest last. Only processes carrying an error/status message are kept.
-func (c *Client) GetInstanceHistory(ctx context.Context, id int64) ([]string, error) {
-	var response struct {
-		Processes []struct {
-			DisplayName string `json:"displayName"`
-			ProcessType struct {
-				Name string `json:"name"`
-			} `json:"processType"`
-			Status        string `json:"status"`
-			StatusMessage string `json:"statusMessage"`
-			Error         string `json:"error"`
-		} `json:"processes"`
-	}
-	if err := c.get(ctx, fmt.Sprintf("/instances/%d/history", id), nil, &response); err != nil {
-		return nil, err
-	}
-	messages := make([]string, 0, len(response.Processes))
-	for _, process := range response.Processes {
-		detail := process.Error
-		if detail == "" {
-			detail = process.StatusMessage
-		}
-		if strings.TrimSpace(detail) == "" {
-			continue
-		}
-		name := process.DisplayName
-		if name == "" {
-			name = process.ProcessType.Name
-		}
-		if name == "" {
-			name = process.Status
-		}
-		messages = append(messages, strings.TrimSpace(name+": "+detail))
-	}
-	return messages, nil
 }
 
 func NormalizeResourcePoolID(value string) string {

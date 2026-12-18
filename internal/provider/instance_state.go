@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
@@ -15,6 +16,14 @@ import (
 func (r *instanceResource) refreshInstance(ctx context.Context, m *instanceResourceModel, vm *client.Instance) diag.Diagnostics {
 	var diags diag.Diagnostics
 	importing := m.Name.IsNull()
+	if m.ExternalIP.ValueString() != vm.ExternalIP {
+		// A different address is not owned by this resource.
+		m.FloatingIPPool = types.StringNull()
+	}
+	if !m.PowerState.IsNull() && vm.PowerState() != "" {
+		m.PowerState = types.StringValue(vm.PowerState())
+	}
+	diags.Append(m.observeAttachments(ctx, vm)...)
 	setInstanceObservedState(m, vm)
 	m.Name = mergeAPIString(m.Name, vm.Name)
 	m.Type = mergeAPIString(m.Type, vm.Type)
@@ -61,9 +70,13 @@ func (r *instanceResource) refreshInstance(ctx context.Context, m *instanceResou
 		diags.AddError("Incomplete instance response", fmt.Sprintf("Cannot safely import instance %d without its name, type, plan and group. Check the instance details and permissions before retrying.", vm.ID))
 		return diags
 	}
+	if vm.Status == "failed" || vm.Status == "error" {
+		diags.AddWarning("MTN Cloud instance failed", r.client.InstanceFailure(ctx, vm))
+	}
 	// A failed build can have no networking or no longer have a usable pool.
 	// Keep its saved identity available for cleanup.
 	if !importing && (vm.Status == "failed" || vm.Status == "error" || vm.Status == "provisioning") {
+		m.setAgentObservation(client.AgentObservation{Status: "unverified"})
 		return diags
 	}
 	if err := r.placementNames(ctx, vm.Group, pool, m.CloudID.ValueInt64(), &m.Group, &m.ResourcePool); err != nil {
@@ -97,6 +110,7 @@ func (r *instanceResource) refreshInstance(ctx context.Context, m *instanceResou
 	additional, d := observedList(ctx, m.SecurityGroups, groups)
 	m.SecurityGroups = additional
 	diags.Append(d...)
+	diags.Append(r.refreshAgent(ctx, m, vm)...)
 	return diags
 }
 
@@ -150,5 +164,27 @@ func (r *instanceResource) refreshMetadata(ctx context.Context, m *instanceResou
 	}
 	m.TagsAll, d = types.MapValueFrom(ctx, types.StringType, all)
 	diags.Append(d...)
+	return diags
+}
+
+func (m *instanceResourceModel) setAgentObservation(obs client.AgentObservation) {
+	m.AgentStatus = types.StringValue(obs.Status)
+	m.AgentSource = optionalString(obs.Source)
+	m.AgentVersion = optionalString(obs.Version)
+}
+
+func (r *instanceResource) refreshAgent(ctx context.Context, m *instanceResourceModel, vm *client.Instance) diag.Diagnostics {
+	var diags diag.Diagnostics
+	obs, err := r.client.ObserveAgent(ctx, vm, m.InstallAgent.ValueBool())
+	// Heartbeats change every minute even when the installation is unchanged.
+	if obs.LastUpdate != "" {
+		tflog.Debug(ctx, "Observed MTN agent heartbeat", map[string]any{"instance_id": vm.ID, "agent_last_update": obs.LastUpdate})
+	}
+	m.setAgentObservation(obs)
+	if err != nil {
+		diags.AddWarning("Cannot verify management agent", fmt.Sprintf("Instance %d remains managed. %s", vm.ID, err))
+	} else if obs.Status == "not_installed" && m.InstallAgent.ValueBool() && vm.Status == "running" {
+		diags.AddWarning("Management agent not installed", fmt.Sprintf("MTN reports no installed agent on running instance %d. Check provisioning activity and network access, then refresh before considering replacement.", vm.ID))
+	}
 	return diags
 }

@@ -52,3 +52,19 @@ func listInventory[T any](c *Client, ctx context.Context, path, listKey string, 
 func (c *Client) ListRouters(ctx context.Context) ([]Router, error) {
 	return listInventory[Router](c, ctx, "/networks/routers", "networkRouters", func(v *Router) int64 { return v.ID })
 }
+
+func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
+	return listInventory[Network](c, ctx, "/networks", "networks", func(v *Network) int64 { return v.ID })
+}
+
+func (c *Client) ListInstances(ctx context.Context) ([]Instance, error) {
+	rows, err := listInventory[InstanceDetail](c, ctx, "/instances", "instances", func(v *InstanceDetail) int64 { return v.ID })
+	if err != nil {
+		return nil, err
+	}
+	instances := make([]Instance, len(rows))
+	for i := range rows {
+		instances[i] = *rows[i].Normalize()
+	}
+	return instances, nil
+}

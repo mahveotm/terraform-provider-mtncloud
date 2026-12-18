@@ -30,7 +30,7 @@ Dynamic selection runs again on refresh. New plans can change the selected size 
 - For private-only requests, omit public IP inputs and verify the network's automatic address assignment and actual VM addresses. An ingress rule alone cannot confirm reachability.
 - For `mtncloud_router`, use `tonumber(data.mtncloud_external_network.public.id)` for `external_network_id`. Use internal **subnet IDs** for `internal_subnet_ids`. Passing the entire network's `subnet_ids` attaches every subnet.
 - When available, `mtncloud_network_peering` includes all internal networks of each participating router. For `hub_and_spoke`, the hub must be a member. Network labels reveal membership but cannot verify the hub or design.
-- A managed `floating_ip_pool` needs a single server, external routing and `wait_for_ready = true`. It conflicts with `os_external_network_id`. Removing the pool releases the managed address. Changing pools requires a reviewed release first, then a second change to allocate the new address.
+- A managed `floating_ip_pool` needs a single server, external routing and `wait_for_ready = true`. It conflicts with `os_external_network_id`. Removing the pool detaches the address from the VM. Check whether it remains allocated to the project. To switch pools, apply the detachment first, then configure the new pool.
 
 ## Review VM lifecycle
 

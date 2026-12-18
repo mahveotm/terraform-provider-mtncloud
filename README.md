@@ -6,15 +6,44 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Status
 
-This provider covers the highest-value MTN Cloud workflows:
-
-- Discover groups, instance types, virtual images, networks, resource pools,
-  security groups, and service plans (data sources).
-- Provision compute instances using human-friendly names.
-- Manage networks (create/update/delete) using human-friendly group/zone/type/pool names.
-- Manage security groups and security group rules.
-- Manage MTN routers with resource-pool, subnet, and external-network inputs.
+- Discover [projects](docs/data-sources/projects.md), [available plans](docs/data-sources/plans.md),
+  [instances](docs/data-sources/instances.md), [networks](docs/data-sources/networks.md)
+  and [routers](docs/data-sources/routers.md). Use `name_regex` to narrow a list.
+- Provision [instances](docs/resources/instance.md) with multiple interfaces and data
+  disks. Manage power and floating IPs on existing instances.
+- Manage networks, security group activation and security group rules.
+- Update [router](docs/resources/router.md) attachments in place and connect routers
+  with [network peering](docs/resources/network_peering.md).
 - Manage S3-compatible storage buckets and archive buckets.
+
+## Examples by task
+
+### Compute and networking
+
+- [Review a project](examples/project-inventory) with read-only credentials.
+  Match VMs to networks and flag reported public addresses.
+- [Run an integration test](examples/temporary-vm) on a VM that shuts down
+  after one day and expires after two. Clean up sooner when the test ends.
+- [Put two API servers behind an existing gateway](examples/private-api).
+  Select separate placements and allow TCP 443 from the gateway's private IP.
+- [Build a three-tier network](examples/three-tier-application) with separate
+  web, application and database subnets behind an internal router.
+- [Connect two networks to shared services](examples/shared-services-network)
+  with a dedicated hub router and two spokes.
+
+### Automation and recovery
+
+- [Rehearse a restore](examples/disaster-recovery-drill) on a separate network.
+  Start a stopped VM, check recovered data and record the recovery time.
+- [Prepare a Linux worker at provisioning time](examples/automated-provisioning)
+  with a task that creates sample input on the new VM.
+- [Schedule a batch report](examples/scheduled-batch-processing) on that worker
+  or an existing VM. Test it manually before enabling the daily job.
+- [Monitor an HTTPS endpoint](examples/resources/mtncloud_monitoring_check/resource.tf)
+  with a recurring availability check.
+
+Use a build from this checkout for the multi-resource examples. Version
+0.2.16 lacks project inventory data sources and instance `network_id` support.
 
 ## AI coding assistants
 
@@ -43,7 +72,7 @@ directory into their skills location. Try this prompt in the target project.
 > provider version, project, network and firewall rules. Flag any replacement
 > risks. Do not apply changes.
 
-## Example
+## Basic VM example
 
 Use a build with instance `network_id` support. Replace the example network ID
 and administrator address before deploying. For SSH, `destination_port_range`

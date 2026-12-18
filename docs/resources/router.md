@@ -97,14 +97,14 @@ output "router_external_ip" {
 
 ### Required
 
-- `internal_subnet_ids` (Set of Number) Morpheus internal subnet IDs to attach, available from mtncloud_network.subnet_ids. The subnets must belong to the selected resource pool. Changes replace the router.
+- `internal_subnet_ids` (Set of Number) Morpheus internal subnet IDs to attach, available from mtncloud_network.subnet_ids. The subnets must belong to the selected resource pool. Attachments are updated in place.
 - `name` (String) Router name. Changes replace the router.
 
 ### Optional
 
 - `cloud_id` (Number) MTN Cloud ID. Inferred only when the group has exactly one cloud. Changes replace the router.
-- `enabled` (Boolean) Whether the router is enabled at creation. Changes replace the router.
-- `external_network_id` (Number) Optional Morpheus external network ID. Changes replace the router.
+- `enabled` (Boolean) Whether the router is enabled. Updated in place.
+- `external_network_id` (Number) Morpheus gateway network ID. Removing it detaches the gateway. Changing the gateway can change the external IP.
 - `group` (String) Group name; defaults to the provider group. Changes replace the router. Shared routers are not supported.
 - `resource_pool` (String) MTN resource pool name/code, inherited from the provider when omitted. Changes replace the router.
 
@@ -112,7 +112,7 @@ output "router_external_ip" {
 
 - `external_ip` (String) External IP, if assigned.
 - `id` (String) Numeric router ID.
-- `status` (String) Observed MTN router status. Creation waits up to five minutes for readiness.
+- `status` (String) Observed MTN router status. Creation and updates wait up to five minutes for readiness.
 - `type` (String) MTN router backend code (neutronRouter).
 
 ## Import

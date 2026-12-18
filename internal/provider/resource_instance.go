@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -17,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -34,39 +36,46 @@ type instanceResource struct {
 }
 
 type instanceResourceModel struct {
-	ID                  types.String   `tfsdk:"id"`
-	Name                types.String   `tfsdk:"name"`
-	Group               types.String   `tfsdk:"group"`
-	Type                types.String   `tfsdk:"type"`
-	Plan                types.String   `tfsdk:"plan"`
-	ResourcePool        types.String   `tfsdk:"resource_pool"`
-	Description         types.String   `tfsdk:"description"`
-	Environment         types.String   `tfsdk:"environment"`
-	Labels              types.List     `tfsdk:"labels"`
-	LabelsAll           types.List     `tfsdk:"labels_all"`
-	Tags                types.Map      `tfsdk:"tags"`
-	TagsAll             types.Map      `tfsdk:"tags_all"`
-	AvailabilityZone    types.String   `tfsdk:"availability_zone"`
-	SecurityGroup       types.String   `tfsdk:"security_group"`
-	SecurityGroups      types.List     `tfsdk:"security_groups"`
-	NetworkID           types.Int64    `tfsdk:"network_id"`
-	OSExternalNetworkID types.String   `tfsdk:"os_external_network_id"`
-	InstallAgent        types.Bool     `tfsdk:"install_agent"`
-	CreateUser          types.Bool     `tfsdk:"create_user"`
-	WorkflowID          types.Int64    `tfsdk:"workflow_id"`
-	ShutdownDays        types.Int64    `tfsdk:"shutdown_days"`
-	ExpireDays          types.Int64    `tfsdk:"expire_days"`
-	CreateBackup        types.Bool     `tfsdk:"create_backup"`
-	WaitForReady        types.Bool     `tfsdk:"wait_for_ready"`
-	Status              types.String   `tfsdk:"status"`
-	PrimaryIP           types.String   `tfsdk:"primary_ip"`
-	ExternalIP          types.String   `tfsdk:"external_ip"`
-	CloudID             types.Int64    `tfsdk:"cloud_id"`
-	GroupID             types.Int64    `tfsdk:"group_id"`
-	LayoutID            types.Int64    `tfsdk:"layout_id"`
-	PlanID              types.Int64    `tfsdk:"plan_id"`
-	ResourcePoolID      types.String   `tfsdk:"resource_pool_id"`
-	Timeouts            timeouts.Value `tfsdk:"timeouts"`
+	ID                   types.String   `tfsdk:"id"`
+	Name                 types.String   `tfsdk:"name"`
+	Group                types.String   `tfsdk:"group"`
+	Type                 types.String   `tfsdk:"type"`
+	Plan                 types.String   `tfsdk:"plan"`
+	ResourcePool         types.String   `tfsdk:"resource_pool"`
+	Description          types.String   `tfsdk:"description"`
+	Environment          types.String   `tfsdk:"environment"`
+	Labels               types.List     `tfsdk:"labels"`
+	LabelsAll            types.List     `tfsdk:"labels_all"`
+	Tags                 types.Map      `tfsdk:"tags"`
+	TagsAll              types.Map      `tfsdk:"tags_all"`
+	AvailabilityZone     types.String   `tfsdk:"availability_zone"`
+	SecurityGroup        types.String   `tfsdk:"security_group"`
+	SecurityGroups       types.List     `tfsdk:"security_groups"`
+	NetworkID            types.Int64    `tfsdk:"network_id"`
+	AdditionalNetworkIDs types.Set      `tfsdk:"additional_network_ids"`
+	DataVolumes          types.Set      `tfsdk:"data_volumes"`
+	FloatingIPPool       types.String   `tfsdk:"floating_ip_pool"`
+	PowerState           types.String   `tfsdk:"power_state"`
+	OSExternalNetworkID  types.String   `tfsdk:"os_external_network_id"`
+	AgentStatus          types.String   `tfsdk:"agent_status"`
+	AgentSource          types.String   `tfsdk:"agent_source"`
+	AgentVersion         types.String   `tfsdk:"agent_version"`
+	InstallAgent         types.Bool     `tfsdk:"install_agent"`
+	CreateUser           types.Bool     `tfsdk:"create_user"`
+	WorkflowID           types.Int64    `tfsdk:"workflow_id"`
+	ShutdownDays         types.Int64    `tfsdk:"shutdown_days"`
+	ExpireDays           types.Int64    `tfsdk:"expire_days"`
+	CreateBackup         types.Bool     `tfsdk:"create_backup"`
+	WaitForReady         types.Bool     `tfsdk:"wait_for_ready"`
+	Status               types.String   `tfsdk:"status"`
+	PrimaryIP            types.String   `tfsdk:"primary_ip"`
+	ExternalIP           types.String   `tfsdk:"external_ip"`
+	CloudID              types.Int64    `tfsdk:"cloud_id"`
+	GroupID              types.Int64    `tfsdk:"group_id"`
+	LayoutID             types.Int64    `tfsdk:"layout_id"`
+	PlanID               types.Int64    `tfsdk:"plan_id"`
+	ResourcePoolID       types.String   `tfsdk:"resource_pool_id"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
 func NewInstanceResource() resource.Resource {
@@ -104,7 +113,24 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace(), int64planmodifier.UseStateForUnknown()},
 				Description:   "Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.",
 			},
+			"additional_network_ids": rschema.SetAttribute{
+				Optional: true, Computed: true, ElementType: types.Int64Type, PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+				Description: "Secondary network IDs in the same project. Set at creation. Omit to preserve existing interfaces.",
+			},
+			"data_volumes": rschema.SetNestedAttribute{
+				Optional: true, Computed: true, PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+				Description: "Data disks provisioned alongside the root disk. Set at creation. Omit to preserve existing disks.",
+				NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+					"name":    rschema.StringAttribute{Required: true, Description: "Unique data disk name other than root."},
+					"size_gb": rschema.Int64Attribute{Required: true, Description: "Disk size in GiB.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
+				}},
+			},
+			"floating_ip_pool":       rschema.StringAttribute{Optional: true, Validators: []validator.String{stringvalidator.LengthAtLeast(1)}, Description: "Project floating IP pool name. Removing this detaches the managed address from the VM. Requires wait_for_ready."},
+			"power_state":            rschema.StringAttribute{Optional: true, Validators: []validator.String{stringvalidator.OneOf("running", "stopped", "suspended")}, Description: "Desired power state (running, stopped or suspended). Omit to leave power unmanaged. Requires wait_for_ready."},
 			"os_external_network_id": rschema.StringAttribute{Optional: true, PlanModifiers: replaceString, Description: "ID of the external (OpenStack) network to attach. Changing it forces a new instance."},
+			"agent_status":           rschema.StringAttribute{Computed: true, Description: "Agent installation evidence reported by MTN. Values are `installed`, `not_installed`, `not_requested`, `unverified` and `restricted`."},
+			"agent_source":           rschema.StringAttribute{Computed: true, Description: "Source of the observed agent fields (`instance`, `container` or `server`), when available."},
+			"agent_version":          rschema.StringAttribute{Computed: true, Description: "Management agent version reported by MTN, when available."},
 			"install_agent": rschema.BoolAttribute{
 				Optional: true, Computed: true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()},
@@ -206,6 +232,11 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	}
 	// Allocate state before polling. A timeout or failed build must leave
 	// Terraform with an ID it can refresh or destroy.
+	desired := plan
+	plan.setAgentObservation(client.AgentObservation{Status: "unverified"})
+	plan.FloatingIPPool = types.StringNull()
+	plan.PowerState = types.StringNull()
+	resp.Diagnostics.Append(plan.observeAttachments(ctx, instance)...)
 	setInstanceState(&plan, instance, resolved)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if resp.Diagnostics.HasError() || !plan.WaitForReady.ValueBool() {
@@ -216,6 +247,23 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Wait for MTN Cloud Instance Failed", err.Error())
 		return
 	}
+	// A named pool was already requested in the provisioning payload.
+	// Never allocate a second address if the first is not visible yet.
+	if !desired.FloatingIPPool.IsNull() {
+		if instance.ExternalIP == "" {
+			resp.Diagnostics.AddError("Floating IP not confirmed", fmt.Sprintf("Instance %d is running without a confirmed public address from pool %q. Inspect its address before retrying.", instance.ID, desired.FloatingIPPool.ValueString()))
+			return
+		}
+		plan.FloatingIPPool = desired.FloatingIPPool
+		plan.ExternalIP = types.StringValue(instance.ExternalIP)
+	}
+	instance, err = r.applyInstanceActions(ctx, instance, plan, desired)
+	if err != nil {
+		opError(&resp.Diagnostics, "Configure", "Instance", err)
+	}
+	plan = desired
+	resp.Diagnostics.Append(r.refreshAgent(ctx, &plan, instance)...)
+	resp.Diagnostics.Append(plan.observeAttachments(ctx, instance)...)
 	setInstanceState(&plan, instance, resolved)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -240,6 +288,12 @@ func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	instance, err := r.client.GetInstance(ctx, id)
 	if handleReadError(ctx, err, "Instance", &resp.State, &resp.Diagnostics) {
+		return
+	}
+	// Placement and attachments may disappear before the resource itself.
+	if !state.Name.IsNull() && client.RemovalPending(instance.Status) {
+		state.Status = types.StringValue(instance.Status)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 		return
 	}
 	resp.Diagnostics.Append(r.refreshInstance(ctx, &state, instance)...)
@@ -328,11 +382,21 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		opError(&resp.Diagnostics, "Read updated", "Instance", err)
 		return
 	}
-	if vm.Status == "failed" || vm.Status == "error" || vm.Status == "provisioning" {
+	if vm.Status == "failed" || vm.Status == "error" {
+		resp.Diagnostics.AddError("Instance update not confirmed", r.client.InstanceFailure(ctx, vm))
+		return
+	}
+	if vm.Status == "provisioning" {
 		resp.Diagnostics.AddError("Instance update not confirmed", fmt.Sprintf("Instance %d is %s. Refresh before retrying.", id, vm.Status))
 		return
 	}
+	vm, err = r.applyInstanceActions(ctx, vm, state, plan)
+	if err != nil {
+		opError(&resp.Diagnostics, "Configure", "Instance", err)
+		return
+	}
 	observed := plan
+	observed.ExternalIP = types.StringValue(vm.ExternalIP)
 	resp.Diagnostics.Append(r.refreshInstance(ctx, &observed, vm)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -364,7 +428,7 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 	if !ok {
 		return
 	}
-	if err := r.client.DeleteInstance(ctx, id); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteInstanceAndWait(ctx, id); err != nil {
 		opError(&resp.Diagnostics, "Delete", "Instance", err)
 	}
 }
@@ -394,43 +458,58 @@ func (r *instanceResource) createInput(ctx context.Context, plan instanceResourc
 	if err != nil {
 		return client.CreateInstanceInput{}, resolvedProvisioning{}, err
 	}
-	network, err := r.client.GetNetwork(ctx, id)
-	if err != nil {
-		return client.CreateInstanceInput{}, resolved, err
+	additional, volumes, diagnostics := plan.attachments(ctx)
+	if diagnostics.HasError() {
+		return client.CreateInstanceInput{}, resolved, fmt.Errorf("invalid attachments: %v", diagnostics.Errors())
 	}
-	if network.Zone.ID != resolved.CloudID || network.Group.ID != resolved.GroupID || fmt.Sprintf("pool-%d", network.ZonePool.ID) != resolved.ResourcePoolID {
-		return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d must belong to group %q, cloud %d and project %q", id, resolved.GroupName, resolved.CloudID, resolved.ResourcePoolName)
-	}
-	if network.Active != nil && !*network.Active {
-		return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d is inactive", id)
+	for _, id := range append([]int64{id}, additional...) {
+		network, err := r.client.GetNetwork(ctx, id)
+		if err != nil {
+			return client.CreateInstanceInput{}, resolved, err
+		}
+		if network.Zone.ID != resolved.CloudID || network.Group.ID != resolved.GroupID || fmt.Sprintf("pool-%d", network.ZonePool.ID) != resolved.ResourcePoolID {
+			return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d must belong to group %q, cloud %d and project %q", id, resolved.GroupName, resolved.CloudID, resolved.ResourcePoolName)
+		}
+		if network.Active != nil && !*network.Active {
+			return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d is inactive", id)
+		}
 	}
 	ids, err := r.client.ResolveInstanceGroups(ctx, resolved.CloudID, resolved.ResourcePoolID, plan.groupNames(ctx))
 	if err != nil {
 		return client.CreateInstanceInput{}, resolved, err
 	}
+	externalID := plan.OSExternalNetworkID.ValueString()
+	if !plan.FloatingIPPool.IsNull() {
+		externalID, err = r.client.ProvisioningFloatingPool(ctx, resolved.CloudID, id, resolved.ResourcePoolID, plan.FloatingIPPool.ValueString())
+		if err != nil {
+			return client.CreateInstanceInput{}, resolved, err
+		}
+	}
 	return client.CreateInstanceInput{
-		CloudID:             resolved.CloudID,
-		NetworkID:           plan.NetworkID.ValueInt64(),
-		RootVolumeBytes:     resolved.RootVolumeBytes,
-		SecurityGroupIDs:    ids,
-		Name:                plan.Name.ValueString(),
-		Type:                plan.Type.ValueString(),
-		GroupID:             resolved.GroupID,
-		LayoutID:            resolved.LayoutID,
-		PlanID:              resolved.PlanID,
-		ResourcePoolID:      resolved.ResourcePoolID,
-		Description:         plan.Description.ValueString(),
-		Environment:         plan.Environment.ValueString(),
-		Labels:              mergeLabels(r.defaults.DefaultLabels, stringList(ctx, plan.Labels)),
-		Tags:                mergeTags(r.defaults.DefaultTags, stringMap(ctx, plan.Tags)),
-		AvailabilityZone:    resolved.AvailabilityZone,
-		OSExternalNetworkID: plan.OSExternalNetworkID.ValueString(),
-		CreateUser:          plan.CreateUser.ValueBool(),
-		InstallAgent:        plan.InstallAgent.ValueBool(),
-		WorkflowID:          int64Ptr(plan.WorkflowID),
-		ShutdownDays:        int64Ptr(plan.ShutdownDays),
-		ExpireDays:          int64Ptr(plan.ExpireDays),
-		CreateBackup:        boolPtr(plan.CreateBackup),
+		CloudID:              resolved.CloudID,
+		NetworkID:            plan.NetworkID.ValueInt64(),
+		AdditionalNetworkIDs: additional,
+		DataVolumes:          volumes,
+		RootVolumeBytes:      resolved.RootVolumeBytes,
+		SecurityGroupIDs:     ids,
+		Name:                 plan.Name.ValueString(),
+		Type:                 plan.Type.ValueString(),
+		GroupID:              resolved.GroupID,
+		LayoutID:             resolved.LayoutID,
+		PlanID:               resolved.PlanID,
+		ResourcePoolID:       resolved.ResourcePoolID,
+		Description:          plan.Description.ValueString(),
+		Environment:          plan.Environment.ValueString(),
+		Labels:               mergeLabels(r.defaults.DefaultLabels, stringList(ctx, plan.Labels)),
+		Tags:                 mergeTags(r.defaults.DefaultTags, stringMap(ctx, plan.Tags)),
+		AvailabilityZone:     resolved.AvailabilityZone,
+		OSExternalNetworkID:  externalID,
+		CreateUser:           plan.CreateUser.ValueBool(),
+		InstallAgent:         plan.InstallAgent.ValueBool(),
+		WorkflowID:           int64Ptr(plan.WorkflowID),
+		ShutdownDays:         int64Ptr(plan.ShutdownDays),
+		ExpireDays:           int64Ptr(plan.ExpireDays),
+		CreateBackup:         boolPtr(plan.CreateBackup),
 	}, resolved, nil
 }
 

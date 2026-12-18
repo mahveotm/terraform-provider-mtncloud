@@ -3,7 +3,9 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
@@ -153,6 +155,10 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	input := r.networkInput(ctx, plan, resolved)
+	if len(client.PeeringLabels(input.Labels)) > 0 {
+		resp.Diagnostics.AddError("Reserved network label", "Labels starting with pcx-group: are managed by MTN Network Peering.")
+		return
+	}
 	created, err := r.client.CreateNetwork(ctx, input)
 	if err != nil {
 		opError(&resp.Diagnostics, "Create", "Network", err)
@@ -181,6 +187,12 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if handleReadError(ctx, err, "Network", &resp.State, &resp.Diagnostics) {
 		return
 	}
+	// Placement and attachments may disappear before the resource itself.
+	if !state.Name.IsNull() && client.RemovalPending(network.Status) {
+		state.Status = types.StringValue(network.Status)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
 	if err := r.placementNames(ctx, network.Group, network.ZonePool, network.Zone.ID, &state.Group, &state.ResourcePool); err != nil {
 		opError(&resp.Diagnostics, "Resolve", "Network Placement", err)
 		return
@@ -206,6 +218,7 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	state.VlanID = maybeInt64(network.VlanID)
 	setNetworkComputed(&state, network)
 	var d diag.Diagnostics
+	network.Labels = slices.DeleteFunc(network.Labels, func(label string) bool { return strings.HasPrefix(label, "pcx-group:") })
 	state.Labels, state.LabelsAll, d = observedLabels(ctx, state.Labels, state.LabelsAll, r.defaults.DefaultLabels, network.Labels)
 	resp.Diagnostics.Append(d...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -232,6 +245,16 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	input := r.networkInput(ctx, plan, resolvedNetwork{})
+	if len(client.PeeringLabels(input.Labels)) > 0 {
+		resp.Diagnostics.AddError("Reserved network label", "Labels starting with pcx-group: are managed by MTN Network Peering.")
+		return
+	}
+	current, err := r.client.GetNetwork(ctx, id)
+	if err != nil {
+		opError(&resp.Diagnostics, "Read", "Network", err)
+		return
+	}
+	input.Labels = append(input.Labels, client.PeeringLabels(current.Labels)...)
 	if _, err := r.client.UpdateNetwork(ctx, id, input); err != nil {
 		opError(&resp.Diagnostics, "Update", "Network", err)
 		return
@@ -264,7 +287,7 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if !ok {
 		return
 	}
-	if err := r.client.DeleteNetwork(ctx, id); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteNetworkAndWait(ctx, id); err != nil {
 		opError(&resp.Diagnostics, "Delete", "Network", err)
 	}
 }

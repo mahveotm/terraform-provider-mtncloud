@@ -48,18 +48,49 @@ type SecurityGroupRuleInput struct {
 	Enabled              *bool
 }
 
-func (c *Client) CreateSecurityGroup(ctx context.Context, name, description string) (*SecurityGroup, error) {
-	payload := map[string]any{"securityGroup": map[string]any{"name": name}}
-	if description != "" {
-		payload["securityGroup"].(map[string]any)["description"] = description
+type SecurityGroupInput struct {
+	Name, Description       string
+	Active                  bool
+	CloudID, ResourcePoolID int64
+}
+
+func (c *Client) CreateSecurityGroup(ctx context.Context, in SecurityGroupInput) (*SecurityGroup, error) {
+	fields := map[string]any{"name": in.Name, "active": in.Active}
+	if in.Description != "" {
+		fields["description"] = in.Description
 	}
-	var response struct {
-		SecurityGroup SecurityGroup `json:"securityGroup"`
+	if in.ResourcePoolID > 0 {
+		fields["zoneId"] = in.CloudID
+		fields["customOptions"] = map[string]any{"resourcePoolId": in.ResourcePoolID}
 	}
-	if err := c.post(ctx, "/security-groups", payload, &response); err != nil {
+	group, err := createObj[SecurityGroup](c, ctx, "/security-groups", "securityGroup", map[string]any{"securityGroup": fields})
+	if err != nil {
 		return nil, err
 	}
-	return &response.SecurityGroup, nil
+	if group.ID <= 0 {
+		return nil, fmt.Errorf("security group creation returned no valid ID")
+	}
+	return c.ensureSecurityGroupActive(ctx, group, in.Active)
+}
+
+// Some releases ignore active on create or reset it on a metadata update.
+// Return the last known group even on failure so Terraform can track its ID.
+func (c *Client) ensureSecurityGroupActive(ctx context.Context, group *SecurityGroup, active bool) (*SecurityGroup, error) {
+	if group.Active != nil && bool(*group.Active) == active {
+		return group, nil
+	}
+	path := fmt.Sprintf("/security-groups/%d", group.ID)
+	if err := c.put(ctx, path, map[string]any{"securityGroup": map[string]any{"active": active}}, nil); err != nil {
+		return group, err
+	}
+	current, err := c.GetSecurityGroup(ctx, group.ID)
+	if err != nil {
+		return group, err
+	}
+	if current.Active == nil || bool(*current.Active) != active {
+		return current, fmt.Errorf("security group %d did not confirm active=%t after update", group.ID, active)
+	}
+	return current, nil
 }
 
 func (c *Client) GetSecurityGroup(ctx context.Context, id int64) (*SecurityGroup, error) {
@@ -68,6 +99,9 @@ func (c *Client) GetSecurityGroup(ctx context.Context, id int64) (*SecurityGroup
 	}
 	if err := c.get(ctx, fmt.Sprintf("/security-groups/%d", id), nil, &response); err != nil {
 		return nil, err
+	}
+	if response.SecurityGroup.ID != id {
+		return nil, fmt.Errorf("security group response did not contain requested ID %d", id)
 	}
 	return &response.SecurityGroup, nil
 }
@@ -85,15 +119,16 @@ func (c *Client) GetSecurityGroupByName(ctx context.Context, name string) (*Secu
 	return &response.SecurityGroups[0], nil
 }
 
-func (c *Client) UpdateSecurityGroup(ctx context.Context, id int64, name, description string) (*SecurityGroup, error) {
-	payload := map[string]any{"securityGroup": map[string]any{"name": name, "description": description}}
-	var response struct {
-		SecurityGroup SecurityGroup `json:"securityGroup"`
-	}
-	if err := c.put(ctx, fmt.Sprintf("/security-groups/%d", id), payload, &response); err != nil {
+func (c *Client) UpdateSecurityGroup(ctx context.Context, id int64, in SecurityGroupInput) (*SecurityGroup, error) {
+	payload := map[string]any{"securityGroup": map[string]any{"name": in.Name, "description": in.Description, "active": in.Active}}
+	if err := c.put(ctx, fmt.Sprintf("/security-groups/%d", id), payload, nil); err != nil {
 		return nil, err
 	}
-	return &response.SecurityGroup, nil
+	group, err := c.GetSecurityGroup(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return c.ensureSecurityGroupActive(ctx, group, in.Active)
 }
 
 func (c *Client) DeleteSecurityGroup(ctx context.Context, id int64) error {

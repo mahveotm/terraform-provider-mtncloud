@@ -73,12 +73,24 @@ func TestRouterLifecycleWithMockAPI(t *testing.T) {
 				t.Errorf("router must use discovered network and subnet IDs: %s", payload.Router)
 			}
 			fmt.Fprint(w, `{"success":true,"id":42}`)
+		case "PUT /api/networks/routers/42":
+			var payload struct {
+				Router map[string]json.RawMessage `json:"networkRouter"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				t.Error(err)
+			}
+			if string(payload.Router["interfaces"]) != `{"networkSubnet":{"id":[9]}}` || string(payload.Router["enabled"]) != "false" || len(payload.Router) != 2 {
+				t.Errorf("unexpected update or unchanged gateway reset: %s", payload.Router)
+			}
+			enabled = false
+			fmt.Fprint(w, `{"success":true}`)
 		case "GET /api/networks/routers/42":
 			if deleted {
 				http.NotFound(w, r)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"networkRouter": map[string]any{"id": 42, "name": name, "enabled": enabled, "status": "available", "type": map[string]any{"id": 2, "code": "neutronRouter", "name": "Neutron Router"}, "site": map[string]any{"id": 4, "name": "group"}, "zone": map[string]any{"id": 8}, "externalNetwork": map[string]any{"id": 34}, "interfaces": []map[string]any{{"cidr": "10.1.0.0/24", "network": map[string]any{"id": 7}}}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"networkRouter": map[string]any{"id": 42, "name": name, "enabled": enabled, "status": "available", "type": map[string]any{"id": 2, "code": "neutronRouter", "name": "Neutron Router"}, "site": map[string]any{"id": 4, "name": "group"}, "zone": map[string]any{"id": 8}, "externalNetwork": map[string]any{"id": 34}, "interfaces": []map[string]any{{"cidr": nil, "network": map[string]any{"id": 7}}}}})
 		case "DELETE /api/networks/routers/42":
 			deleted = true
 			fmt.Fprint(w, `{"success":true}`)
@@ -125,6 +137,7 @@ resource "mtncloud_router" "app" {
 				resource.TestCheckTypeSetElemAttr("data.mtncloud_network.app", "subnet_ids.*", "9"),
 				resource.TestCheckResourceAttr("data.mtncloud_external_network.public", "id", "34"),
 				resource.TestCheckResourceAttr("data.mtncloud_external_networks.available", "networks.#", "4"))},
+			{Config: config("app", false), Check: resource.TestCheckResourceAttr("mtncloud_router.app", "enabled", "false")},
 			{ResourceName: "mtncloud_router.app", ImportState: true, ImportStateVerify: true},
 			{Config: strings.Replace(config("app", true), `name = "public-network-01"`, `name = "missing-network"`, 1), ExpectError: regexp.MustCompile("MTN External Network Not Found")},
 		},
