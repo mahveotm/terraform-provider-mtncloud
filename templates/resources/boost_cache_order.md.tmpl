@@ -1,0 +1,70 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Service Catalog"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+> **Preview.** MTN accepted a live order, then a price policy blocked
+> provisioning. Successful delivery, connectivity and service removal remain
+> unverified. Use a disposable project with a cleanup plan.
+
+## Example Usage
+
+{{tffile .ExampleFile }}
+
+## Before applying
+
+Look up `plan` and `valkeyVersion` with `mtncloud_catalog_options` using
+`item_code = "Valkey01"` and the same project and group. Choose a plan and
+root disk appropriate for your workload. A listed plan does not guarantee
+capacity or sufficient funds. Confirm the price and access rules in MTN Cloud.
+
+Supply the password from a secret manager through the runner environment
+during both plan and apply. Use a dedicated variable such as
+`MTN_CLOUD_BOOST_CACHE_PASSWORD_SESSIONS` for each order. Terraform stores
+the variable name. Keep the password available outside Terraform.
+
+This initial form uses one root volume and one primary network. Review MTN's
+default security groups before use. Terraform checks the live form again
+before submitting and waits up to 30 minutes for workflow completion.
+
+## Recovery and retention
+
+The inventory item ID identifies the order. Verify the actual service,
+connectivity and credentials separately. A missing inventory record can
+reflect restricted access or history retention. Terraform keeps the binding
+and reports the read failure.
+
+MTN can report `ORDERED` even when `execution_status` is `error`.
+A failed workflow raises an error during creation and a warning on refresh.
+A no-change plan only means that the tracked order matches state. Check the
+inventory and execution IDs in the diagnostic for partial resources. A
+price-policy overage is the amount above the limit. Verify the full price
+and remaining allowance separately before ordering again.
+
+If creation times out, inspect **Catalog > Inventory** before retrying.
+If Terraform marks the order as tainted, verify its ID and outcome before
+clearing the taint. If the ID is `unconfirmed`, back up state and reconcile
+the binding manually. Import a verified existing order. Never reorder
+until you have ruled out a pending order and any partially created service.
+
+To stop tracking, first apply `allow_forget = true` on the existing resource.
+Then remove the block and review the plan. **The cache remains billable.**
+Arrange service removal and verify any retained disks, backups or addresses
+directly with MTN. Terraform never deletes infrastructure by matching a name.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Use the numeric inventory item ID. Terraform checks the catalog product
+and reads workflow status. The first apply records your supplied order
+inputs locally because order history cannot verify them. Review them
+against the original order before applying.
+
+{{codefile "shell" .ImportFile }}

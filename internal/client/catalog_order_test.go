@@ -86,6 +86,39 @@ func TestCatalogExecutionFailure(t *testing.T) {
 	}
 }
 
+// Boost Cache regression with synthetic IDs and amount: the item stayed ORDERED while the
+// underlying provisioning request failed. Never copy task output to state.
+func TestCatalogPricePolicyFailure(t *testing.T) {
+	var reads atomic.Int32
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/catalog/items/91":
+			fmt.Fprint(w, `{"item":{"id":91,"status":"ORDERED","execution":{"id":92,"status":"error"}}}`)
+		case "GET /api/job-executions/92":
+			if reads.Add(1) > 1 {
+				http.Error(w, "secret", http.StatusForbidden)
+				return
+			}
+			fmt.Fprint(w, `{"jobExecution":{"id":92,"process":{"events":[
+ {"status":"success","output":"exceed price policy limits by NGN999.00"},
+ {"status":"failed","output":"secret: exceed price policy limits by NGN123,456.78","error":"API request failed with HTTP status 400."},
+ {"status":"pending"}]}}}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	})
+	defer closeServer()
+	item, err := c.WaitForCatalogExecution(t.Context(), 91)
+	if item == nil || err == nil || !strings.Contains(err.Error(), "91, execution 92") ||
+		!strings.Contains(err.Error(), "over the limit") || !strings.Contains(err.Error(), "NGN 123,456.78") ||
+		strings.Contains(err.Error(), "secret") {
+		t.Fatalf("unexpected price diagnostic: %v", err)
+	}
+	if err = c.CatalogOrderFailure(t.Context(), item); err == nil || !strings.Contains(err.Error(), "92") || !strings.Contains(err.Error(), "unavailable") || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("expected safe fallback when execution is restricted: %v", err)
+	}
+}
+
 func TestCatalogWaitInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
