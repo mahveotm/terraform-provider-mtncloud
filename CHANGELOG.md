@@ -7,7 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Upgrade notes
+
+- Existing orders remain protected. Only newly verified MySQL and Boost
+  Cache orders with a structured creation link support optional VM removal.
+  Apply the exact original VM ID as `delete_instance_id` separately. Destroy
+  then permanently removes the VM and can remove its disks. MTN keeps
+  the inventory receipt. Imports never authorize VM removal.
+- For existing VM settings, omit fields to relinquish control without
+  undoing changes. Use an empty `floating_ip_pool` to explicitly release
+  an address previously attached by this resource. Back up disks first.
+
 ### Added
+
+- Pin verified creation IDs and expose `instance_id` on verified running
+  catalog VMs. Check the workflow, placement and identity before removal.
+- Extend `mtncloud_instance_settings` with plan changes, security groups,
+  disk addition and growth, managed floating addresses, a restart trigger
+  and a configurable timeout. Apply disruptive changes separately on a
+  running single-server VM.
+- Add 16 data sources covering groups, security groups, subnets, instance
+  floating addresses, virtual images, datastores, storage volumes and types,
+  private load balancers, key pairs, users, workflows and tasks. Add the
+  provider project alias and optional cloud ID for scoped discovery.
+- Document imports for all 38 resources and add five guides covering
+  setup, imports, networking, lifecycle verification and recovery.
+- Add `make acceptance` and a manual or opt-in scheduled live workflow
+  for four catalog form checks and a disposable monitoring group.
 
 - Preview standalone PostgreSQL and MariaDB orders with
   `mtncloud_postgresql_order` and `mtncloud_mariadb_order`. Choose a version
@@ -392,7 +420,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...v0.3.0
