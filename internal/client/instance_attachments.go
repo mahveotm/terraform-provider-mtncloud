@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 )
@@ -119,6 +120,17 @@ func (d attachmentDetails) additions(planID int64, before, after InstanceAttachm
 }
 
 func (c *Client) AddInstanceAttachments(ctx context.Context, id, planID int64, before, after InstanceAttachments) error {
+	check := func() error {
+		vm, err := c.getInstance(ctx, id)
+		if err != nil {
+			return err
+		}
+		pl, err := c.placementPolicy.instance(vm)
+		if err != nil {
+			return err
+		}
+		return c.verifyNetworks(ctx, pl, after.Primary, after.Networks)
+	}
 	var response struct{ Instance attachmentDetails }
 	path := fmt.Sprintf("/instances/%d", id)
 	if err := c.get(ctx, path, map[string]string{"details": "true"}, &response); err != nil {
@@ -131,7 +143,7 @@ func (c *Client) AddInstanceAttachments(ctx context.Context, id, planID int64, b
 	if err != nil {
 		return err
 	}
-	if err := c.put(ctx, path+"/resize", payload, nil); err != nil {
+	if err := c.doChecked(ctx, http.MethodPut, path+"/resize", nil, payload, nil, check); err != nil {
 		return err
 	}
 	for {

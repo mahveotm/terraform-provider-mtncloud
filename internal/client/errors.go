@@ -1,6 +1,21 @@
 package client
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Direct VM refusals and failed catalog jobs can echo the request. Only
+// expose a recognized currency and the amount over the limit.
+var priceOverage = regexp.MustCompile(`(?i)\bexceed(?:s|ed)?\s+price\s+policy\s+limits?\s+by\s+(NGN|USD)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})\b`)
+
+func pricePolicyMessage(text string) string {
+	if match := priceOverage.FindStringSubmatch(text); match != nil {
+		return fmt.Sprintf("MTN reports %s %s over the limit set by the price policy. The service price is unknown. Check for partial resources and resolve the spending limit before retrying.", strings.ToUpper(match[1]), match[2])
+	}
+	return ""
+}
 
 type APIError struct {
 	StatusCode int

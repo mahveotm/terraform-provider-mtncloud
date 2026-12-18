@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,13 +25,16 @@ const DefaultURL = "https://console.cloud.mtn.ng"
 const DefaultMaxRetries = 3
 
 type Config struct {
-	URL       string
-	Token     string
-	TokenFile string
-	Username  string
-	Password  string
-	Timeout   time.Duration
-	Insecure  bool
+	URL                 string
+	Token               string
+	TokenFile           string
+	Username            string
+	Password            string
+	Timeout             time.Duration
+	Insecure            bool
+	ExpectedTenantID    int64
+	AllowedPrincipalIDs []int64
+	PlacementPolicy     *PlacementPolicy
 	// MaxRetries is the number of retries for transient failures (429/5xx,
 	// network errors). When zero, DefaultMaxRetries is used; use a negative
 	// value to disable retries.
@@ -38,25 +42,30 @@ type Config struct {
 }
 
 type Client struct {
-	recovery   *recoveryGuard
-	lbTaskID   *atomic.Int64
-	lbWrites   chan struct{}
-	powerGate  chan struct{}
-	baseURL    string
-	apiURL     string
-	token      string
-	tokenFile  string
-	authGate   chan struct{}
-	username   string
-	password   string
-	httpClient *http.Client
-	maxRetries int
+	recovery            *recoveryGuard
+	powerGate           chan struct{}
+	lbTaskID            *atomic.Int64
+	lbWrites            chan struct{}
+	baseURL             string
+	apiURL              string
+	session             *authSession
+	tokenFile           string
+	expectedTenantID    int64
+	allowedPrincipalIDs []int64
+	placementPolicy     *PlacementPolicy
+	username            string
+	password            string
+	httpClient          *http.Client
+	maxRetries          int
 }
 
 func New(config Config) (*Client, error) {
 	baseURL := strings.TrimRight(config.URL, "/")
 	if baseURL == "" {
 		baseURL = DefaultURL
+	}
+	if err := config.validateIdentity(baseURL); err != nil {
+		return nil, err
 	}
 	timeout := config.Timeout
 	if timeout == 0 {
@@ -76,17 +85,19 @@ func New(config Config) (*Client, error) {
 	}
 
 	return &Client{
-		lbTaskID:  new(atomic.Int64),
-		lbWrites:  make(chan struct{}, 1),
-		powerGate: make(chan struct{}, 1),
-		recovery:  &recoveryGuard{pending: map[int64]bool{}},
-		baseURL:   baseURL,
-		apiURL:    baseURL + "/api",
-		token:     config.Token,
-		tokenFile: config.TokenFile,
-		authGate:  make(chan struct{}, 1),
-		username:  config.Username,
-		password:  config.Password,
+		recovery:            &recoveryGuard{pending: map[int64]bool{}},
+		powerGate:           make(chan struct{}, 1),
+		lbTaskID:            new(atomic.Int64),
+		lbWrites:            make(chan struct{}, 1),
+		baseURL:             baseURL,
+		apiURL:              baseURL + "/api",
+		session:             &authSession{gate: make(chan struct{}, 1), token: config.Token},
+		tokenFile:           config.TokenFile,
+		expectedTenantID:    config.ExpectedTenantID,
+		allowedPrincipalIDs: slices.Clone(config.AllowedPrincipalIDs),
+		placementPolicy:     config.PlacementPolicy,
+		username:            config.Username,
+		password:            config.Password,
 		httpClient: &http.Client{
 			// Never replay a write after a redirected response or forward credentials.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -97,19 +108,38 @@ func New(config Config) (*Client, error) {
 	}, nil
 }
 
+// Catalog submissions copy Client to override the retry budget. Keep mutable
+// credentials and verification state behind the same gate across all copies.
+type authSession struct {
+	gate     chan struct{}
+	token    string
+	verified bool
+	tenantID int64
+}
+
 // Concurrent requests share one login. Refresh only the rejected credential,
 // so a late 401 cannot discard a newer token. Waiters can cancel independently.
 func (c *Client) accessToken(ctx context.Context, rejected string) (string, error) {
+	s := c.session
 	select {
-	case c.authGate <- struct{}{}:
-		defer func() { <-c.authGate }()
+	case s.gate <- struct{}{}:
+		defer func() { <-s.gate }()
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-	if rejected != "" && c.token == rejected {
-		c.token = ""
+	if rejected != "" && s.token == rejected {
+		s.token = ""
+		s.verified = false
 	}
-	if c.token == "" && c.tokenFile != "" {
+	if s.verified {
+		return s.token, nil
+	}
+	if c.placementPolicy != nil {
+		if err := c.placementPolicy.validate(c.baseURL); err != nil {
+			return "", err
+		}
+	}
+	if s.token == "" && c.tokenFile != "" {
 		const limit = 64 << 10
 		info, err := os.Stat(c.tokenFile)
 		if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
@@ -128,16 +158,26 @@ func (c *Client) accessToken(ctx context.Context, rejected string) (string, erro
 		if value == "" || strings.ContainsAny(value, " \t\r\n") {
 			return "", fmt.Errorf("expected one nonempty token in MTN Cloud token file")
 		}
-		c.token = value
+		s.token = value
 	}
 	if err := c.login(ctx); err != nil {
 		return "", err
 	}
-	return c.token, nil
+	if c.guarded() {
+		if err := c.checkIdentity(ctx); err != nil {
+			// Pick up a corrected file or reauthenticate on the next request.
+			if c.tokenFile != "" || c.username != "" {
+				s.token = ""
+			}
+			return "", err
+		}
+	}
+	s.verified = true
+	return s.token, nil
 }
 
 func (c *Client) login(ctx context.Context) error {
-	if c.token != "" {
+	if c.session.token != "" {
 		return nil
 	}
 	if c.username == "" || c.password == "" {
@@ -167,19 +207,29 @@ func (c *Client) login(ctx context.Context) error {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		if c.guarded() {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("MTN Cloud login request failed")
+		}
 		return err
 	}
 	defer resp.Body.Close()
 
-	var body map[string]any
+	var body struct {
+		AccessToken string `json:"access_token"`
+	}
 	if err := decodeResponse(resp, &body); err != nil {
+		if c.guarded() {
+			return fmt.Errorf("MTN Cloud login failed (HTTP %d)", resp.StatusCode)
+		}
 		return err
 	}
-	token, _ := body["access_token"].(string)
-	if token == "" {
-		return &APIError{StatusCode: resp.StatusCode, Message: "authentication response did not include access_token", Body: body}
+	if body.AccessToken == "" {
+		return &APIError{StatusCode: resp.StatusCode, Message: "authentication response did not include access_token"}
 	}
-	c.token = token
+	c.session.token = body.AccessToken
 	return nil
 }
 
@@ -201,6 +251,12 @@ func (c *Client) delete(ctx context.Context, path string, query map[string]strin
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query map[string]string, payload any, out any) error {
+	return c.doChecked(ctx, method, path, query, payload, out, nil)
+}
+
+// check is the typed destination check for writes that add new placements.
+// Run it inside the retry loop, never just when constructing a payload.
+func (c *Client) doChecked(ctx context.Context, method, path string, query map[string]string, payload, out any, check func() error) error {
 	token, err := c.accessToken(ctx, "")
 	if err != nil {
 		// A 404 from the token endpoint cannot confirm a missing resource.
@@ -238,6 +294,17 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 			}
 		}
 
+		// A target can change during a rate-limit delay or token refresh.
+		// Refresh the evidence on every attempt, including DELETE retries.
+		if c.placementPolicy != nil && method != http.MethodGet {
+			if err := c.checkPlacementWrite(ctx, method, path, check); err != nil {
+				return err
+			}
+			token, err = c.accessToken(ctx, "")
+			if err != nil {
+				return fmt.Errorf("verify MTN Cloud session: %w", err)
+			}
+		}
 		var body io.Reader
 		if payloadBytes != nil {
 			body = bytes.NewReader(payloadBytes)
@@ -253,6 +320,11 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 			req.Header.Set("Content-Type", "application/json")
 		}
 
+		if c.placementPolicy != nil {
+			if err := c.placementPolicy.validate(c.baseURL); err != nil {
+				return err
+			}
+		}
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
 			// Network/transport error: retry only idempotent reads.
@@ -278,7 +350,7 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 			continue
 		}
 		if attempt < c.maxRetries && shouldRetry(method, resp.StatusCode) {
-			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+			retryAfter = c.retryDelayHint(resp)
 			_ = resp.Body.Close()
 			continue
 		}
@@ -286,6 +358,18 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 		defer resp.Body.Close()
 		return decodeResponse(resp, out)
 	}
+}
+
+// The MTN console can throttle the whole tenant, including /whoami, for
+// longer than our short backoff. A guarded operation makes several reads
+// to verify one write. Wait a rate-limit window when no hint is provided,
+// just as the instance and deletion pollers do. Keep legacy retries intact.
+func (c *Client) retryDelayHint(resp *http.Response) time.Duration {
+	hint := resp.Header.Get("Retry-After")
+	if resp.StatusCode == http.StatusTooManyRequests && c.guarded() && hint == "" {
+		return time.Minute
+	}
+	return parseRetryAfter(hint)
 }
 
 // shouldRetry reports whether a response status warrants a retry. 429 is always
@@ -382,9 +466,18 @@ func decodeResponse(resp *http.Response, out any) error {
 }
 
 func extractMessage(body map[string]any) string {
+	fields, _ := body["errors"].(map[string]any)
+	if policy, ok := fields["policyErrorMessage"].(string); ok {
+		if message := pricePolicyMessage(policy); message != "" {
+			return message
+		}
+		if strings.Contains(strings.ToLower(policy), "price policy") {
+			return "MTN rejected the request under a price policy. Check for partial resources and review the spending limit before retrying."
+		}
+	}
 	for _, key := range []string{"message", "msg", "error", "error_description"} {
 		if value, ok := body[key].(string); ok && value != "" {
-			if fields, ok := body["errors"].(map[string]any); ok && len(fields) > 0 {
+			if len(fields) > 0 {
 				return fmt.Sprintf("%s (%v)", value, fields)
 			}
 			return value

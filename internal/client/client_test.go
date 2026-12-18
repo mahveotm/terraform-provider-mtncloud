@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -195,6 +196,22 @@ func TestMutationRefusedWithHTTP200(t *testing.T) {
 	}
 }
 
+func TestPricePolicyRefusalOmitsEchoedFields(t *testing.T) {
+	w := httptest.NewRecorder()
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.WriteString(`{"msg":"refused","errors":{"policyErrorMessage":"Requested resources will exceed price policy limits by NGN12,345.67","servicePlan":"private"}}`)
+	resp := w.Result()
+	defer resp.Body.Close()
+	err := decodeResponse(resp, nil)
+	if err == nil || !strings.Contains(err.Error(), "NGN 12,345.67") || !strings.Contains(err.Error(), "over the limit") || strings.Contains(err.Error(), "private") {
+		t.Fatalf("unexpected price refusal: %v", err)
+	}
+	message := extractMessage(map[string]any{"errors": map[string]any{"policyErrorMessage": "Price policy refused private request"}})
+	if !strings.Contains(message, "price policy") || strings.Contains(message, "private") {
+		t.Fatalf("unexpected price refusal without an amount: %s", message)
+	}
+}
+
 func TestForbiddenDiagnostics(t *testing.T) {
 	for _, tc := range []struct {
 		kind                  ForbiddenKind
@@ -285,5 +302,55 @@ func TestRotatedToken(t *testing.T) {
 	}
 	if err := c.get(t.Context(), "/whoami", nil, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRotatedTokenCannotReplayWriteInAnotherTenant(t *testing.T) {
+	file := t.TempDir() + "/token"
+	if err := os.WriteFile(file, []byte("first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var writes, checks atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/whoami" {
+			// A throttled renewal must retry identity, never the pending write.
+			if checks.Add(1) == 2 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			tenant := 41
+			if r.Header.Get("Authorization") != "Bearer first" {
+				tenant = 42
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{
+				"id": 9, "account": map[string]int{"id": tenant}, "linuxPassword": "reflected",
+			}})
+			return
+		}
+		writes.Add(1)
+		if err := os.WriteFile(file, []byte("other"), 0600); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	c, err := New(Config{URL: srv.URL, TokenFile: file, ExpectedTenantID: 41, AllowedPrincipalIDs: []int64{9}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.httpClient.Transport = srv.Client().Transport
+	if err := c.VerifyIdentity(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// A failed renewal must not publish an unchecked token to the next caller.
+	for range 2 {
+		err := c.DeleteInstance(t.Context(), 7)
+		if err == nil || !strings.Contains(err.Error(), "expected_tenant_id") || strings.Contains(err.Error(), "reflected") {
+			t.Fatalf("unexpected identity result: %v", err)
+		}
+	}
+	if writes.Load() != 1 {
+		t.Fatalf("expected only the original refused write, got %d", writes.Load())
 	}
 }
