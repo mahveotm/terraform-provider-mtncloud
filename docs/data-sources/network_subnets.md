@@ -13,8 +13,18 @@ Lists visible network subnets by identifier. Only explicit filters apply.
 ## Example Usage
 
 ```terraform
+# Select a network directly.
 data "mtncloud_network_subnets" "example" {
   network_id = 123
+}
+
+# Resolve a project within the provider group.
+data "mtncloud_network_subnets" "app" {
+  resource_pool = "pool-208"
+}
+
+output "network_by_subnet_id" {
+  value = { for s in data.mtncloud_network_subnets.app.network_subnets : s.id => s.network_id }
 }
 ```
 
@@ -25,6 +35,9 @@ data "mtncloud_network_subnets" "example" {
 
 - `exact_name` (String) Exact case-sensitive name filter.
 - `network_id` (Number) Only return subnets of this network.
+- `resource_pool` (String) Project name or code resolved within the provider group and cloud.
+- `resource_pool_id` (Number) Only return entries with a verified location in this numeric project ID.
+- `use_provider_project` (Boolean) Use the provider group and project defaults. Choose at most one project filter. Without a filter the inventory remains tenant-wide.
 
 ### Read-Only
 
@@ -35,7 +48,10 @@ data "mtncloud_network_subnets" "example" {
 
 Read-Only:
 
+- `active` (Boolean) Whether the subnet is active.
 - `cidr` (String) Subnet CIDR.
+- `dhcp_server` (Boolean) Whether DHCP is enabled.
 - `id` (String) MTN identifier. For floating addresses this identifies the instance.
 - `name` (String) Display name, username for users, or instance name for addresses.
+- `network_id` (Number) Parent network ID.
 - `status` (String) Reported status when available.

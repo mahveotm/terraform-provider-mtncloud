@@ -12,6 +12,9 @@ import (
 type Reference struct {
 	ID, Name, Status, CIDR, Address string
 	NetworkID                       int64
+	ExternalID                      string
+	Active, DHCPServer              *Flag
+	CloudIDs                        []int64
 }
 
 var referenceRoutes = map[string][2]string{
@@ -29,7 +32,12 @@ var referenceRoutes = map[string][2]string{
 	"workflows":            {"/task-sets", "taskSets"},
 }
 
-func (c *Client) References(ctx context.Context, kind string, network, pool int64) ([]Reference, error) {
+type ReferenceScope struct {
+	NetworkID, PoolID, CloudID int64
+}
+
+func (c *Client) References(ctx context.Context, kind string, scope ReferenceScope) ([]Reference, error) {
+	network, pool := scope.NetworkID, scope.PoolID
 	var out []Reference
 	switch kind {
 	case "load_balancers":
@@ -81,32 +89,53 @@ func (c *Client) References(ctx context.Context, kind string, network, pool int6
 		Name, Username, CIDR string
 		Status               json.RawMessage
 		Network              ObjectRef
-		Locations            []struct{ ZonePool ObjectRef }
+		Locations            []struct {
+			ZonePool, Zone     ObjectRef
+			Status, ExternalID string
+		}
+		Active, DHCPServer *Flag
+		Zones              []ZoneRef
+		CloudIDs           []int64
 	}
 	rows, err := inventoryPages(c, ctx, route[0], route[1], func(r *row) int64 { return r.ID }, map[string]string{"direction": "asc"})
 	if err != nil {
 		return nil, err
 	}
+	var scopedNetworks map[int64]bool
+	if kind == "network_subnets" && pool > 0 {
+		networks, err := inventoryPages(c, ctx, "/networks", "networks", func(n *Network) int64 { return n.ID }, map[string]string{"direction": "asc"})
+		if err != nil {
+			return nil, err
+		}
+		scopedNetworks = map[int64]bool{}
+		for _, n := range networks {
+			if network > 0 && n.ID != network {
+				continue
+			}
+			if n.ZonePool.ID == 0 || (scope.CloudID > 0 && n.Zone.ID == 0) {
+				detail, err := c.GetNetwork(ctx, n.ID)
+				if err != nil {
+					return nil, err
+				}
+				n = *detail
+			}
+			if n.ZonePool.ID == pool && (scope.CloudID == 0 || n.Zone.ID == scope.CloudID) {
+				scopedNetworks[n.ID] = true
+			}
+		}
+	}
 	for _, v := range rows {
 		if kind == "users" {
 			v.Name = v.Username
 		}
-		if network > 0 && v.Network.ID <= 0 {
+		if (network > 0 || scopedNetworks != nil) && v.Network.ID <= 0 {
 			return nil, fmt.Errorf("subnet missing network scope")
 		}
 		if network > 0 && v.Network.ID != network {
 			continue
 		}
-		if pool > 0 {
-			match := false
-			for _, loc := range v.Locations {
-				if loc.ZonePool.ID == pool {
-					match = true
-				}
-			}
-			if !match {
-				continue
-			}
+		if scopedNetworks != nil && !scopedNetworks[v.Network.ID] {
+			continue
 		}
 		var status string
 		if len(v.Status) > 0 && json.Unmarshal(v.Status, &status) != nil {
@@ -116,7 +145,30 @@ func (c *Client) References(ctx context.Context, kind string, network, pool int6
 			}
 			status = ref.Name
 		}
-		out = append(out, Reference{ID: strconv.FormatInt(v.ID, 10), Name: v.Name, Status: status, CIDR: v.CIDR, NetworkID: v.Network.ID})
+		ref := Reference{ID: strconv.FormatInt(v.ID, 10), Name: v.Name, Status: status, CIDR: v.CIDR, NetworkID: v.Network.ID, Active: v.Active, DHCPServer: v.DHCPServer}
+		switch kind {
+		case "groups":
+			g := Group{CloudIDs: v.CloudIDs, Zones: v.Zones}
+			g.normalize()
+			ref.CloudIDs = g.CloudIDs
+		case "security_groups":
+			// The cloud UUID belongs to a placement. Never pick one arbitrarily.
+			matches := 0
+			for _, l := range v.Locations {
+				if pool > 0 && l.ZonePool.ID != pool || scope.CloudID > 0 && l.Zone.ID != scope.CloudID {
+					continue
+				}
+				matches++
+				ref.ExternalID, ref.Status = l.ExternalID, l.Status
+			}
+			if pool > 0 && matches == 0 {
+				continue
+			}
+			if matches != 1 {
+				ref.ExternalID, ref.Status = "", ""
+			}
+		}
+		out = append(out, ref)
 	}
 	return out, nil
 }

@@ -202,22 +202,9 @@ func (d *discoverySource) Read(ctx context.Context, req datasource.ReadRequest, 
 
 func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]inventoryRow, error) {
 	var rows []inventoryRow
-	var group *client.Group
-	if f.group != "" {
-		var err error
-		group, err = d.client.GetGroupByName(ctx, f.group)
-		if err != nil {
-			return nil, err
-		}
-		if d.defaults != nil && d.defaults.CloudID > 0 {
-			if !slices.Contains(group.CloudIDs, d.defaults.CloudID) {
-				return nil, fmt.Errorf("provider cloud is not in the selected group")
-			}
-			group.CloudIDs = []int64{d.defaults.CloudID}
-		}
-		if group.Name != f.group || group.ID <= 0 {
-			return nil, fmt.Errorf("cannot resolve group %q", f.group)
-		}
+	group, err := d.discoveryGroup(ctx, f.group)
+	if err != nil {
+		return nil, err
 	}
 	if d.kind == "project" || d.kind == "projects" || d.kind == "plans" {
 		if group == nil || len(group.CloudIDs) == 0 {
@@ -238,24 +225,11 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 	}
 	var poolCode string
 	if f.pool != "" {
-		if group == nil || len(group.CloudIDs) != 1 {
-			return nil, fmt.Errorf("resource_pool requires a group with one cloud")
-		}
-		pools, err := d.client.ListResourcePools(ctx, group.CloudIDs[0], group.ID)
+		pool, err := d.discoveryPool(ctx, group, f.pool)
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range pools {
-			if p.Name == f.pool || p.ProvisioningCode() == f.pool {
-				if poolCode != "" {
-					return nil, fmt.Errorf("ambiguous project %q, use a unique pool code", f.pool)
-				}
-				poolCode = p.ProvisioningCode()
-			}
-		}
-		if poolCode == "" {
-			return nil, fmt.Errorf("project %q not found", f.pool)
-		}
+		poolCode = pool.ProvisioningCode()
 	}
 	switch d.kind {
 	case "plans":
@@ -406,4 +380,47 @@ func (d *discoverySource) routerInventory(ctx context.Context, scopedIDs map[int
 		}})
 	}
 	return rows, nil
+}
+
+func (d *dataSourceBase) discoveryGroup(ctx context.Context, name string) (*client.Group, error) {
+	var group *client.Group
+	if name != "" {
+		var err error
+		group, err = d.client.GetGroupByName(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		if d.defaults != nil && d.defaults.CloudID > 0 {
+			if !slices.Contains(group.CloudIDs, d.defaults.CloudID) {
+				return nil, fmt.Errorf("provider cloud is not in the selected group")
+			}
+			group.CloudIDs = []int64{d.defaults.CloudID}
+		}
+		if group.Name != name || group.ID <= 0 {
+			return nil, fmt.Errorf("cannot resolve group %q", name)
+		}
+	}
+	return group, nil
+}
+func (d *dataSourceBase) discoveryPool(ctx context.Context, group *client.Group, name string) (*client.ResourcePool, error) {
+	if group == nil || len(group.CloudIDs) != 1 || group.CloudIDs[0] <= 0 {
+		return nil, fmt.Errorf("resource_pool requires a group with one cloud")
+	}
+	pools, err := d.client.ListResourcePools(ctx, group.CloudIDs[0], group.ID)
+	if err != nil {
+		return nil, err
+	}
+	var match *client.ResourcePool
+	for i, p := range pools {
+		if p.Name == name || p.ProvisioningCode() == name {
+			if match != nil {
+				return nil, fmt.Errorf("ambiguous project %q, use a unique pool code", name)
+			}
+			match = &pools[i]
+		}
+	}
+	if match == nil || match.ID <= 0 {
+		return nil, fmt.Errorf("project %q not found", name)
+	}
+	return match, nil
 }

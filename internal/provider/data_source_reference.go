@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 type referenceSource struct {
@@ -25,13 +26,26 @@ func (d *referenceSource) Metadata(_ context.Context, r datasource.MetadataReque
 	out.TypeName = r.ProviderTypeName + "_" + d.kind
 }
 func (d *referenceSource) single() bool { return !strings.HasSuffix(d.kind, "s") }
+func (d *referenceSource) projectFilter() bool {
+	return d.kind == "security_groups" || d.kind == "network_subnets"
+}
 func (d *referenceSource) fields() map[string]schema.Attribute {
 	fields := map[string]schema.Attribute{
 		"id":   schema.StringAttribute{Computed: true, Description: "MTN identifier. For floating addresses this identifies the instance."},
 		"name": schema.StringAttribute{Computed: true, Description: "Display name, username for users, or instance name for addresses."},
 	}
 	switch d.kind {
+	case "groups":
+		fields["cloud_ids"] = schema.ListAttribute{Computed: true, ElementType: types.Int64Type, Description: "Associated cloud IDs, sorted numerically."}
+	case "security_groups":
+		fields["external_id"] = schema.StringAttribute{Computed: true, Description: "Cloud UUID when exactly one location matches."}
+		fields["status"] = schema.StringAttribute{Computed: true, Description: "Status when exactly one location matches."}
 	case "network_subnet", "network_subnets":
+		if d.kind == "network_subnets" {
+			fields["network_id"] = schema.Int64Attribute{Computed: true, Description: "Parent network ID."}
+			fields["active"] = schema.BoolAttribute{Computed: true, Description: "Whether the subnet is active."}
+			fields["dhcp_server"] = schema.BoolAttribute{Computed: true, Description: "Whether DHCP is enabled."}
+		}
 		fields["cidr"] = schema.StringAttribute{Computed: true, Description: "Subnet CIDR."}
 	case "floating_ips", "load_balancer", "load_balancers":
 		fields["address"] = schema.StringAttribute{Computed: true, Description: "Reported external IP or load balancer VIP."}
@@ -63,8 +77,10 @@ func (d *referenceSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	if strings.HasPrefix(d.kind, "network_subnet") {
 		a["network_id"] = schema.Int64Attribute{Optional: true, Description: "Only return subnets of this network."}
 	}
-	if d.kind == "security_groups" {
-		a["resource_pool_id"] = schema.Int64Attribute{Optional: true, Description: "Include only groups with a confirmed location in this project."}
+	if d.projectFilter() {
+		a["resource_pool_id"] = schema.Int64Attribute{Optional: true, Description: "Only return entries with a verified location in this numeric project ID."}
+		a["resource_pool"] = schema.StringAttribute{Optional: true, Description: "Project name or code resolved within the provider group and cloud."}
+		a["use_provider_project"] = schema.BoolAttribute{Optional: true, Description: "Use the provider group and project defaults. Choose at most one project filter. Without a filter the inventory remains tenant-wide."}
 	}
 	out.Schema = schema.Schema{Attributes: a, Description: desc}
 }
@@ -84,8 +100,12 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 	if strings.HasPrefix(d.kind, "load_balancer") || strings.HasPrefix(d.kind, "network_subnet") {
 		get("network_id", &network)
 	}
-	if d.kind == "security_groups" {
+	var project types.String
+	var defaults types.Bool
+	if d.projectFilter() {
 		get("resource_pool_id", &pool)
+		get("resource_pool", &project)
+		get("use_provider_project", &defaults)
 	}
 	if out.Diagnostics.HasError() {
 		return
@@ -98,7 +118,33 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 	if d.single() {
 		kind += "s"
 	}
-	rows, err := d.client.References(ctx, kind, network.ValueInt64(), pool.ValueInt64())
+	scope := client.ReferenceScope{NetworkID: network.ValueInt64(), PoolID: pool.ValueInt64()}
+	if !project.IsNull() || defaults.ValueBool() {
+		if !pool.IsNull() || (!project.IsNull() && defaults.ValueBool()) {
+			out.Diagnostics.AddError("Conflicting project filters", "Select only one of resource_pool, resource_pool_id or use_provider_project.")
+			return
+		}
+		selected := project.ValueString()
+		if defaults.ValueBool() {
+			selected = d.defaults.ResourcePool
+		}
+		if selected == "" || d.defaults.Group == "" {
+			out.Diagnostics.AddError("Missing project scope", "Set the provider group and a nonempty project name or code.")
+			return
+		}
+		group, err := d.discoveryGroup(ctx, d.defaults.Group)
+		if err != nil {
+			out.Diagnostics.AddError("Resolve group", err.Error())
+			return
+		}
+		resolved, err := d.discoveryPool(ctx, group, selected)
+		if err != nil {
+			out.Diagnostics.AddError("Resolve project", err.Error())
+			return
+		}
+		scope.CloudID, scope.PoolID = group.CloudIDs[0], resolved.ID
+	}
+	rows, err := d.client.References(ctx, kind, scope)
 	if err != nil {
 		out.Diagnostics.AddError("Read "+kind+" failed", "MTN did not return a complete, verifiable inventory. Check permissions, scope and API availability.")
 		return
@@ -106,7 +152,7 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 	fields := d.fields()
 	objTypes := map[string]attr.Type{}
 	for k := range fields {
-		objTypes[k] = types.StringType
+		objTypes[k] = fields[k].GetType()
 	}
 	var entries []attr.Value
 	for _, v := range rows {
@@ -114,6 +160,19 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 			continue
 		}
 		data := map[string]attr.Value{"id": types.StringValue(v.ID), "name": types.StringValue(v.Name)}
+		switch d.kind {
+		case "groups":
+			slices.Sort(v.CloudIDs)
+			ids, diags := types.ListValueFrom(ctx, types.Int64Type, append([]int64{}, v.CloudIDs...))
+			out.Diagnostics.Append(diags...)
+			data["cloud_ids"] = ids
+		case "security_groups":
+			data["external_id"] = optionalString(v.ExternalID)
+		case "network_subnets":
+			data["network_id"] = int64ValueOrNull(v.NetworkID)
+			data["active"] = maybeBool(v.Active)
+			data["dhcp_server"] = maybeBool(v.DHCPServer)
+		}
 		for k, s := range map[string]string{"status": v.Status, "cidr": v.CIDR, "address": v.Address} {
 			if fields[k] != nil {
 				data[k] = optionalString(s)

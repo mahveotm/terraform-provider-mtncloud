@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write-only `database_password_wo` and `admin_password_wo` arguments.
   Runner environment variables remain supported. Changing a password
   input does not rotate credentials.
+- Discover cloud IDs with `mtncloud_groups`. Scope `mtncloud_security_groups`
+  and `mtncloud_network_subnets` to a project by name, code or explicit
+  provider opt-in. Read security group location UUIDs and subnet network
+  IDs, DHCP settings and activation status.
 
 ### Fixed
 
