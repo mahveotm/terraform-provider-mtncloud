@@ -14,11 +14,45 @@ import (
 )
 
 func TestBoostCacheOrderWithMockAPI(t *testing.T) {
-	const addr = "mtncloud_boost_cache_order.test"
+	testVMOrder(t, false)
+}
+
+func TestMySQLOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, true)
+}
+
+func testVMOrder(t *testing.T, mysql bool) {
+	kind, code, versionKey := "mtncloud_boost_cache_order", "Valkey01", "valkeyVersion"
+	fields := `{"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}`
+	args := `valkey_version = "9.1.4"
+ admin_username = "cacheadmin"
+ admin_password_env = "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"`
+	envKey, env := "admin_password_env", "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"
+	ignore := []string{"valkey_version", "admin_username"}
+	if mysql {
+		kind, code, versionKey = "mtncloud_mysql_order", "MySQLINST01", "mysqlVersion"
+		fields = `{"fieldName":"dbName","type":"text"},{"fieldName":"dbUsername","type":"text"},
+ {"fieldName":"dbPassword","type":"password"},{"fieldName":"hostCIDRs","type":"textarea","required":true,"defaultValue":"0.0.0.0/0"},
+ {"fieldName":"makeUserDbOwner","type":"checkbox"},{"fieldName":"requireSSL","type":"checkbox"},
+ {"fieldName":"useHostSSL","type":"checkbox"},{"fieldName":"autoSecurityUpdates","type":"checkbox"},
+ {"fieldName":"passwordExpiryDays","type":"number"},{"fieldName":"securitygroups","type":"secGroup"}`
+		args = `mysql_version = "8.4 LTS"
+ database_name = "orders"
+ database_user = "app"
+ database_password_env = "MTN_CLOUD_MYSQL_PASSWORD_TEST"
+ user_owns_database = true
+ allowed_cidrs = ["10.1.0.2/32", "10.0.0.0/24"]
+ password_expiry_days = 0
+ security_groups = ["app"]
+ data_volume_sizes_gb = [40]`
+		envKey, env = "database_password_env", "MTN_CLOUD_MYSQL_PASSWORD_TEST"
+		ignore = []string{"mysql_version", "database_name", "database_user", "user_owns_database", "allowed_cidrs", "password_expiry_days", "security_groups", "data_volume_sizes_gb", "require_ssl", "use_host_ssl", "auto_security_updates"}
+	}
+	addr := kind + ".test"
 	const secret = "Synthetic-Password-42!"
 	t.Setenv("MTN_CLOUD_USERNAME", "")
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
-	t.Setenv("MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST", secret)
+	t.Setenv(env, secret)
 	var posts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -35,20 +69,24 @@ func TestBoostCacheOrderWithMockAPI(t *testing.T) {
 		case "GET /api/networks/10":
 			fmt.Fprint(w, `{"network":{"id":10,"site":{"id":1},"zone":{"id":2},"zonePool":{"id":6},"active":true}}`)
 		case "GET /api/catalog-item-types":
-			fmt.Fprint(w, `{"catalogItemTypes":[{"id":8,"name":"MTN Boost Cache","code":"Valkey01","enabled":true,"context":"appliance","type":"workflow"}]}`)
+			fmt.Fprintf(w, `{"catalogItemTypes":[{"id":8,"name":"Service","code":%q,"enabled":true,"context":"appliance","type":"workflow"}]}`, code)
 		case "GET /api/catalog/types/8":
-			fmt.Fprint(w, `{"catalogItemType":{"id":8,"optionTypes":[
+			fmt.Fprintf(w, `{"catalogItemType":{"id":8,"optionTypes":[
  {"fieldName":"group-vpn","type":"group"},{"fieldName":"cloud","type":"cloud"},
  {"fieldName":"resourcepool","type":"resourcePool"},{"fieldName":"name","type":"text"},
  {"id":11,"fieldName":"plan","type":"select","dependsOnCode":"resourcepool"},
- {"id":12,"fieldName":"valkeyVersion","type":"select","noBlank":true},
+ {"id":12,"fieldName":%q,"type":"select","noBlank":true},
  {"fieldName":"volumes","type":"diskManager"},{"fieldName":"networks","type":"networkManager"},
- {"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}
- ]}}`)
+ %s
+ ]}}`, versionKey, fields)
+		case "GET /api/options/zoneSecurityGroup":
+			fmt.Fprint(w, `{"data":[{"id":2,"name":"app"},{"id":1,"name":"default"}]}`)
 		case "GET /api/options/list":
 			q := r.URL.Query()
 			if q.Get("optionTypeId") == "11" && q.Get("resourcepool") == "pool-6" {
 				fmt.Fprint(w, `{"data":[{"name":"small","value":5}]}`)
+			} else if q.Get("optionTypeId") == "12" && mysql {
+				fmt.Fprint(w, `{"data":[{"name":"8.4 LTS","value":"8.4"}]}`)
 			} else if q.Get("optionTypeId") == "12" {
 				fmt.Fprint(w, `{"data":[{"name":"Valkey","value":"9.1.4"}]}`)
 			} else {
@@ -60,9 +98,13 @@ func TestBoostCacheOrderWithMockAPI(t *testing.T) {
 				Order struct {
 					Items []struct {
 						Config struct {
-							Plan                        int
-							AdminPassword, ResourcePool string
-							Volumes                     []struct {
+							Plan                                                         int
+							AdminPassword, ResourcePool                                  string
+							DBName, DBUsername, DBPassword, MySQLVersion, HostCIDRs      string
+							MakeUserDbOwner, RequireSSL, UseHostSSL, AutoSecurityUpdates string
+							PasswordExpiryDays                                           *int
+							SecurityGroups                                               []struct{ ID int }
+							Volumes                                                      []struct {
 								RootVolume bool
 								Size       int
 							}
@@ -79,14 +121,24 @@ func TestBoostCacheOrderWithMockAPI(t *testing.T) {
 				return
 			}
 			cfg := body.Order.Items[0].Config
-			if cfg.AdminPassword != secret || cfg.Plan != 5 || cfg.ResourcePool != "pool-6" ||
-				len(cfg.Volumes) != 1 || !cfg.Volumes[0].RootVolume || cfg.Volumes[0].Size != 20 ||
+			if mysql {
+				if cfg.DBPassword != secret || cfg.DBName != "orders" || cfg.DBUsername != "app" || cfg.MySQLVersion != "8.4" ||
+					cfg.HostCIDRs != "10.0.0.0/24, 10.1.0.2/32" || cfg.MakeUserDbOwner != "on" || cfg.RequireSSL != "on" || cfg.UseHostSSL != "off" || cfg.AutoSecurityUpdates != "off" ||
+					cfg.PasswordExpiryDays == nil || *cfg.PasswordExpiryDays != 0 || len(cfg.SecurityGroups) != 2 || cfg.SecurityGroups[0].ID != 1 || cfg.SecurityGroups[1].ID != 2 ||
+					len(cfg.Volumes) != 2 || cfg.Volumes[1].RootVolume || cfg.Volumes[1].Size != 40 {
+					t.Error("unexpected MySQL order payload")
+				}
+			} else if cfg.AdminPassword != secret || len(cfg.Volumes) != 1 {
+				t.Error("unexpected cache order payload")
+			}
+			if cfg.Plan != 5 || cfg.ResourcePool != "pool-6" ||
+				len(cfg.Volumes) == 0 || !cfg.Volumes[0].RootVolume || cfg.Volumes[0].Size != 20 ||
 				len(cfg.Networks) != 1 || !cfg.Networks[0].PrimaryInterface || cfg.Networks[0].Network.ID != "network-10" {
-				t.Error("unexpected Boost Cache order payload")
+				t.Error("unexpected VM order payload")
 			}
 			fmt.Fprint(w, `{"order":{"items":[{"id":91}]}}`)
 		case "GET /api/catalog/items/91":
-			fmt.Fprint(w, `{"item":{"id":91,"type":{"id":8,"code":"Valkey01","name":"MTN Boost Cache"},"status":"ORDERED","execution":{"id":92,"status":"success"}}}`)
+			fmt.Fprintf(w, `{"item":{"id":91,"type":{"id":8,"code":%q,"name":"Service"},"status":"ORDERED","execution":{"id":92,"status":"success"}}}`, code)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -98,30 +150,38 @@ provider "mtncloud" {
  url = %q
  token = "test"
 }
-resource "mtncloud_boost_cache_order" "test" {
- name = "cachetest"
+resource %q "test" {
+ name = "ordertest"
  group = "site"
  resource_pool = "project"
  cloud_id = 2
  network_id = 10
  plan = "small"
  root_volume_size_gb = 20
- valkey_version = "9.1.4"
- admin_username = "cacheadmin"
- admin_password_env = "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"
+ %s
  allow_forget = false
 }
-`, server.URL)
-	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: []resource.TestStep{
+`, server.URL, kind, args)
+	var steps []resource.TestStep
+	if mysql {
+		steps = []resource.TestStep{
+			{Config: strings.Replace(config, "10.0.0.0/24", "0.0.0.0/0", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Invalid MySQL client network")},
+			{Config: strings.Replace(config, env, "MTN_CLOUD_MYSQL_PASSWORD_MISSING", 1), PlanOnly: true, ExpectError: regexp.MustCompile("set the MySQL password environment variable")},
+		}
+		t.Setenv("MTN_CLOUD_MYSQL_PASSWORD_MISSING", "")
+	}
+	steps = append(steps, []resource.TestStep{
 		{Config: config, Check: resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(addr, "id", "91"),
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
-			resource.TestCheckResourceAttr(addr, "admin_password_env", "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"),
+			resource.TestCheckResourceAttr(addr, envKey, env),
+			resource.TestCheckNoResourceAttr(addr, "database_password"),
 		)},
-		{Config: strings.Replace(config, "cachetest", "newcache", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Immutable Boost Cache order")},
-		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: []string{"name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", "valkey_version", "admin_username", "admin_password_env", "allow_forget"}},
+		{Config: strings.Replace(config, "ordertest", "newname", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Immutable .* order")},
+		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
 		{Config: strings.Replace(config, "allow_forget = false", "allow_forget = true", 1)},
-	}})
+	}...)
+	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: steps})
 	if posts.Load() != 1 {
 		t.Fatalf("expected one submission, got %d", posts.Load())
 	}

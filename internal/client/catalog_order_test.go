@@ -65,6 +65,11 @@ func TestCatalogOrderValidationAndSubmission(t *testing.T) {
 		t.Fatalf("size limit: %v", err)
 	}
 	delete(req.Values, "size")
+	req.disallowDefaults = []string{"size"}
+	if _, err := c.SubmitCatalogOrder(t.Context(), req); err == nil || !strings.Contains(err.Error(), "unexpected default") || posts.Load() != 0 {
+		t.Fatalf("unsafe default should block submission: %v", err)
+	}
+	req.disallowDefaults = nil
 	if id, err := c.SubmitCatalogOrder(t.Context(), req); err != nil || id != 17 {
 		t.Fatalf("expected inventory item 17, got %d, %v", id, err)
 	}

@@ -13,10 +13,11 @@ import (
 // CatalogOrderRequest is for typed resource adapters. Values use the live
 // form's keys. Never log a request: it may contain write-only credentials.
 type CatalogOrderRequest struct {
-	Code       string
-	ProductID  int64 // Optional binding to the product whose form the adapter resolved.
-	InstanceID int64
-	Values     map[string]any
+	Code             string
+	ProductID        int64 // Optional binding to the product whose form the adapter resolved.
+	InstanceID       int64
+	Values           map[string]any
+	disallowDefaults []string // Never inherit these settings from the live form.
 }
 
 func (c *Client) ValidateCatalogOrder(ctx context.Context, req CatalogOrderRequest) error {
@@ -72,6 +73,11 @@ func (c *Client) prepareCatalogOrder(ctx context.Context, req CatalogOrderReques
 	values, err := c.validateCatalogForm(ctx, item.ID, fields, req.Values)
 	if err != nil {
 		return nil, fmt.Errorf("catalog item %q: %w", req.Code, err)
+	}
+	for _, key := range req.disallowDefaults {
+		if _, explicit := req.Values[key]; !explicit && !missingFormValue(values[key]) {
+			return nil, fmt.Errorf("catalog field %q has an unexpected default. Refusing to submit the order", key)
+		}
 	}
 	data["config"] = values
 	return map[string]any{"order": map[string]any{"items": []any{data}}}, nil
