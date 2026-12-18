@@ -29,7 +29,17 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 - [Distribute private traffic across existing servers](examples/private-load-balancer).
   Check the backend health and the cost of the load balancer before deploying.
 
+- [Expose HTTPS services](examples/public-https) and manage
+  [host and path policies](docs/resources/load_balancer_l7_policy.md).
+  [Member groups](docs/resources/load_balancer_member_group.md) register
+  an instance or cluster role in a pool.
+
 ### Service catalog
+
+- [MongoDB](docs/resources/mongodb_order.md) requires authentication, TLS
+  and explicit client prefixes. [Managed databases](docs/resources/managed_database_order.md)
+  track MySQL or PostgreSQL application membership. Forgetting an application
+  leaves its infrastructure running and billable.
 
 - Preview orders for [Boost Cache](docs/resources/boost_cache_order.md),
   [MySQL](docs/resources/mysql_order.md), [PostgreSQL](docs/resources/postgresql_order.md)
@@ -123,7 +133,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.5.0"
+      version = "~> 0.6.0"
     }
   }
 }

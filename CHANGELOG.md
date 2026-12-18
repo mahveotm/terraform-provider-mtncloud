@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
 ### Added
 
+- Allocate a routed public IP with `mtncloud_load_balancer_floating_ip`,
+  discover eligible pools and configure HTTPS passthrough or termination.
+  Termination requires an existing TLS container reference. Discover and
+  manage SSL certificates with private key material supplied by the runner.
+- Add `mtncloud_mongodb_order` with authentication, TLS and explicit client
+  prefixes. Track managed MySQL and PostgreSQL applications and member
+  identities with `mtncloud_managed_database_order`. Forgetting a managed
+  application leaves the service running and billable.
+- Append host and path rules with `mtncloud_load_balancer_l7_policy`.
+  Reject requests or redirect to an HTTP pool or URL. Remove policies in
+  reverse order. Listener deletion requires an empty policy inventory for
+  HTTP and terminated HTTPS.
+- Register an instance or cluster role with `mtncloud_load_balancer_member_group`.
+  Review member IDs before removal. Group settings are replacement-only.
 - Inspect applications with the read-only `mtncloud_apps` and
   `mtncloud_app` data sources. Look up an application by ID or a verified
   catalog workflow link, check member VM status and placement, and compare
@@ -458,7 +474,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...v0.3.1
