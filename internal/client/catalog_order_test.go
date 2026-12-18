@@ -139,3 +139,59 @@ func TestCatalogWaitInterrupted(t *testing.T) {
 		t.Fatalf("lost receipt on cancellation: %+v %v", check, err)
 	}
 }
+
+// A completed MariaDB task can print the submitted form before a rejection.
+// Preserve the raw receipt while treating the API response as a failure.
+func TestCatalogCompletedRejection(t *testing.T) {
+	var reads atomic.Int32
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/catalog/items/71":
+			fmt.Fprint(w, `{"item":{"id":71,"status":"ORDERED","execution":{"id":72,"status":"success"}}}`)
+		case "GET /api/job-executions/72":
+			if reads.Add(1) > 2 {
+				http.Error(w, "secret", http.StatusForbidden)
+				return
+			}
+			fmt.Fprint(w, `{"jobExecution":{"id":72,"status":"success","process":{"status":"complete","events":[
+   {"id":73,"status":"complete","output":"request\n{\"instance\":{\"password\":\"secret\"}}\nresponse\n{\"errors\":{},\"msg\":\"secret exceed price policy limits by NGN1,234.56\",\"success\":false}"},
+   {"id":74,"status":"complete"}]}}}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+	defer closeServer()
+	item, result := c.WaitForCatalogVM(t.Context(), 71, "pilot", 10)
+	if item == nil || item.ID != 71 || item.Execution.Status != "success" {
+		t.Fatal("lost raw receipt")
+	}
+	for _, got := range []CatalogVMVerification{result, c.VerifyCatalogVM(t.Context(), item, "pilot", 10)} {
+		if got.Status != "failed" || got.Issue == nil || !strings.Contains(got.Issue.Error(), "execution 72, event 73") || !strings.Contains(got.Issue.Error(), "NGN 1,234.56") || strings.Contains(got.Issue.Error(), "secret") {
+			t.Fatalf("unsafe or incorrect result: %+v", got)
+		}
+	}
+	if got := c.VerifyCatalogVM(t.Context(), item, "pilot", 10); got.Status != "unverified" || got.Issue == nil || strings.Contains(got.Issue.Error(), "secret") {
+		t.Fatalf("restricted read: %+v", got)
+	}
+}
+
+// Only an unambiguous workflow link can authorize a VM readiness lookup.
+func TestCatalogVMRequiresUniqueLink(t *testing.T) {
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/catalog/items/81":
+			fmt.Fprint(w, `{"item":{"id":81,"execution":{"id":82,"status":"success"}}}`)
+		case "/api/job-executions/82":
+			fmt.Fprint(w, `{"jobExecution":{"id":82,"process":{"instanceId":83,"events":[{"instanceId":84,"status":"complete"}]}}}`)
+		default:
+			t.Errorf("must not look up a VM by name or ambiguous ID: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+	defer closeServer()
+	item, result := c.WaitForCatalogVM(t.Context(), 81, "pilot", 10)
+	if item == nil || item.ID != 81 || result.Status != "unverified" || result.Issue == nil {
+		t.Fatalf("ambiguous workflow: %+v", result)
+	}
+}

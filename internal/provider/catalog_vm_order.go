@@ -19,21 +19,26 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-// VMOrderModel contains only order metadata and placement shared by the two
+// VMOrderModel contains only order metadata and placement shared by the
 // standalone VM workflows. Product-specific inputs stay in their own models.
 type VMOrderModel struct {
-	ID        types.String `tfsdk:"id"`
-	Product   types.Int64  `tfsdk:"catalog_item_id"`
-	Status    types.String `tfsdk:"order_status"`
-	Execution types.String `tfsdk:"execution_status"`
-	Name      types.String `tfsdk:"name"`
-	Group     types.String `tfsdk:"group"`
-	Pool      types.String `tfsdk:"resource_pool"`
-	Cloud     types.Int64  `tfsdk:"cloud_id"`
-	Network   types.Int64  `tfsdk:"network_id"`
-	Plan      types.String `tfsdk:"plan"`
-	Disk      types.Int64  `tfsdk:"root_volume_size_gb"`
-	Forget    types.Bool   `tfsdk:"allow_forget"`
+	Original     types.Int64  `tfsdk:"creation_instance_id"`
+	ID           types.String `tfsdk:"id"`
+	Product      types.Int64  `tfsdk:"catalog_item_id"`
+	Status       types.String `tfsdk:"order_status"`
+	Execution    types.String `tfsdk:"execution_status"`
+	Provisioning types.String `tfsdk:"provisioning_status"`
+	Name         types.String `tfsdk:"name"`
+	Group        types.String `tfsdk:"group"`
+	Pool         types.String `tfsdk:"resource_pool"`
+	Cloud        types.Int64  `tfsdk:"cloud_id"`
+	Network      types.Int64  `tfsdk:"network_id"`
+	Plan         types.String `tfsdk:"plan"`
+	Disk         types.Int64  `tfsdk:"root_volume_size_gb"`
+	VM           types.Int64  `tfsdk:"instance_id"`
+	Receipt      types.Int64  `tfsdk:"creation_execution_id"`
+	DeleteVM     types.Int64  `tfsdk:"delete_instance_id"`
+	Forget       types.Bool   `tfsdk:"allow_forget"`
 }
 
 func (m *VMOrderModel) base() *VMOrderModel { return m }
@@ -53,22 +58,30 @@ type vmOrderResource struct {
 func vmOrderAttributes(code string) map[string]schema.Attribute {
 	positive := []validator.Int64{int64validator.AtLeast(1)}
 	return map[string]schema.Attribute{
-		"id":                  computedIDAttribute("Catalog inventory item ID, distinct from the product ID."),
-		"catalog_item_id":     schema.Int64Attribute{Computed: true, Description: "Product ID resolved from " + code + "."},
-		"order_status":        schema.StringAttribute{Computed: true, Description: "Inventory status. ORDERED alone does not indicate completion."},
-		"execution_status":    schema.StringAttribute{Computed: true, Description: "Workflow status when exposed by MTN."},
-		"name":                schema.StringAttribute{Required: true, Description: "Service name submitted to MTN."},
-		"group":               schema.StringAttribute{Optional: true, Description: "Placement group name. Defaults to the provider group."},
-		"resource_pool":       schema.StringAttribute{Required: true, Description: "Project name, ID or pool code."},
-		"cloud_id":            schema.Int64Attribute{Optional: true, Validators: positive, Description: "Cloud ID when placement is ambiguous."},
-		"network_id":          schema.Int64Attribute{Required: true, Validators: positive, Description: "Primary private network in this project."},
-		"plan":                schema.StringAttribute{Required: true, Description: "Exact plan label or value from the project's catalog choices."},
-		"root_volume_size_gb": schema.Int64Attribute{Required: true, Validators: positive, Description: "Root volume size in GiB."},
-		"allow_forget":        schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Set true in a separate apply before removing the order from state. Does not delete the service or stop billing."},
+		"id":                    computedIDAttribute("Catalog inventory item ID, distinct from the product ID."),
+		"catalog_item_id":       schema.Int64Attribute{Computed: true, Description: "Product ID resolved from " + code + "."},
+		"order_status":          schema.StringAttribute{Computed: true, Description: "Inventory status. ORDERED alone does not indicate completion."},
+		"execution_status":      schema.StringAttribute{Computed: true, Description: "Raw MTN workflow status. A successful workflow can contain a rejected request."},
+		"provisioning_status":   schema.StringAttribute{Computed: true, Description: "Provider verification result (pending, failed, unverified or running). Running confirms a linked VM, not service connectivity."},
+		"name":                  schema.StringAttribute{Required: true, Description: "Service name submitted to MTN."},
+		"group":                 schema.StringAttribute{Optional: true, Description: "Placement group name. Defaults to the provider group."},
+		"resource_pool":         schema.StringAttribute{Required: true, Description: "Project name, ID or pool code."},
+		"cloud_id":              schema.Int64Attribute{Optional: true, Validators: positive, Description: "Cloud ID when placement is ambiguous."},
+		"network_id":            schema.Int64Attribute{Required: true, Validators: positive, Description: "Primary private network in this project."},
+		"plan":                  schema.StringAttribute{Required: true, Description: "Exact plan label or value from the project's catalog choices."},
+		"root_volume_size_gb":   schema.Int64Attribute{Required: true, Validators: positive, Description: "Root volume size in GiB."},
+		"instance_id":           schema.Int64Attribute{Computed: true, Description: "VM verified running at creation or refresh. Null if unverified."},
+		"creation_instance_id":  schema.Int64Attribute{Computed: true, Description: "VM pinned at verified creation with a structured execution link."},
+		"creation_execution_id": schema.Int64Attribute{Computed: true, Description: "Workflow pinned at verified creation. Imported and legacy orders cannot authorize VM deletion."},
+		"delete_instance_id":    schema.Int64Attribute{Optional: true, Validators: positive, Description: "Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget."},
+		"allow_forget":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Set true in a separate apply before removing the order from state. Does not delete the service or stop billing."},
 	}
 }
 
 func (r *vmOrderResource) prepare(ctx context.Context, m vmOrderModel) (client.CatalogOrderRequest, error) {
+	if !m.base().DeleteVM.IsNull() {
+		return client.CatalogOrderRequest{}, fmt.Errorf("delete_instance_id cannot be set at creation")
+	}
 	if m.base().Forget.ValueBool() {
 		return client.CatalogOrderRequest{}, fmt.Errorf("allow_forget must be false during creation. Enable it only in a separate apply")
 	}
@@ -96,7 +109,7 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 	known := true
 	for key, v := range after {
 		switch key {
-		case "id", "catalog_item_id", "order_status", "execution_status", "allow_forget":
+		case "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
 			continue
 		}
 		if !v.IsFullyKnown() {
@@ -112,6 +125,14 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 }
 
 func (r *vmOrderResource) checkForget(m *VMOrderModel, d *diag.Diagnostics) {
+	if !m.DeleteVM.IsNull() {
+		if m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(m.DeleteVM) || m.DeleteVM.ValueInt64() <= 0 {
+			d.AddError("Unsafe VM deletion", "Use a verified creation receipt and disable allow_forget.")
+			return
+		}
+		d.AddWarning("Permanent VM deletion", fmt.Sprintf("Destroy will remove VM %d and its disks. The inventory receipt remains.", m.DeleteVM.ValueInt64()))
+		return
+	}
 	if !m.Forget.ValueBool() || m.ID.ValueString() == unknownVMOrder {
 		d.AddError(r.label+" order protected", "Verify the order in Catalog > Inventory. To forget a tracked order, set allow_forget = true and apply before removal. Forgetting leaves the service running and billable.")
 		return
@@ -174,6 +195,8 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	m.Product = types.Int64Value(order.ProductID)
 	m.Status, m.Execution = types.StringNull(), types.StringNull()
+	m.VM, m.Receipt, m.Original = types.Int64Null(), types.Int64Null(), types.Int64Null()
+	m.Provisioning = types.StringValue("unverified")
 	m.ID = types.StringValue(unknownVMOrder)
 	if id > 0 {
 		m.ID = types.StringValue(strconv.FormatInt(id, 10))
@@ -186,12 +209,20 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	if d.HasError() {
 		return
 	}
-	item, err := r.client.WaitForCatalogExecution(ctx, id)
+	item, result := r.client.WaitForCatalogVM(ctx, id, m.Name.ValueString(), m.Network.ValueInt64())
+	m.Provisioning = types.StringValue(result.Status)
+	if result.InstanceID > 0 {
+		m.VM = types.Int64Value(result.InstanceID)
+		if result.Owned {
+			m.Original = m.VM
+			m.Receipt = types.Int64Value(*item.Execution.ID)
+		}
+	}
 	if item != nil && r.observe(m, item, d) {
 		d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
 	}
-	if err != nil {
-		opError(d, "Confirm", r.label+" Order", err)
+	if result.Issue != nil {
+		opError(d, "Confirm", r.label+" Order", result.Issue)
 	}
 }
 
@@ -209,9 +240,15 @@ func (r *vmOrderResource) observe(m *VMOrderModel, item *client.CatalogOrder, d 
 }
 
 // A no-change plan describes Terraform state, not service health.
-func (r *vmOrderResource) warnFailure(ctx context.Context, item *client.CatalogOrder, d *diag.Diagnostics) {
-	if err := r.client.CatalogOrderFailure(ctx, item); err != nil {
-		d.AddWarning(r.label+" order failed", err.Error()+" Terraform is tracking the order. Refreshing it does not provision the service.")
+func (r *vmOrderResource) verify(ctx context.Context, m *VMOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) {
+	result := r.client.VerifyCatalogVM(ctx, item, m.Name.ValueString(), m.Network.ValueInt64())
+	m.VM = types.Int64Null()
+	if result.InstanceID > 0 {
+		m.VM = types.Int64Value(result.InstanceID)
+	}
+	m.Provisioning = types.StringValue(result.Status)
+	if result.Issue != nil {
+		d.AddWarning(r.label+" order "+result.Status, result.Issue.Error()+" Terraform is tracking the order. Refreshing it does not provision the service.")
 	}
 }
 
@@ -238,7 +275,7 @@ func (r *vmOrderResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 	if r.observe(m, item, d) {
-		r.warnFailure(ctx, item, d)
+		r.verify(ctx, m, item, d)
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }
@@ -259,6 +296,13 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 	m, prior := model.base(), old.base()
 	m.ID, m.Product, m.Status, m.Execution = prior.ID, prior.Product, prior.Status, prior.Execution
+	m.Provisioning = prior.Provisioning
+	m.Original = prior.Original
+	m.VM, m.Receipt = prior.VM, prior.Receipt
+	if !m.DeleteVM.IsNull() && (m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(m.DeleteVM) || m.DeleteVM.ValueInt64() != m.VM.ValueInt64()) {
+		d.AddError("Unsafe VM deletion", "Confirm the running instance_id from a verified creation and disable allow_forget.")
+		return
+	}
 	d.Append(resp.State.Set(ctx, model)...)
 }
 
@@ -268,6 +312,26 @@ func (r *vmOrderResource) Delete(ctx context.Context, req resource.DeleteRequest
 	resp.Diagnostics.Append(req.State.Get(ctx, model)...)
 	if !resp.Diagnostics.HasError() {
 		r.checkForget(m, &resp.Diagnostics)
+		if resp.Diagnostics.HasError() || m.DeleteVM.IsNull() {
+			return
+		}
+		id, ok := parseID(m.ID, r.label, &resp.Diagnostics)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+		item, err := r.client.GetCatalogOrder(ctx, id)
+		if err != nil {
+			opError(&resp.Diagnostics, "Verify", r.label, err)
+			return
+		}
+		if !r.observe(m, item, &resp.Diagnostics) {
+			return
+		}
+		if err := r.client.DeleteCatalogVM(ctx, item, m.Receipt.ValueInt64(), m.DeleteVM.ValueInt64(), m.Name.ValueString(), m.Network.ValueInt64()); err != nil {
+			opError(&resp.Diagnostics, "Remove", r.label, err)
+		}
 	}
 }
 
@@ -295,7 +359,7 @@ func (r *vmOrderResource) ImportState(ctx context.Context, req resource.ImportSt
 	m := model.base()
 	*m = VMOrderModel{ID: types.StringValue(strconv.FormatInt(id, 10)), Product: types.Int64Value(product.ID), Forget: types.BoolValue(false)}
 	if r.observe(m, item, d) {
-		r.warnFailure(ctx, item, d)
+		r.verify(ctx, m, item, d)
 		d.Append(resp.State.Set(ctx, model)...)
 	}
 }

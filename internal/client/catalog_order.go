@@ -129,6 +129,7 @@ var ErrCatalogOutcomeUnknown = errors.New("catalog order outcome unknown")
 // supplies a read-only readiness check. A terminal failure is distinct from
 // a read error: only the latter leaves an order pending.
 type catalogCheck struct {
+	evidence    catalogEvidence
 	item        *CatalogOrder
 	done        bool
 	observation string
@@ -148,15 +149,15 @@ func (c *Client) checkCatalog(ctx context.Context, id int64, ready catalogReady)
 		return catalogCheck{observation: "inventory read interrupted"}, fmt.Errorf("cannot verify catalog item %d (%s). Check Catalog > Inventory before retrying", id, optionalReadIssue(err))
 	}
 	check := catalogCheck{item: item, observation: "waiting for execution"}
-	if err := c.CatalogOrderFailure(ctx, item); err != nil {
+	check.evidence = c.inspectCatalog(ctx, item, ready == nil)
+	if err := check.evidence.failure; err != nil {
 		check.done = true
 		return check, err
 	}
 	if item.Execution == nil {
 		return check, nil
 	}
-	switch strings.ToLower(item.Execution.Status) {
-	case "success", "complete", "completed":
+	if catalogComplete(item.Execution.Status) {
 		check.done = true
 		if ready != nil {
 			check.observation = "workflow completed, waiting for inventory"
