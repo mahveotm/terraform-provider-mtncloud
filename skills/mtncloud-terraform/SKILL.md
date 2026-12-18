@@ -1,6 +1,6 @@
 ---
 name: mtncloud-terraform
-description: Write, review, import or troubleshoot Terraform HCL using mahveotm/mtncloud for MTN Cloud. Covers project and plan discovery, VM placement, network access, storage, monitoring, budgets and failed creates. Use for provider consumers, excluding provider Go development and other MTN Cloud providers.
+description: Write, review, import or troubleshoot Terraform HCL using mahveotm/mtncloud for MTN Cloud. Covers project and plan discovery, VM placement, pricing policies, network access, storage, monitoring, budgets and failed creates. Use for provider consumers, excluding provider Go development and other MTN Cloud providers.
 ---
 
 # MTN Cloud Terraform
@@ -44,5 +44,7 @@ Templates are separate root modules. Adapt the relevant blocks to existing provi
 ## Verify changes
 
 Run `terraform fmt -check` and `terraform validate` where available. For a fresh offline-backend validation directory, use `terraform init -backend=false` first (provider installation may need network access). Validation cannot confirm tenant availability or prices.
+
+Before proposing or applying a billable create, replacement or resize, follow the [pricing and allowance check](references/pricing.md). Include the result in the plan review. For offline drafts mark it unverified.
 
 For an authorized live plan, use the intended initialized backend and workspace. Review additions, replacements, deletions, public exposure and ongoing charges. Keep plans and state private. Report what was verified and what still depends on the tenant. A request to draft or plan ends before apply. Only mutate infrastructure or state within explicit authorization for the target and changes. After applying, check the resulting plan for unexpected drift.

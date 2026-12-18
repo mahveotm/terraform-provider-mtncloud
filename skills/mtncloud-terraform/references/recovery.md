@@ -8,6 +8,14 @@
 4. If only MTN has the VM, verify its identity and ownership, including whether another workspace manages it. Consider import before another create. If only Terraform has it, verify credentials, visibility and eventual consistency before concluding it was deleted.
 5. If neither side has the object and no operation is pending, correct the inputs and re-plan. If the evidence conflicts, stop before another mutation and report what remains uncertain.
 
+For a price-policy rejection, report the amount **over the limit** separately from the resource price. Check all sibling resources for partial success. Repeat the [pricing and allowance check](pricing.md) and resolve the rejection before retrying.
+
+## A destroy timed out or failed
+
+Check the resource ID, current status and MTN activity before retrying. A VM in `pendingRemoval` still exists. Keep it in state and leave its network in place until removal is confirmed. If MTN denies a confirmation read, check credentials and permissions.
+
+With the provisioning retry fix, an explicit current-state refusal during VM provisioning triggers a wait and at most one further delete attempt within the original `timeouts.delete`. If removal has already started, the provider polls for completion. Check the installed version before relying on this behaviour.
+
 ## Adopt an existing VM
 
 Check import support in the installed version. Define the destination resource first. For authorized CLI import, use the numeric VM ID, for example `terraform import mtncloud_instance.web 123` with 123 replaced by the verified ID. Import writes state. Run a normal plan against the target workspace before applying anything.
