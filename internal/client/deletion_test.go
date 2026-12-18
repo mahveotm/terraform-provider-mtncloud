@@ -81,3 +81,66 @@ func TestInstanceDeletionFailure(t *testing.T) {
 		t.Fatalf("missing deletion failure: %v", err)
 	}
 }
+
+const stateRefusal = "Unable to remove instance while in its current state. Please wait and try again later."
+
+func TestProvisioningDeletionRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		reads, writes := 0, 0
+		err := deleteAndWait(ctx, "instance", 7, func() error {
+			writes++
+			switch reads {
+			case 1:
+				return &APIError{StatusCode: 400, Message: stateRefusal}
+			case 3:
+				return nil
+			default:
+				t.Fatalf("unexpected DELETE after read %d", reads)
+				return nil
+			}
+		}, func() (deletionCheck, error) {
+			reads++
+			switch reads {
+			case 1, 2:
+				return deletionCheck{status: "provisioning"}, nil
+			case 3, 4:
+				return deletionCheck{status: "running"}, nil
+			default:
+				return deletionCheck{}, &APIError{StatusCode: 404}
+			}
+		})
+		if err != nil || writes != 2 || reads != 5 {
+			t.Fatalf("writes=%d reads=%d err=%v", writes, reads, err)
+		}
+	})
+}
+
+func TestProvisioningDeletionDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		writes := 0
+		err := deleteAndWait(ctx, "instance", 7, func() error {
+			writes++
+			return &APIError{StatusCode: 400, Message: stateRefusal}
+		}, func() (deletionCheck, error) {
+			return deletionCheck{status: "provisioning"}, nil
+		})
+		if writes != 1 || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "provisioning") {
+			t.Fatalf("writes=%d err=%v", writes, err)
+		}
+	})
+}
+
+func TestUnrelatedDeleteRefusals(t *testing.T) {
+	refusal := &APIError{StatusCode: 400, Message: stateRefusal}
+	if provisioningDeleteRefused("network", "provisioning", refusal) ||
+		provisioningDeleteRefused("instance", "provisioning", fmt.Errorf("authenticate MTN Cloud request: %w", refusal)) ||
+		provisioningDeleteRefused("instance", "running", refusal) ||
+		provisioningDeleteRefused("instance", "provisioning", &APIError{StatusCode: 403, Message: stateRefusal}) ||
+		provisioningDeleteRefused("instance", "provisioning", &APIError{StatusCode: 400, Message: "protected instance"}) {
+		t.Fatal("unsafe deletion retry")
+	}
+}

@@ -97,7 +97,12 @@ its dependencies. A VM in `pendingRemoval` still exists. If deletion times
 out or MTN denies the confirmation read, Terraform keeps the instance in
 state. Check its activity and permissions, then retry the destroy. If the
 VM is already being removed, the provider resumes checking its status.
-The default `timeouts.delete` is 20 minutes.
+
+If MTN explicitly refuses deletion because the VM is still provisioning,
+the provider polls its status and retries deletion once the VM settles.
+If removal starts in the meantime, the provider only checks for completion.
+The original `timeouts.delete` limit covers the entire operation, including
+this wait and the single retry. The default is 20 minutes.
 
 ## Additional networks and storage
 

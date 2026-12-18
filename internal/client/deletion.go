@@ -51,6 +51,25 @@ func (c *Client) DeleteNetworkAndWait(ctx context.Context, id int64) error {
 	})
 }
 
+// MTN uses this generic refusal for a state conflict. Only a provisioning
+// instance and an explicit rejection make it safe to retry the write.
+func provisioningDeleteRefused(kind, status string, err error) bool {
+	const refusal = "Unable to remove instance while in its current state. Please wait and try again later."
+	// Authentication failures wrap their API error and are not DELETE responses.
+	api, ok := err.(*APIError)
+	return kind == "instance" && strings.EqualFold(status, "provisioning") &&
+		ok && api.StatusCode == http.StatusBadRequest &&
+		strings.EqualFold(strings.TrimSpace(api.Message), refusal)
+}
+
+func readyForDeleteRetry(status string) bool {
+	switch strings.ToLower(status) {
+	case "running", "stopped", "suspended", "warning", "failed", "error":
+		return true
+	}
+	return false
+}
+
 // Only a resource GET can confirm disappearance. Use the same Terraform
 // deadline for the initial check, delete request and all subsequent reads.
 func deleteAndWait(ctx context.Context, kind string, id int64, remove func() error, read func() (deletionCheck, error)) error {
@@ -62,6 +81,7 @@ func deleteAndWait(ctx context.Context, kind string, id int64, remove func() err
 		return fmt.Errorf("could not confirm deletion of %s %d (last status %q). Check MTN Cloud before retrying: %w", kind, id, last, err)
 	}
 	started := false
+	waitingForProvisioning := false
 	wasFailed := false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -85,23 +105,33 @@ func deleteAndWait(ctx context.Context, kind string, id int64, remove func() err
 				last = status
 			}
 			failed := failedStatus(check.status)
-			if !started {
-				started = true
-				// A failed build can still report its old status while
-				// removal starts. Do not attribute that failure to DELETE.
-				wasFailed = failed
-				if !RemovalPending(check.status) {
-					if err := remove(); err != nil && !IsNotFound(err) {
-						return fmt.Errorf("delete %s %d: %w", kind, id, err)
+			switch {
+			case started:
+				if failed && !wasFailed {
+					if check.failureDetail != nil {
+						return fmt.Errorf("deletion failed: %s", check.failureDetail())
 					}
+					return fmt.Errorf("deletion failed: %s %d entered %s state", kind, id, last)
+				}
+			case RemovalPending(check.status):
+				// Another request already started removal while we waited.
+				started = true
+			case !waitingForProvisioning || readyForDeleteRetry(check.status):
+				if err := ctx.Err(); err != nil {
+					return unconfirmed(err)
+				}
+				err := remove()
+				switch {
+				case err == nil || IsNotFound(err):
+					started = true
+					// A failed build may retain its old status during removal.
+					wasFailed = failed
 					continue
+				case !waitingForProvisioning && provisioningDeleteRefused(kind, check.status, err):
+					waitingForProvisioning = true
+				default:
+					return fmt.Errorf("delete %s %d: %w", kind, id, err)
 				}
-			}
-			if failed && !wasFailed {
-				if check.failureDetail != nil {
-					return fmt.Errorf("deletion failed: %s", check.failureDetail())
-				}
-				return fmt.Errorf("deletion failed: %s %d entered %s state", kind, id, last)
 			}
 			wasFailed = failed
 		}
