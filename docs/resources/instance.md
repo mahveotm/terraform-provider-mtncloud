@@ -123,7 +123,12 @@ this wait and the single retry. The default is 20 minutes.
 ## Additional networks and storage
 
 Each secondary network must be active and in the same cloud, group and project
-as the primary network. Choose secondary networks and data disks at creation.
+as the primary network. Add secondary networks and data disks at creation
+or append them to a running single-server VM. Keep every existing data disk
+and secondary network in each set you edit. Removal, renaming and disk size
+changes are blocked. MTN can interrupt service during a resize. Apply plan
+changes separately. After an interruption, check the actual attachments
+before retrying.
 Import reads these attachments. Leaving the sets out of configuration keeps
 them in place. The provider blocks plan changes and configuration changes that
 require replacement when data disks are present. Explicit destruction can
@@ -174,11 +179,11 @@ server in the console and refresh the instance before retrying.
 
 ### Optional
 
-- `additional_network_ids` (Set of Number) Secondary network IDs in the same project. Set at creation. Omit to preserve existing interfaces.
+- `additional_network_ids` (Set of Number) Secondary network IDs in the same project. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing interfaces.
 - `availability_zone` (String) Availability zone. Defaults to the provider's `availability_zone`. Changing it forces a new instance.
 - `create_backup` (Boolean) Whether to enable backups at create time. Changing it forces a new instance.
 - `create_user` (Boolean) Whether to create a cloud-init user on provisioning. Defaults to `true`. Changing it forces a new instance.
-- `data_volumes` (Attributes Set) Data disks provisioned alongside the root disk. Set at creation. Omit to preserve existing disks. (see [below for nested schema](#nestedatt--data_volumes))
+- `data_volumes` (Attributes Set) Data disks provisioned alongside the root disk. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing disks. (see [below for nested schema](#nestedatt--data_volumes))
 - `description` (String) Human-readable description of the instance.
 - `environment` (String) Environment the instance belongs to (e.g. `production`).
 - `expire_days` (Number) Number of days after which the instance automatically expires. Changing it forces a new instance.

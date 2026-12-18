@@ -11,6 +11,7 @@ import (
 // Decode optional evidence separately so a malformed flag cannot prevent
 // refresh or cleanup of the owning instance.
 type agentServer struct {
+	Interfaces             []instanceInterface
 	ID                     int64
 	InternalIP, ExternalIP string
 	AgentInstalled         json.RawMessage

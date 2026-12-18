@@ -167,6 +167,11 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 	return &Instance{ID: response.Instance.ID, Status: response.Instance.Status, IPAddress: response.Instance.IPAddress, ExternalIP: response.Instance.ExternalIP}, nil
 }
 
+type instanceInterface struct {
+	Network idRef `json:"network"`
+	Primary *Flag `json:"primaryInterface"`
+}
+
 type InstanceDetail struct {
 	Instance
 	Volumes []struct {
@@ -184,10 +189,7 @@ type InstanceDetail struct {
 		Server     agentServer
 	}
 	ConnectionInfo []struct{ IP string }
-	Interfaces     []struct {
-		Network idRef `json:"network"`
-		Primary Flag  `json:"primaryInterface"`
-	} `json:"interfaces"`
+	Interfaces     []instanceInterface `json:"interfaces"`
 }
 
 func (c *Client) GetInstance(ctx context.Context, id int64) (*Instance, error) {
@@ -204,6 +206,19 @@ func (c *Client) GetInstance(ctx context.Context, id int64) (*Instance, error) {
 	return response.Detail.Normalize(), nil
 }
 
+func completeInterfaces(cards []instanceInterface) bool {
+	primary := 0
+	for _, card := range cards {
+		if card.Network.ID <= 0 {
+			return false
+		}
+		if card.Primary != nil && *card.Primary {
+			primary++
+		}
+	}
+	return primary == 1
+}
+
 func (detail *InstanceDetail) Normalize() *Instance {
 	vm := &detail.Instance
 	if vm.Group.ID == 0 && vm.Group.Name == "" {
@@ -216,11 +231,20 @@ func (detail *InstanceDetail) Normalize() *Instance {
 		vm.Type = vm.InstanceType.Code
 	}
 
-	if detail.Interfaces != nil {
+	// After MTN resizes a VM the top-level primary flags can all be
+	// null. The single server still identifies its actual primary NIC.
+	interfaces := detail.Interfaces
+	if len(detail.ContainerDetails) == 1 && !completeInterfaces(interfaces) {
+		server := detail.ContainerDetails[0].Server.Interfaces
+		if len(server) >= len(interfaces) && completeInterfaces(server) {
+			interfaces = server
+		}
+	}
+	if interfaces != nil {
 		vm.AdditionalNetworkIDs = []int64{}
 	}
-	for _, nic := range detail.Interfaces {
-		if nic.Primary || len(detail.Interfaces) == 1 {
+	for _, nic := range interfaces {
+		if (nic.Primary != nil && *nic.Primary) || len(interfaces) == 1 {
 			vm.NetworkID = nic.Network.ID
 		} else if nic.Network.ID > 0 {
 			vm.AdditionalNetworkIDs = append(vm.AdditionalNetworkIDs, nic.Network.ID)

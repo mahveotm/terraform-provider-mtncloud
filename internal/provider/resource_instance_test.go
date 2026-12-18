@@ -299,3 +299,42 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 		t.Error("network removal was not verified")
 	}
 }
+
+// Settings adoption must never take ownership of an existing VM.
+func TestInstanceSettingsLeaveUnmanagedFieldsAndVM(t *testing.T) {
+	var mu sync.Mutex
+	description := "console"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/instances/9":
+			fmt.Fprintf(w, `{"instance":{"id":9,"description":%q,"labels":["keep"],"status":"running"}}`, description)
+		case "PUT /api/instances/9":
+			var body struct{ Instance map[string]string }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Instance) != 1 || body.Instance["description"] != "owned" {
+				t.Errorf("unexpected settings write: %v %v", body, err)
+			}
+			description = body.Instance["description"]
+			fmt.Fprint(w, `{"success":true}`)
+		default:
+			t.Errorf("unexpected operation %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	config := fmt.Sprintf(`provider "mtncloud" {
+ url=%q
+ token="test"
+}
+resource "mtncloud_instance_settings" "vm" {
+ instance_id="9"
+ description="owned"
+}`, server.URL)
+	const addr = "mtncloud_instance_settings.vm"
+	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: []resource.TestStep{
+		{Config: config, Check: resource.TestCheckResourceAttr(addr, "labels.0", "keep")},
+		{Config: config, ResourceName: addr, ImportState: true, ImportStateVerify: true},
+		{Config: strings.Replace(config, `description="owned"`, "", 1)},
+	}})
+}
