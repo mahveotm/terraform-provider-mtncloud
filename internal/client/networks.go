@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -171,21 +170,45 @@ func (c *Client) WaitForNetworkSubnet(ctx context.Context, id int64) (*Network, 
 	}
 }
 
-func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID int64) (*Network, error) {
-	query := map[string]string{"name": name, "max": "1"}
-	if zoneID != 0 {
-		query["zoneId"] = strconv.FormatInt(zoneID, 10)
+// List responses can omit subnets. Confirm identity and scope again on the detail read.
+func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID, poolID int64) (*Network, error) {
+	if name == "" {
+		return nil, fmt.Errorf("network name is required")
 	}
-	var response struct {
-		Networks []Network `json:"networks"`
-	}
-	if err := c.get(ctx, "/networks", query, &response); err != nil {
+	rows, err := inventoryPages(c, ctx, "/networks", "networks", func(n *Network) int64 { return n.ID }, name)
+	if err != nil {
 		return nil, err
 	}
-	if len(response.Networks) == 0 {
-		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("network %q not found", name)}
+	matches := func(n Network) bool {
+		return n.Name == name && (zoneID == 0 || n.Zone.ID == zoneID) && (poolID == 0 || n.ZonePool.ID == poolID)
 	}
-	return &response.Networks[0], nil
+	var id int64
+	for _, n := range rows {
+		if n.Name != name || (zoneID != 0 && n.Zone.ID != 0 && n.Zone.ID != zoneID) || (poolID != 0 && n.ZonePool.ID != 0 && n.ZonePool.ID != poolID) {
+			continue
+		}
+		if zoneID != 0 && n.Zone.ID == 0 || poolID != 0 && n.ZonePool.ID == 0 {
+			return nil, fmt.Errorf("cannot verify scope of network %d", n.ID)
+		}
+		if !matches(n) {
+			continue
+		}
+		if id != 0 {
+			return nil, fmt.Errorf("ambiguous network %q (IDs %d and %d), narrow cloud_id or resource_pool_id or inspect mtncloud_networks", name, id, n.ID)
+		}
+		id = n.ID
+	}
+	if id == 0 {
+		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("network %q not found in selected scope", name)}
+	}
+	detail, err := c.GetNetwork(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if detail.ID != id || !matches(*detail) {
+		return nil, fmt.Errorf("network %d detail does not match selected name and scope", id)
+	}
+	return detail, nil
 }
 
 func (c *Client) UpdateNetwork(ctx context.Context, id int64, input NetworkInput) (*Network, error) {
