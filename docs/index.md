@@ -2,12 +2,12 @@
 page_title: "mtncloud Provider"
 subcategory: ""
 description: |-
-  The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
+  The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token, token file or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
 ---
 
 # mtncloud Provider
 
-The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
+The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token, token file or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
 
 ## Example Usage
 
@@ -66,5 +66,6 @@ variable "mtncloud_token" {
 - `resource_pool` (String) Default resource pool name/code used by instances that omit `resource_pool`. May also be set with MTN_CLOUD_RESOURCE_POOL.
 - `timeout` (Number) HTTP request timeout in seconds. May also be set with MTN_CLOUD_TIMEOUT.
 - `token` (String, Sensitive) MTN Cloud API token. May also be set with MTN_CLOUD_TOKEN.
+- `token_file` (String) Path to a file containing one bearer token. Re-read once on HTTP 401. May also be set with MTN_CLOUD_TOKEN_FILE.
 - `url` (String) MTN Cloud console URL. May also be set with MTN_CLOUD_URL.
 - `username` (String) MTN Cloud username for password authentication. May also be set with MTN_CLOUD_USERNAME.
