@@ -115,11 +115,11 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 			},
 			"additional_network_ids": rschema.SetAttribute{
 				Optional: true, Computed: true, ElementType: types.Int64Type, PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
-				Description: "Secondary network IDs in the same project. Set at creation. Omit to preserve existing interfaces.",
+				Description: "Secondary network IDs in the same project. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing interfaces.",
 			},
 			"data_volumes": rschema.SetNestedAttribute{
 				Optional: true, Computed: true, PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
-				Description: "Data disks provisioned alongside the root disk. Set at creation. Omit to preserve existing disks.",
+				Description: "Data disks provisioned alongside the root disk. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing disks.",
 				NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
 					"name":    rschema.StringAttribute{Required: true, Description: "Unique data disk name other than root."},
 					"size_gb": rschema.Int64Attribute{Required: true, Description: "Disk size in GiB.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
@@ -344,6 +344,30 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	plan.LayoutID = state.LayoutID
 	plan.ResourcePoolID = state.ResourcePoolID
 	plan.PlanID = state.PlanID
+	if plan.attachmentsChanged(state) {
+		if !plan.Plan.Equal(state.Plan) {
+			resp.Diagnostics.AddError("Separate instance changes", "Add disks or interfaces separately from resizing.")
+			return
+		}
+		before, after, d := plan.attachmentChanges(ctx, state)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		placement := resolvedProvisioning{
+			CloudID: state.CloudID.ValueInt64(), GroupID: state.GroupID.ValueInt64(),
+			GroupName: state.Group.ValueString(), ResourcePoolID: state.ResourcePoolID.ValueString(),
+			ResourcePoolName: state.ResourcePool.ValueString(),
+		}
+		if err := r.validateInstanceNetworks(ctx, after.Networks, placement); err != nil {
+			opError(&resp.Diagnostics, "Validate", "Instance Networks", err)
+			return
+		}
+		if err := r.client.AddInstanceAttachments(ctx, id, state.PlanID.ValueInt64(), before, after); err != nil {
+			opError(&resp.Diagnostics, "Add", "Instance Attachments", err)
+			return
+		}
+	}
 	if !plan.Plan.Equal(state.Plan) {
 		// Resolve against this VM's actual placement, including after import.
 		if state.ResourcePoolID.ValueString() == "" || state.CloudID.ValueInt64() == 0 || state.LayoutID.ValueInt64() == 0 || state.GroupID.ValueInt64() == 0 {
@@ -462,17 +486,8 @@ func (r *instanceResource) createInput(ctx context.Context, plan instanceResourc
 	if diagnostics.HasError() {
 		return client.CreateInstanceInput{}, resolved, fmt.Errorf("invalid attachments: %v", diagnostics.Errors())
 	}
-	for _, id := range append([]int64{id}, additional...) {
-		network, err := r.client.GetNetwork(ctx, id)
-		if err != nil {
-			return client.CreateInstanceInput{}, resolved, err
-		}
-		if network.Zone.ID != resolved.CloudID || network.Group.ID != resolved.GroupID || fmt.Sprintf("pool-%d", network.ZonePool.ID) != resolved.ResourcePoolID {
-			return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d must belong to group %q, cloud %d and project %q", id, resolved.GroupName, resolved.CloudID, resolved.ResourcePoolName)
-		}
-		if network.Active != nil && !*network.Active {
-			return client.CreateInstanceInput{}, resolved, fmt.Errorf("network %d is inactive", id)
-		}
+	if err := r.validateInstanceNetworks(ctx, append([]int64{id}, additional...), resolved); err != nil {
+		return client.CreateInstanceInput{}, resolved, err
 	}
 	ids, err := r.client.ResolveInstanceGroups(ctx, resolved.CloudID, resolved.ResourcePoolID, plan.groupNames(ctx))
 	if err != nil {
@@ -628,4 +643,20 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func (r *instanceResource) validateInstanceNetworks(ctx context.Context, ids []int64, resolved resolvedProvisioning) error {
+	for _, id := range ids {
+		network, err := r.client.GetNetwork(ctx, id)
+		if err != nil {
+			return err
+		}
+		if network.Zone.ID != resolved.CloudID || network.Group.ID != resolved.GroupID || fmt.Sprintf("pool-%d", network.ZonePool.ID) != resolved.ResourcePoolID {
+			return fmt.Errorf("network %d must belong to group %q, cloud %d and project %q", id, resolved.GroupName, resolved.CloudID, resolved.ResourcePoolName)
+		}
+		if network.Active != nil && !*network.Active {
+			return fmt.Errorf("network %d is inactive", id)
+		}
+	}
+	return nil
 }

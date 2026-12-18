@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -50,11 +51,12 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !plan.AdditionalNetworkIDs.IsUnknown() && !plan.AdditionalNetworkIDs.Equal(state.AdditionalNetworkIDs) {
-		resp.Diagnostics.AddError("Cannot edit secondary interfaces", "Additional networks are set at creation. Omit additional_network_ids to keep existing interfaces.")
-	}
-	if !plan.DataVolumes.IsUnknown() && !plan.DataVolumes.Equal(state.DataVolumes) {
-		resp.Diagnostics.AddError("Cannot edit data disks", "Data disks are set at creation. Omit data_volumes to keep existing disks.")
+	if plan.attachmentsChanged(state) {
+		if !plan.Plan.Equal(state.Plan) || len(resp.RequiresReplace) > 0 {
+			resp.Diagnostics.AddError("Separate instance changes", "Add disks or interfaces separately from resizing or replacing the instance.")
+		}
+		_, _, d := plan.attachmentChanges(ctx, state)
+		resp.Diagnostics.Append(d...)
 	}
 	if len(state.DataVolumes.Elements()) > 0 && (!plan.Plan.Equal(state.Plan) || len(resp.RequiresReplace) > 0) {
 		resp.Diagnostics.AddError("Instance has attached data disks", "Resizing or replacing this instance could remove data disks. Back up and migrate the disks before continuing.")
@@ -147,4 +149,39 @@ func (r *instanceResource) applyInstanceActions(ctx context.Context, vm *client.
 		vm = got
 	}
 	return vm, nil
+}
+
+func (m instanceResourceModel) attachmentsChanged(state instanceResourceModel) bool {
+	changed := func(planned, prior types.Set) bool {
+		if planned.IsUnknown() || planned.IsNull() || planned.Equal(prior) {
+			return false
+		}
+		return len(planned.Elements()) > 0 || len(prior.Elements()) > 0
+	}
+	return changed(m.AdditionalNetworkIDs, state.AdditionalNetworkIDs) || changed(m.DataVolumes, state.DataVolumes)
+}
+
+func (m instanceResourceModel) attachmentChanges(ctx context.Context, state instanceResourceModel) (client.InstanceAttachments, client.InstanceAttachments, diag.Diagnostics) {
+	oldIDs, oldDisks, d := state.attachments(ctx)
+	ids, disks, dd := m.attachments(ctx)
+	d.Append(dd...)
+	// During planning Terraform may know only part of either set.
+	// Defer membership checks for partial sets until apply.
+	if len(ids) == len(m.AdditionalNetworkIDs.Elements()) && !m.AdditionalNetworkIDs.IsUnknown() && !m.AdditionalNetworkIDs.IsNull() {
+		for _, id := range oldIDs {
+			if !slices.Contains(ids, id) {
+				d.AddError("Cannot detach secondary interface", "Keep existing interfaces when adding networks.")
+				break
+			}
+		}
+	}
+	if len(disks) == len(m.DataVolumes.Elements()) && !m.DataVolumes.IsUnknown() && !m.DataVolumes.IsNull() {
+		for _, disk := range oldDisks {
+			if !slices.Contains(disks, disk) {
+				d.AddError("Cannot remove or change data disk", "Keep existing disk names and sizes when adding disks.")
+				break
+			}
+		}
+	}
+	return client.InstanceAttachments{Primary: state.NetworkID.ValueInt64(), Networks: oldIDs, Disks: oldDisks}, client.InstanceAttachments{Primary: m.NetworkID.ValueInt64(), Networks: ids, Disks: disks}, d
 }

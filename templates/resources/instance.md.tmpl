@@ -107,7 +107,12 @@ this wait and the single retry. The default is 20 minutes.
 ## Additional networks and storage
 
 Each secondary network must be active and in the same cloud, group and project
-as the primary network. Choose secondary networks and data disks at creation.
+as the primary network. Add secondary networks and data disks at creation
+or append them to a running single-server VM. Keep every existing data disk
+and secondary network in each set you edit. Removal, renaming and disk size
+changes are blocked. MTN can interrupt service during a resize. Apply plan
+changes separately. After an interruption, check the actual attachments
+before retrying.
 Import reads these attachments. Leaving the sets out of configuration keeps
 them in place. The provider blocks plan changes and configuration changes that
 require replacement when data disks are present. Explicit destruction can

@@ -187,6 +187,7 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewInstanceResource,
+		NewInstanceSettingsResource,
 		NewNetworkResource,
 		NewRouterResource,
 		NewNetworkPeeringResource,

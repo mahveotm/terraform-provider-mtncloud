@@ -1,0 +1,1 @@
+terraform import mtncloud_instance_settings.app 123
