@@ -63,3 +63,34 @@ func (c *Client) SetInstancePower(ctx context.Context, vm *Instance, target stri
 	}
 	return c.WaitForInstanceStatus(ctx, vm.ID, target, 5*time.Second)
 }
+
+func (c *Client) RestartInstance(ctx context.Context, vm *Instance, accepted func() error) error {
+	id := vm.ID
+	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/instances/%d/restart", id), map[string]string{"server": "true"}, nil, nil); err != nil {
+		return err
+	}
+	if err := accepted(); err != nil {
+		return err
+	}
+	changed := false
+	for {
+		now, err := c.pollInstance(ctx, id)
+		if err != nil {
+			return err
+		}
+		if failedStatus(now.Status) {
+			return fmt.Errorf("instance failed after restart request")
+		}
+		if strings.EqualFold(now.Status, "restarting") || strings.EqualFold(now.Status, "rebooting") {
+			changed = true
+		}
+		if now.PowerState() == "running" && (changed || (vm.StatusDate != "" && now.StatusDate != "" && vm.StatusDate != now.StatusDate)) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("restart accepted but no status transition confirmed. Inspect before retrying: %w", ctx.Err())
+		case <-time.After(3 * time.Second):
+		}
+	}
+}

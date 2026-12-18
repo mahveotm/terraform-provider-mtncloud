@@ -9,6 +9,7 @@ import (
 )
 
 type Instance struct {
+	StatusDate           string `json:"statusDate"`
 	server               agentServer
 	multipleServers      bool
 	ID                   int64            `json:"id"`
