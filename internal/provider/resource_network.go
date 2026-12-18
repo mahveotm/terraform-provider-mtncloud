@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -25,6 +27,7 @@ import (
 var _ resource.Resource = &networkResource{}
 var _ resource.ResourceWithConfigure = &networkResource{}
 var _ resource.ResourceWithImportState = &networkResource{}
+var _ resource.ResourceWithModifyPlan = &networkResource{}
 
 type networkResource struct {
 	resourceBase
@@ -125,6 +128,28 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 				Delete: true,
 			}),
 		},
+	}
+}
+
+// MTN rejects IPv6 in the primary OpenStack network fields. Keep existing
+// networks readable and deletable even when their metadata differs.
+func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || (!req.State.Raw.IsNull() && len(resp.RequiresReplace) == 0) {
+		return
+	}
+	var plan networkResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	switch plan.Type.ValueString() {
+	case "openstackPrivate", "OpenStack Private Network":
+		if prefix, err := netip.ParsePrefix(plan.CIDR.ValueString()); err == nil && prefix.Addr().Is6() {
+			resp.Diagnostics.AddAttributeError(path.Root("cidr"), "Unsupported IPv6 network CIDR", "MTN requires an IPv4 CIDR for the primary subnet of an openstackPrivate network.")
+		}
+		if gateway, err := netip.ParseAddr(plan.Gateway.ValueString()); err == nil && gateway.Is6() {
+			resp.Diagnostics.AddAttributeError(path.Root("gateway"), "Unsupported IPv6 network gateway", "MTN requires an IPv4 gateway for the primary subnet of an openstackPrivate network.")
+		}
 	}
 }
 

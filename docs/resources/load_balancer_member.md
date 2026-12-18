@@ -34,7 +34,7 @@ resource "mtncloud_load_balancer_member" "web" {
 - `name` (String) Display name.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
 - `pool_id` (String) Parent pool ID. Changing this replaces the object.
-- `port` (Number) TCP port, 1–65535. Changing this replaces the object.
+- `port` (Number) Transport port, 1–65535. Changing this replaces the object.
 - `weight` (Number) Relative backend weight (0–256).
 
 ### Optional

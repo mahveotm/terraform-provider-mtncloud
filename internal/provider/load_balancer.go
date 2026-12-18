@@ -29,7 +29,7 @@ func lbFixed(desc string, choices ...string) schema.StringAttribute {
 	return schema.StringAttribute{Required: true, Description: desc + " Changing this replaces the object.", Validators: []validator.String{check}, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}}
 }
 func lbPort() schema.Int64Attribute {
-	return schema.Int64Attribute{Required: true, Description: "TCP port, 1–65535. Changing this replaces the object.", Validators: []validator.Int64{int64validator.Between(1, 65535)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}}
+	return schema.Int64Attribute{Required: true, Description: "Transport port, 1–65535. Changing this replaces the object.", Validators: []validator.Int64{int64validator.Between(1, 65535)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}}
 }
 
 func importLB(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse, keys ...string) {

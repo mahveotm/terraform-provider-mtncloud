@@ -45,7 +45,7 @@ func (r *loadBalancerHealthMonitorResource) Schema(_ context.Context, _ resource
 		"pool_id":             lbFixed("Parent pool ID."),
 		"id":                  computedIDAttribute("Cloud identifier."),
 		"name":                schema.StringAttribute{Required: true, Description: "Display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
-		"type":                lbFixed("Health check type, HTTP, TCP or PING. PING checks ICMP reachability only. Allow ICMP from the monitor subnet on the backend security group. Use HTTP or TCP to check the application.", "HTTP", "TCP", "PING"),
+		"type":                lbFixed("Use HTTP, TCP, PING or UDP-CONNECT. UDP-CONNECT requires a UDP pool and relies on ICMP Destination Unreachable replies. A blocked UDP packet or ICMP reply can leave a member ONLINE even when traffic cannot reach the application. PING checks ICMP reachability only. Allow ICMP from the monitor subnet on the backend security group. Use HTTP or TCP to check the application.", "HTTP", "TCP", "PING", "UDP-CONNECT"),
 		"delay":               schema.Int64Attribute{Required: true, Description: "Seconds between checks.", Validators: []validator.Int64{int64validator.AtLeast(2)}},
 		"timeout":             schema.Int64Attribute{Required: true, Description: "Timeout in seconds, less than delay.", Validators: []validator.Int64{int64validator.AtLeast(1)}},
 		"max_retries":         schema.Int64Attribute{Required: true, Description: "Consecutive successful checks to mark a backend up.", Validators: []validator.Int64{int64validator.Between(1, 10)}},
