@@ -60,3 +60,19 @@ examples:
 		echo "Validating $$module"; \
 		terraform -chdir="$$module" validate -no-color; \
 	done
+
+# Compare with the latest reachable stable release, excluding the tag being built.
+.PHONY: compatibility
+compatibility: export BASELINE = $(shell git tag --merged HEAD --sort=-version:refname | \
+	awk '/^v[0-9]+\.[0-9]+\.[0-9]+$$/ && "refs/tags/" $$0 != ENVIRON["GITHUB_REF"] { print; exit }')
+compatibility:
+	@set -eu; \
+	[ -n "$$BASELINE" ] || { echo "No stable baseline found. Fetch release tags and history."; exit 1; }; \
+	echo "Checking compatibility with $$BASELINE"; \
+	work=$$(mktemp -d); \
+	trap 'rm -rf "$$work"' EXIT; \
+	mkdir "$$work/src"; \
+	git archive "refs/tags/$$BASELINE" | tar -x -C "$$work/src"; \
+	(cd "$$work/src" && GOWORK=off go build -mod=readonly -o "$$work/baseline/$(BINARY)" .); \
+	go build -mod=readonly -o "$$work/current/$(BINARY)" .; \
+	COMPAT_DIR="$$work" go test -count=1 -v -run '^TestProviderCompatibility$$' ./internal/provider

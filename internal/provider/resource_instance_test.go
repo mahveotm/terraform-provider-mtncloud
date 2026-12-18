@@ -14,9 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
-// Run Terraform against state owned by the fake API. Returning success alone
-// must not convince the provider that membership or metadata changed.
-func TestInstanceLifecycleWithMockAPI(t *testing.T) {
+// Both the lifecycle and cross-version tests use the same API and HCL.
+func instanceFixture(t *testing.T, status string) (func(string, string, string, string) string, func() bool) {
+	t.Helper()
 	for _, key := range []string{"MTN_CLOUD_USERNAME", "MTN_CLOUD_PASSWORD", "MTN_CLOUD_AVAILABILITY_ZONE"} {
 		t.Setenv(key, "")
 	}
@@ -28,7 +28,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 	routerReads := 0
 	heartbeat := 0
 	planID, planName := 5, "small"
-	status, env, team, group := "failed", "dev", "one", "web"
+	env, team, group := "dev", "one", "web"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -231,7 +231,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	config := func(environment, tag, sg, extra string) string {
 		return fmt.Sprintf(`
 provider "mtncloud" {
@@ -261,6 +261,17 @@ resource "mtncloud_network" "net" {
 }
 `, server.URL, extra, environment, tag, sg)
 	}
+	return config, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return networkConfirmed
+	}
+}
+
+// Run Terraform against state owned by the fake API. Returning success alone
+// must not convince the provider that membership or metadata changed.
+func TestInstanceLifecycleWithMockAPI(t *testing.T) {
+	config, networkConfirmed := instanceFixture(t, "failed")
 	const vm = "mtncloud_instance.app"
 	initial := config("dev", "one", "web", "")
 	updated := config("prod", "two", "admin", "")
@@ -284,9 +295,7 @@ resource "mtncloud_network" "net" {
 			{Config: resized, Destroy: true, ExpectError: regexp.MustCompile("could not confirm deletion of instance 7")},
 		},
 	})
-	mu.Lock()
-	defer mu.Unlock()
-	if !networkConfirmed {
+	if !networkConfirmed() {
 		t.Error("network removal was not verified")
 	}
 }
