@@ -180,9 +180,13 @@ func (c *Client) GetCertificate(ctx context.Context, id int64) (*Certificate, er
 	}
 	return cert, nil
 }
-func (c *Client) UploadCertificate(ctx context.Context, id int64, name, domain, leaf, key, chain string) (int64, error) {
+func (c *Client) verifiedHTTPS() bool {
 	tr, ok := c.httpClient.Transport.(*http.Transport)
-	if !strings.HasPrefix(c.apiURL, "https://") || !ok || (tr.TLSClientConfig != nil && tr.TLSClientConfig.InsecureSkipVerify) {
+	return strings.HasPrefix(c.apiURL, "https://") && ok && (tr.TLSClientConfig == nil || !tr.TLSClientConfig.InsecureSkipVerify)
+}
+
+func (c *Client) UploadCertificate(ctx context.Context, id int64, name, domain, leaf, key, chain string) (int64, error) {
+	if !c.verifiedHTTPS() {
 		return 0, fmt.Errorf("key uploads require HTTPS and verified server certificates")
 	}
 	fields := map[string]any{"name": name, "domainName": domain, "certFile": leaf, "keyFile": key, "chainFile": chain}

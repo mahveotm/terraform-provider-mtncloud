@@ -289,7 +289,7 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 }
 
 func (p *mtnCloudProvider) EphemeralResources(_ context.Context) []func() ephemeral.EphemeralResource {
-	return []func() ephemeral.EphemeralResource{NewCypherSecretEphemeralResource}
+	return []func() ephemeral.EphemeralResource{NewCypherSecretEphemeralResource, func() ephemeral.EphemeralResource { return &kubeConfig{} }}
 }
 
 func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -332,6 +332,7 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewExecuteScheduleResource,
 		NewPowerScheduleResource,
 		NewBackupJobResource,
+		NewKubeResource,
 		NewSnapshotResource,
 		NewVolumeResource,
 		NewAttachmentResource,
@@ -363,6 +364,8 @@ func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.Da
 		reference("storage_volumes"),
 		reference("storage_volume"),
 		reference("storage_servers"),
+		newClusterSource,
+		reference("kubernetes_clusters"),
 		reference("backup_jobs"),
 		reference("backups"),
 		reference("backup_types"),

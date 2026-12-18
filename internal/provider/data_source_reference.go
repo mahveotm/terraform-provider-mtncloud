@@ -57,7 +57,7 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 		fields["address"] = schema.StringAttribute{Computed: true, Description: "Reported external IP or load balancer VIP."}
 	}
 	switch d.kind {
-	case "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volume", "storage_volumes":
+	case "kubernetes_clusters", "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volume", "storage_volumes":
 		fields["status"] = schema.StringAttribute{Computed: true, Description: "Reported status when available."}
 	}
 	return fields
