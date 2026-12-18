@@ -18,7 +18,11 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
-### Existing infrastructure and private services (v0.4.0)
+### Existing infrastructure and private services
+
+- Start with the [adoption guide](docs/guides/adoption.md) and
+  [lifecycle matrix](docs/guides/support.md). See [live verification](ACCEPTANCE.md)
+  for the opt-in monitoring and catalog checks.
 
 - [Manage selected settings on an existing VM](docs/resources/instance_settings.md)
   without taking ownership of VM deletion.
@@ -29,7 +33,10 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 - Preview [Boost Cache](docs/resources/boost_cache_order.md) or
   [standalone MySQL](docs/resources/mysql_order.md) orders. Removing these
-  orders from state leaves the services running and billable.
+  orders from state leaves the services running and billable. Newly
+  verified orders can separately authorize permanent VM deletion.
+- [PostgreSQL](docs/resources/postgresql_order.md) and [MariaDB](docs/resources/mariadb_order.md)
+  preview orders only support retention. Remove services separately.
 
 - [Browse products](docs/data-sources/catalog_items.md), [inspect a product's inputs](docs/data-sources/catalog_item.md)
   and [look up field choices](docs/data-sources/catalog_options.md). Keep secrets
@@ -110,7 +117,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.4.0"
+      version = "~> 0.5.0"
     }
   }
 }
