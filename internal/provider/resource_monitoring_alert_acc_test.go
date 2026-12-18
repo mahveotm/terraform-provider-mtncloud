@@ -26,7 +26,7 @@ func TestAccMonitoringAlertResource(t *testing.T) {
 				Config: testAccMonitoringAlertConfig(name, contact, "warning"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "name", name),
-					resource.TestCheckResourceAttr(addr, "all_checks", "true"),
+					resource.TestCheckResourceAttr(addr, "all_checks", "false"),
 					resource.TestCheckResourceAttr(addr, "min_severity", "warning"),
 					resource.TestCheckResourceAttrSet(addr, "id"),
 				),
@@ -63,14 +63,22 @@ func testAccMonitoringAlertConfig(name, contact, minSeverity string) string {
 	return testAccProviderConfig + fmt.Sprintf(`
 resource "mtncloud_contact" "notify" {
   name          = %q
-  email_address = "alert-oncall@mtn.ng"
+  email_address = "alert-oncall@example.com"
+}
+
+resource "mtncloud_monitoring_check" "target" {
+  name       = "%s-check"
+  check_type = "webGetCheck"
+  active     = false
+  config     = jsonencode({ webUrl = "https://example.invalid" })
 }
 
 resource "mtncloud_monitoring_alert" "test" {
   name         = %q
-  all_checks   = true
+  all_checks   = false
+  check_ids    = [tonumber(mtncloud_monitoring_check.target.id)]
   min_severity = %q
   contact_ids  = [tonumber(mtncloud_contact.notify.id)]
 }
-`, contact, name, minSeverity)
+`, contact, contact, name, minSeverity)
 }

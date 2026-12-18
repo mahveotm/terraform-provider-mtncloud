@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 )
 
@@ -11,9 +12,17 @@ import (
 // fan checks/groups out to contacts). All four live under /api/monitoring and are
 // writable with the Customer-Admin token.
 
-// idRef is the {"id": N} shape Morpheus uses inside relational arrays.
+// MTN returns related IDs as numbers or objects, sometimes in the same response.
 type idRef struct {
 	ID int64 `json:"id"`
+}
+
+func (r *idRef) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '{' {
+		type object idRef
+		return json.Unmarshal(data, (*object)(r))
+	}
+	return json.Unmarshal(data, &r.ID)
 }
 
 func refIDs(items []idRef) []int64 {

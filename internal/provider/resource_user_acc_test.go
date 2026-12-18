@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"crypto/rand"
 	"fmt"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 // Passwords are write-only, so they're ignored on verify.
 func TestAccUserResource(t *testing.T) {
 	name := accName("user")
+	password := "Tf!9" + rand.Text()
 	renamed := accName("user")
 	const addr = "mtncloud_user.test"
 
@@ -23,7 +25,7 @@ func TestAccUserResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
-				Config: testAccUserConfig(name),
+				Config: testAccUserConfig(name, password),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "username", name),
 					resource.TestCheckResourceAttrSet(addr, "id"),
@@ -37,7 +39,7 @@ func TestAccUserResource(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"password", "linux_password", "windows_password", "password_expired"},
 			},
 			{ // rename guard: a username change must plan as an in-place Update, never a replacement
-				Config:             testAccUserConfig(renamed),
+				Config:             testAccUserConfig(renamed, password),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: true,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -50,7 +52,7 @@ func TestAccUserResource(t *testing.T) {
 	})
 }
 
-func testAccUserConfig(name string) string {
+func testAccUserConfig(name, password string) string {
 	return testAccProviderConfig + fmt.Sprintf(`
 resource "mtncloud_role" "for_user" {
   name = "%s-role"
@@ -59,8 +61,8 @@ resource "mtncloud_role" "for_user" {
 resource "mtncloud_user" "test" {
   username = %q
   email    = "%s@example.invalid"
-  password = "Tf!acc-Passw0rd"
+  password = %q
   role_ids = [mtncloud_role.for_user.id]
 }
-`, name, name, name)
+`, name, name, name, password)
 }

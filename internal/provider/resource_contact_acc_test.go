@@ -20,24 +20,24 @@ func TestAccContactResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
-				Config: testAccContactConfig(name, "oncall@mtn.ng"),
+				Config: testAccContactConfig(name, "oncall@example.com"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "name", name),
-					resource.TestCheckResourceAttr(addr, "email_address", "oncall@mtn.ng"),
+					resource.TestCheckResourceAttr(addr, "email_address", "oncall@example.com"),
 					resource.TestCheckResourceAttrSet(addr, "id"),
 				),
 			},
 			{ // change email in place
-				Config: testAccContactConfig(name, "ops@mtn.ng"),
+				Config: testAccContactConfig(name, "ops@example.com"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
 					},
 				},
-				Check: resource.TestCheckResourceAttr(addr, "email_address", "ops@mtn.ng"),
+				Check: resource.TestCheckResourceAttr(addr, "email_address", "ops@example.com"),
 			},
 			{ // rename: must update in place, never replace
-				Config: testAccContactConfig(renamed, "ops@mtn.ng"),
+				Config: testAccContactConfig(renamed, "ops@example.com"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),

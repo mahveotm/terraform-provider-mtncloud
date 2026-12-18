@@ -13,6 +13,10 @@ import (
 func taskServer(t *testing.T, capture *map[string]any) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/options/operationWorkflows" {
+			_, _ = w.Write([]byte(`{"data":[{"value":42,"name":"ops"}]}`))
+			return
+		}
 		if r.URL.Path != "/api/tasks" || r.Method != http.MethodPost {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
@@ -166,8 +170,7 @@ func TestCreateNestedWorkflowTaskPayload(t *testing.T) {
 		t.Fatalf("expected taskType.code=nestedWorkflow, got %#v", task["taskType"])
 	}
 	opts := task["taskOptions"].(map[string]any)
-	// JSON numbers decode to float64.
-	if opts["operationalWorkflowId"].(float64) != 42 {
+	if opts["operationalWorkflowId"] != "42" || opts["operationalWorkflowName"] != "ops" {
 		t.Fatalf("unexpected nested workflow options: %#v", opts)
 	}
 }
