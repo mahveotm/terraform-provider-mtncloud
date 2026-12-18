@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -100,8 +101,31 @@ func (r *storageBucketResource) Create(ctx context.Context, req resource.CreateR
 		opError(&resp.Diagnostics, "Create", "Storage Bucket", err)
 		return
 	}
+	if r.client.PlacementEnforced() {
+		if bucket.ID <= 0 {
+			resp.Diagnostics.AddError("Storage registration ID missing", "Check the registration in MTN Cloud before retrying.")
+			return
+		}
+		// Record the allocated ID before checking the observed endpoint.
+		plan.ID = types.StringValue(strconv.FormatInt(bucket.ID, 10))
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		bucket, err = r.client.GetStorageBucket(r.client.WithStorageOrigin(ctx, plan.Endpoint.ValueString()), bucket.ID)
+		if err != nil {
+			opError(&resp.Diagnostics, "Confirm", "Storage Bucket", err)
+			return
+		}
+	}
 	setStorageBucketState(&plan, bucket)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// A previous storage server override may be absent from GET responses.
+func (r *storageBucketResource) bucketID(state storageBucketResourceModel, diags *diag.Diagnostics) (int64, bool) {
+	if r.client.PlacementEnforced() && !state.StorageServer.IsNull() {
+		diags.AddError("Unverified storage server", "The previous registration used a storage_server override. Its destination cannot be verified under a placement policy.")
+		return 0, false
+	}
+	return parseID(state.ID, "Storage Bucket", diags)
 }
 
 func (r *storageBucketResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -110,9 +134,12 @@ func (r *storageBucketResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	id, ok := parseID(state.ID, "Storage Bucket", &resp.Diagnostics)
+	id, ok := r.bucketID(state, &resp.Diagnostics)
 	if !ok {
 		return
+	}
+	if !state.Endpoint.IsNull() {
+		ctx = r.client.WithStorageOrigin(ctx, state.Endpoint.ValueString())
 	}
 	bucket, err := r.client.GetStorageBucket(ctx, id)
 	if handleReadError(ctx, err, "Storage Bucket", &resp.State, &resp.Diagnostics) {
@@ -130,14 +157,22 @@ func (r *storageBucketResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	id, ok := parseID(state.ID, "Storage Bucket", &resp.Diagnostics)
+	id, ok := r.bucketID(state, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+	ctx = r.client.WithStorageOrigin(ctx, state.Endpoint.ValueString())
 	bucket, err := r.client.UpdateStorageBucket(ctx, id, storageBucketInput(plan))
 	if err != nil {
 		opError(&resp.Diagnostics, "Update", "Storage Bucket", err)
 		return
+	}
+	if r.client.PlacementEnforced() {
+		bucket, err = r.client.GetStorageBucket(ctx, id)
+		if err != nil {
+			opError(&resp.Diagnostics, "Confirm", "Storage Bucket", err)
+			return
+		}
 	}
 	setStorageBucketState(&plan, bucket)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -149,10 +184,11 @@ func (r *storageBucketResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	id, ok := parseID(state.ID, "Storage Bucket", &resp.Diagnostics)
+	id, ok := r.bucketID(state, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+	ctx = r.client.WithStorageOrigin(ctx, state.Endpoint.ValueString())
 	if err := r.client.DeleteStorageBucket(ctx, id, false); err != nil && !client.IsNotFound(err) {
 		opError(&resp.Diagnostics, "Delete", "Storage Bucket", err)
 	}

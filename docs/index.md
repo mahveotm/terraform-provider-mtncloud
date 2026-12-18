@@ -41,6 +41,86 @@ variable "mtncloud_token" {
 }
 ```
 
+## Tenant and placement controls
+
+These settings are optional. For identity checks alone, set `expected_tenant_id`
+or `allowed_principal_ids` and omit both policy arguments. The provider checks
+the account and user via `/api/whoami` at sign-in and on token renewal.
+An allowlist alone pins the first observed tenant for that session. Use an
+explicit tenant ID to reject a wrong initial tenant. These checks require
+an HTTPS console with certificate verification enabled.
+
+```terraform
+variable "approved_policy_sha256" {
+  type = string
+}
+
+provider "mtncloud" {
+  token_file              = "/run/secrets/mtn-token"
+  expected_tenant_id      = 7001
+  allowed_principal_ids   = [410]
+  placement_policy_file   = "/run/approved/payments.json"
+  placement_policy_sha256 = var.approved_policy_sha256
+}
+```
+
+For placement enforcement, have a trusted runner verify the approval and
+supply the SHA-256 digest of the exact file bytes independently of the
+application. Deriving the digest from the same editable file would let an
+editor approve their own changes. The provider checks the digest and expiry
+before requests. It does not validate a digital signature. Keep the file
+available at plan, apply, refresh, import and destroy. Renew it before expiry.
+
+Example policy with illustrative IDs and an external location evidence reference
+
+```json
+{
+  "tenant_id": 7001,
+  "console_origin": "https://console.cloud.mtn.ng",
+  "expires_at": "2030-01-01T00:00:00Z",
+  "placements": [{
+    "project_id": 201,
+    "group_id": 41,
+    "cloud_id": 8,
+    "network_ids": [301, 302],
+    "network_cidrs": ["10.42.10.0/24"],
+    "storage_origins": ["https://payments-storage.example.com"],
+    "owner": "payments",
+    "approval_id": "CHG-243",
+    "evidence_ref": "inventory/approved-services/201"
+  }]
+}
+```
+
+Use one entry per project. Each requires positive group, cloud and project IDs,
+an owner, approval ID and evidence reference. The three allowlists are optional.
+Each network ID and HTTPS storage origin can belong to only one project.
+The manifest tenant must match any explicit tenant ID.
+
+- Existing networks require an approved ID or an exact canonical CIDR in that
+  project. An explicit network ID takes precedence over a CIDR in another project.
+  A CIDR also permits new networks with that exact prefix. Omit
+  `network_cidrs` for ID-only approval. Changing an existing CIDR is blocked.
+- New instances and networks require a group with one unambiguous cloud.
+  Every VM interface must resolve to an approved network in the VM's project.
+  Keep `wait_for_ready = true`. The policy blocks floating IP requests,
+  external network selection, provisioning workflows and automatic backups.
+  For new VMs the provider sends `createBackup = false`. Arrange and verify
+  backup coverage separately before moving workloads into production.
+- Each approved storage origin maps one endpoint to one workload project.
+  A missing endpoint or a known `storage_server` override blocks verification.
+  The API may omit historical overrides. Verify imported registrations separately.
+- This mode permits checked instance, network and storage registration operations
+  plus credential-store and Cypher secret writes. Other writes, including
+  catalog orders and router creation, are blocked. Some lookups that run
+  tasks, including load balancer discovery, also require blocked POST requests.
+  Use identity-only checks when placement restrictions are inappropriate.
+- Schedule `mtncloud_placement_review` with the selected project IDs. Require
+  both `complete` and an empty `exceptions` list. The review needs tenant-wide
+  list and detail permissions and includes visible unmanaged resources. It
+  cannot detect objects hidden from the principal or prove where data, backups,
+  replicas or logs reside. Confirm physical locations with the service operator.
+
 ## More examples
 
 - [Inventory VM network attachments and public addresses](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/project-inventory)
@@ -57,13 +137,17 @@ variable "mtncloud_token" {
 
 ### Optional
 
+- `allowed_principal_ids` (List of Number) Allow only these MTN user IDs on initial authentication and every token renewal. Supply a nonempty list of unique positive IDs. Requires verified HTTPS.
 - `availability_zone` (String) Default availability zone used by instances that omit `availability_zone`. May also be set with MTN_CLOUD_AVAILABILITY_ZONE.
 - `cloud_id` (Number) Default cloud ID for network lookup, catalog options and group-scoped discovery.
 - `default_labels` (List of String) Labels added to every resource that supports labels. Merged (union) with resource-level `labels`.
 - `default_tags` (Map of String) Tags applied to every resource that supports tags. Resource-level `tags` override these per key.
+- `expected_tenant_id` (Number) Require this tenant account ID on initial authentication and every token renewal. Must match the placement policy tenant when both are set. Requires verified HTTPS.
 - `group` (String) Default group/site name used by resources that omit `group`. May also be set with MTN_CLOUD_GROUP.
 - `insecure` (Boolean) Disable TLS certificate verification. MTN_CLOUD_VERIFY_SSL=false also enables this.
 - `password` (String, Sensitive) MTN Cloud password for password authentication. May also be set with MTN_CLOUD_PASSWORD.
+- `placement_policy_file` (String) Path to the approved JSON placement policy on the Terraform runner. Restricts the console, tenant and permitted placements. Requires verified HTTPS and placement_policy_sha256.
+- `placement_policy_sha256` (String) Trusted SHA-256 digest of the exact placement policy file bytes, as 64 hexadecimal characters. Supply this independently of the file.
 - `project` (String) Alias for resource_pool. Configure only one.
 - `resource_pool` (String) Default resource pool name/code used by instances that omit `resource_pool`. May also be set with MTN_CLOUD_RESOURCE_POOL.
 - `timeout` (Number) HTTP request timeout in seconds. May also be set with MTN_CLOUD_TIMEOUT.

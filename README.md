@@ -18,6 +18,11 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
+### Tenant and placement controls
+
+- [Restrict the authenticated tenant and placements](docs/index.md#tenant-and-placement-controls)
+  and [review visible infrastructure](docs/data-sources/placement_review.md).
+
 ### Existing infrastructure and private services
 
 - Start with the [adoption guide](docs/guides/adoption.md) and

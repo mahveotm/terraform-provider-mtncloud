@@ -3,11 +3,15 @@ package provider
 import (
 	"context"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	pschema "github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -25,20 +29,24 @@ type mtnCloudProvider struct {
 }
 
 type providerModel struct {
-	CloudID          types.Int64  `tfsdk:"cloud_id"`
-	Project          types.String `tfsdk:"project"`
-	URL              types.String `tfsdk:"url"`
-	TokenFile        types.String `tfsdk:"token_file"`
-	Token            types.String `tfsdk:"token"`
-	Username         types.String `tfsdk:"username"`
-	Password         types.String `tfsdk:"password"`
-	Timeout          types.Int64  `tfsdk:"timeout"`
-	Insecure         types.Bool   `tfsdk:"insecure"`
-	Group            types.String `tfsdk:"group"`
-	ResourcePool     types.String `tfsdk:"resource_pool"`
-	AvailabilityZone types.String `tfsdk:"availability_zone"`
-	DefaultLabels    types.List   `tfsdk:"default_labels"`
-	DefaultTags      types.Map    `tfsdk:"default_tags"`
+	CloudID               types.Int64  `tfsdk:"cloud_id"`
+	Project               types.String `tfsdk:"project"`
+	URL                   types.String `tfsdk:"url"`
+	TokenFile             types.String `tfsdk:"token_file"`
+	Token                 types.String `tfsdk:"token"`
+	Username              types.String `tfsdk:"username"`
+	Password              types.String `tfsdk:"password"`
+	Timeout               types.Int64  `tfsdk:"timeout"`
+	Insecure              types.Bool   `tfsdk:"insecure"`
+	ExpectedTenantID      types.Int64  `tfsdk:"expected_tenant_id"`
+	AllowedPrincipalIDs   types.List   `tfsdk:"allowed_principal_ids"`
+	PlacementPolicyFile   types.String `tfsdk:"placement_policy_file"`
+	PlacementPolicySHA256 types.String `tfsdk:"placement_policy_sha256"`
+	Group                 types.String `tfsdk:"group"`
+	ResourcePool          types.String `tfsdk:"resource_pool"`
+	AvailabilityZone      types.String `tfsdk:"availability_zone"`
+	DefaultLabels         types.List   `tfsdk:"default_labels"`
+	DefaultTags           types.Map    `tfsdk:"default_tags"`
 }
 
 // mtnCloudProviderData is shared with every resource and data source. It carries
@@ -100,6 +108,35 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional:    true,
 				Description: "Disable TLS certificate verification. MTN_CLOUD_VERIFY_SSL=false also enables this.",
 			},
+			"expected_tenant_id": pschema.Int64Attribute{
+				Optional:    true,
+				Description: "Require this tenant account ID on initial authentication and every token renewal. Must match the placement policy tenant when both are set. Requires verified HTTPS.",
+				Validators:  []validator.Int64{int64validator.AtLeast(1)},
+			},
+			"allowed_principal_ids": pschema.ListAttribute{
+				Optional:    true,
+				ElementType: types.Int64Type,
+				Description: "Allow only these MTN user IDs on initial authentication and every token renewal. Supply a nonempty list of unique positive IDs. Requires verified HTTPS.",
+				Validators: []validator.List{
+					listvalidator.SizeAtLeast(1), listvalidator.NoNullValues(), listvalidator.UniqueValues(),
+					listvalidator.ValueInt64sAre(int64validator.AtLeast(1)),
+				},
+			},
+			"placement_policy_file": pschema.StringAttribute{
+				Optional:    true,
+				Description: "Path to the approved JSON placement policy on the Terraform runner. Restricts the console, tenant and permitted placements. Requires verified HTTPS and placement_policy_sha256.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1), stringvalidator.AlsoRequires(path.MatchRoot("placement_policy_sha256")),
+				},
+			},
+			"placement_policy_sha256": pschema.StringAttribute{
+				Optional:    true,
+				Description: "Trusted SHA-256 digest of the exact placement policy file bytes, as 64 hexadecimal characters. Supply this independently of the file.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(regexp.MustCompile("^[0-9a-fA-F]{64}$"), "must be a 64-character hexadecimal SHA-256 digest"),
+					stringvalidator.AlsoRequires(path.MatchRoot("placement_policy_file")),
+				},
+			},
 			"group": pschema.StringAttribute{
 				Optional:    true,
 				Description: "Default group/site name used by resources that omit `group`. May also be set with MTN_CLOUD_GROUP.",
@@ -126,6 +163,46 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 			},
 		},
 	}
+}
+
+// Guarded configurations must never fall back to environment credentials or
+// placement defaults because Terraform has not resolved a value yet.
+func (m providerModel) configureGuards(ctx context.Context, cfg *client.Config) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if m.ExpectedTenantID.IsUnknown() || m.AllowedPrincipalIDs.IsUnknown() ||
+		m.PlacementPolicyFile.IsUnknown() || m.PlacementPolicySHA256.IsUnknown() ||
+		m.URL.IsUnknown() || m.Insecure.IsUnknown() || m.TokenFile.IsUnknown() ||
+		m.Token.IsUnknown() || m.Username.IsUnknown() || m.Password.IsUnknown() ||
+		m.Project.IsUnknown() || m.CloudID.IsUnknown() || m.Group.IsUnknown() || m.ResourcePool.IsUnknown() || m.AvailabilityZone.IsUnknown() {
+		diags.AddError("Unknown MTN Cloud Guard Configuration", "Resolve authentication, console, placement defaults and policy inputs before configuring a guarded provider.")
+		return diags
+	}
+	if !m.ExpectedTenantID.IsNull() {
+		cfg.ExpectedTenantID = m.ExpectedTenantID.ValueInt64()
+		if cfg.ExpectedTenantID <= 0 {
+			diags.AddAttributeError(path.Root("expected_tenant_id"), "Invalid Tenant ID", "Provide a positive tenant ID.")
+		}
+	}
+	if !m.AllowedPrincipalIDs.IsNull() {
+		diags.Append(m.AllowedPrincipalIDs.ElementsAs(ctx, &cfg.AllowedPrincipalIDs, false)...)
+		if !diags.HasError() && len(cfg.AllowedPrincipalIDs) == 0 {
+			diags.AddAttributeError(path.Root("allowed_principal_ids"), "Empty Principal List", "Specify at least one permitted MTN user ID.")
+		}
+	}
+	if !diags.HasError() && (!m.PlacementPolicyFile.IsNull() || !m.PlacementPolicySHA256.IsNull()) {
+		file, digest := m.PlacementPolicyFile.ValueString(), m.PlacementPolicySHA256.ValueString()
+		if file == "" || digest == "" {
+			diags.AddError("Incomplete Placement Policy", "Provide both placement_policy_file and placement_policy_sha256.")
+			return diags
+		}
+		policy, err := client.LoadPlacementPolicy(file, digest)
+		if err != nil {
+			diags.AddError("Invalid Placement Policy", err.Error())
+			return diags
+		}
+		cfg.PlacementPolicy = policy
+	}
+	return diags
 }
 
 func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
@@ -163,7 +240,11 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
-	apiClient, err := client.New(client.Config{
+	if !config.Project.IsNull() && !config.ResourcePool.IsNull() {
+		resp.Diagnostics.AddError("Conflicting project defaults", "Use project or resource_pool.")
+		return
+	}
+	cfg := client.Config{
 		URL:       url,
 		Token:     token,
 		TokenFile: tokenFile,
@@ -171,16 +252,27 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		Password:  password,
 		Timeout:   time.Duration(timeoutSeconds) * time.Second,
 		Insecure:  insecure,
-	})
+	}
+	guarded := !config.ExpectedTenantID.IsNull() || !config.AllowedPrincipalIDs.IsNull() ||
+		!config.PlacementPolicyFile.IsNull() || !config.PlacementPolicySHA256.IsNull()
+	if guarded {
+		resp.Diagnostics.Append(config.configureGuards(ctx, &cfg)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	apiClient, err := client.New(cfg)
 	if err != nil {
 		resp.Diagnostics.AddError("MTN Cloud Client Configuration Failed", err.Error())
 		return
 	}
-
-	if !config.Project.IsNull() && !config.ResourcePool.IsNull() {
-		resp.Diagnostics.AddError("Conflicting project defaults", "Use project or resource_pool.")
-		return
+	if guarded {
+		if err := apiClient.VerifyIdentity(ctx); err != nil {
+			resp.Diagnostics.AddError("MTN Cloud Identity Verification Failed", err.Error())
+			return
+		}
 	}
+
 	data := &mtnCloudProviderData{CloudID: config.CloudID.ValueInt64(),
 		Client:           apiClient,
 		Group:            valueOrEnv(config.Group, "MTN_CLOUD_GROUP", ""),
@@ -264,6 +356,7 @@ func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewAppDataSource,
 		NewProjectDataSource,
 		NewProjectsDataSource,
+		NewPlacementReviewDataSource,
 		NewPlansDataSource,
 		NewInstanceDataSource,
 		NewInstancesDataSource,

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -120,16 +121,17 @@ func networkBody(input NetworkInput, includeRefs bool) map[string]any {
 }
 
 func (c *Client) CreateNetwork(ctx context.Context, input NetworkInput) (*Network, error) {
+	check := func() error { return c.CheckNetworkPlacement(ctx, input) }
 	var response struct {
 		Network Network `json:"network"`
 	}
-	if err := c.post(ctx, "/networks", networkBody(input, true), &response); err != nil {
+	if err := c.doChecked(ctx, http.MethodPost, "/networks", nil, networkBody(input, true), &response, check); err != nil {
 		return nil, err
 	}
 	return &response.Network, nil
 }
 
-func (c *Client) GetNetwork(ctx context.Context, id int64) (*Network, error) {
+func (c *Client) getNetwork(ctx context.Context, id int64) (*Network, error) {
 	var response struct {
 		Network Network `json:"network"`
 	}
@@ -149,7 +151,7 @@ func (c *Client) GetNetwork(ctx context.Context, id int64) (*Network, error) {
 // MTN may report an active network before it publishes its subnet.
 func (c *Client) WaitForNetworkSubnet(ctx context.Context, id int64) (*Network, error) {
 	for {
-		network, err := c.GetNetwork(ctx, id)
+		network, err := c.getNetwork(ctx, id)
 		if err != nil && !IsNotFound(err) {
 			return nil, err
 		}
@@ -159,6 +161,9 @@ func (c *Client) WaitForNetworkSubnet(ctx context.Context, id int64) (*Network, 
 			}
 			for _, subnet := range network.Subnets {
 				if subnet.ID > 0 {
+					if c.PlacementEnforced() {
+						return c.confirmNetwork(ctx, network)
+					}
 					return network, nil
 				}
 			}
@@ -224,10 +229,23 @@ func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID, pool
 }
 
 func (c *Client) UpdateNetwork(ctx context.Context, id int64, input NetworkInput) (*Network, error) {
+	check := func() error {
+		if input.CIDR == "" {
+			return nil
+		}
+		existing, err := c.getNetwork(ctx, id)
+		if err != nil {
+			return err
+		}
+		if existing.CIDR != input.CIDR {
+			return fmt.Errorf("placement policy does not allow changing an existing network CIDR")
+		}
+		return nil
+	}
 	var response struct {
 		Network Network `json:"network"`
 	}
-	if err := c.put(ctx, fmt.Sprintf("/networks/%d", id), networkBody(input, false), &response); err != nil {
+	if err := c.doChecked(ctx, http.MethodPut, fmt.Sprintf("/networks/%d", id), nil, networkBody(input, false), &response, check); err != nil {
 		return nil, err
 	}
 	return &response.Network, nil

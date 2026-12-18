@@ -2,7 +2,9 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 )
 
 type StorageBucket struct {
@@ -18,6 +20,9 @@ type StorageBucket struct {
 	RetentionPolicyType       string         `json:"retentionPolicyType"`
 	RetentionPolicyDays       any            `json:"retentionPolicyDays"`
 	RetentionProvider         string         `json:"retentionProvider"`
+
+	// Strict placement rejects any visible override regardless of its shape.
+	StorageServer *json.RawMessage `json:"storageServer"`
 }
 
 type StorageBucketInput struct {
@@ -81,16 +86,17 @@ func storageBucketBody(input StorageBucketInput, includeProviderType bool) map[s
 }
 
 func (c *Client) CreateStorageBucket(ctx context.Context, input StorageBucketInput) (*StorageBucket, error) {
+	check := func() error { return c.CheckStoragePlacement(ctx, input.Endpoint, input.StorageServer) }
 	var response struct {
 		StorageBucket StorageBucket `json:"storageBucket"`
 	}
-	if err := c.post(ctx, "/storage-buckets", storageBucketBody(input, true), &response); err != nil {
+	if err := c.doChecked(ctx, http.MethodPost, "/storage-buckets", nil, storageBucketBody(input, true), &response, check); err != nil {
 		return nil, err
 	}
 	return &response.StorageBucket, nil
 }
 
-func (c *Client) GetStorageBucket(ctx context.Context, id int64) (*StorageBucket, error) {
+func (c *Client) getStorageBucket(ctx context.Context, id int64) (*StorageBucket, error) {
 	var response struct {
 		StorageBucket StorageBucket `json:"storageBucket"`
 	}
@@ -114,10 +120,11 @@ func (c *Client) GetStorageBucketByName(ctx context.Context, name string) (*Stor
 }
 
 func (c *Client) UpdateStorageBucket(ctx context.Context, id int64, input StorageBucketInput) (*StorageBucket, error) {
+	check := func() error { return c.CheckStoragePlacement(ctx, input.Endpoint, input.StorageServer) }
 	var response struct {
 		StorageBucket StorageBucket `json:"storageBucket"`
 	}
-	if err := c.put(ctx, fmt.Sprintf("/storage-buckets/%d", id), storageBucketBody(input, false), &response); err != nil {
+	if err := c.doChecked(ctx, http.MethodPut, fmt.Sprintf("/storage-buckets/%d", id), nil, storageBucketBody(input, false), &response, check); err != nil {
 		return nil, err
 	}
 	return &response.StorageBucket, nil

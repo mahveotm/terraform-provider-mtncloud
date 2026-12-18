@@ -17,7 +17,12 @@ type InstanceVolume struct {
 // during confirmation must not cause a second power or address request.
 func (c *Client) pollInstance(ctx context.Context, id int64) (*Instance, error) {
 	for {
-		vm, err := c.GetInstance(ctx, id)
+		// MTN can omit NICs while provisioning. Only the status is useful
+		// then. Verify placement before returning any settled VM.
+		vm, err := c.getInstance(ctx, id)
+		if err == nil && c.PlacementEnforced() && !strings.EqualFold(vm.Status, "provisioning") {
+			return c.confirmInstance(ctx, vm)
+		}
 		if api, ok := err.(*APIError); !ok || api.StatusCode != http.StatusTooManyRequests {
 			return vm, err
 		}

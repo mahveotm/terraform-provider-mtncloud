@@ -201,6 +201,10 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
+	if r.client.PlacementEnforced() && !plan.WaitForReady.ValueBool() {
+		resp.Diagnostics.AddError("Placement confirmation required", "Use wait_for_ready = true so the provider can verify the provisioned VM.")
+		return
+	}
 	// Decide once at creation. Refresh and import use the VM's actual setting.
 	if (plan.InstallAgent.IsUnknown() || plan.InstallAgent.IsNull()) && plan.NetworkID.ValueInt64() > 0 {
 		install, err := r.client.HasExternalRouter(ctx, plan.NetworkID.ValueInt64())
@@ -242,6 +246,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() || !plan.WaitForReady.ValueBool() {
 		return
 	}
+	ctx = r.client.WithPlacement(ctx, resolved.GroupID, resolved.CloudID, resolved.ResourcePoolID)
 	instance, err = r.client.WaitForInstanceStatus(ctx, instance.ID, "running", 5*time.Second)
 	if err != nil {
 		resp.Diagnostics.AddError("Wait for MTN Cloud Instance Failed", err.Error())
@@ -282,6 +287,10 @@ func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, r
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
+	// Imports have no prior placement. Bind future reads once IDs are known.
+	if !state.GroupID.IsNull() || !state.CloudID.IsNull() || !state.ResourcePoolID.IsNull() {
+		ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueString())
+	}
 	id, ok := parseID(state.ID, "Instance", &resp.Diagnostics)
 	if !ok {
 		return
@@ -319,6 +328,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
+	ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueString())
 	id, ok := parseID(state.ID, "Instance", &resp.Diagnostics)
 	if !ok {
 		return
@@ -448,6 +458,7 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
+	ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueString())
 	id, ok := parseID(state.ID, "Instance", &resp.Diagnostics)
 	if !ok {
 		return
@@ -537,8 +548,8 @@ func (r *instanceResource) resolveProvisioning(ctx context.Context, plan instanc
 	if err != nil {
 		return resolvedProvisioning{}, err
 	}
-	if len(group.CloudIDs) == 0 {
-		return resolvedProvisioning{}, fmt.Errorf("group %q has no cloud IDs", group.Name)
+	if err := r.checkProvisioningCloud(group); err != nil {
+		return resolvedProvisioning{}, err
 	}
 	if instanceType.DefaultLayoutID == nil {
 		return resolvedProvisioning{}, fmt.Errorf("instance type %q has no default layout ID", instanceType.Code)
