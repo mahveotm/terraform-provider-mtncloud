@@ -5,7 +5,9 @@ All notable changes to this provider are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] (v0.3.0)
+## [Unreleased]
+
+## [0.3.0] - 2026-12-18
 
 ### Upgrade notes
 
@@ -44,10 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address from the VM. It may remain allocated to the project.
 - Control guest agent installation with `install_agent`. By default the
   provider checks the primary network's router connectivity at creation.
+  Changing `install_agent` replaces the VM.
   Inspect `agent_status`, `agent_source` and `agent_version` on refresh.
 - Manage full mesh or hub-and-spoke peering with the
   `mtncloud_network_peering` resource. Update membership in place and
   inspect visible routers and networks with the matching data source.
+  All internal networks on member routers participate. Changing the group
+  name, topology or hub router replaces the peering group.
   Import a full mesh by group name or a hub-and-spoke group with
   `name/hub_router_id`.
 - Added the `mtncloud-terraform` agent skill with web VM and monitoring
@@ -287,7 +292,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...v0.3.0
 [0.2.16]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.13...v0.2.14
