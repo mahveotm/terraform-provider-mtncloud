@@ -81,9 +81,13 @@ func (c *Client) catalogVMOrder(ctx context.Context, code, versionKey string, in
 		if f.ID <= 0 || f.Type != "select" {
 			return "", fmt.Errorf("missing catalog selector %q", key)
 		}
-		opts, err := c.readCatalogOptions(ctx, item.ID, f, map[string]string{
+		query := map[string]string{
 			"group-vpn": groupID, "cloud": cloudID, "resourcepool": poolCode, "config.customOptions.resourcepool": poolCode,
-		})
+		}
+		if code == ManagedDBCode && key == versionKey {
+			query["db_engine"] = map[string]string{"mysqlVersion": "mysql", "pgVersion": "postgres"}[versionKey]
+		}
+		opts, err := c.readCatalogOptions(ctx, item.ID, f, query)
 		if err != nil {
 			return "", err
 		}

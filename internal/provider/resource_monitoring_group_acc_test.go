@@ -30,7 +30,7 @@ func TestAccMonitoringGroupResource(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
 			if os.Getenv("MTN_CHECK_CATALOG") == "1" {
-				for code, version := range map[string]string{"MySQLINST01": "mysqlVersion", "Valkey01": "valkeyVersion", "PoSQLINST01": "pgVersion", "MariaDB2378": "mariadbVersion"} {
+				for code, version := range map[string]string{"MySQLINST01": "mysqlVersion", "Valkey01": "valkeyVersion", "PoSQLINST01": "pgVersion", "MariaDB2378": "mariadbVersion", "MongoDBINST01": "mongodbVersion", "MDBS001": "db_engine"} {
 					product, err := api.CatalogItemBy(ctx, 0, code, "")
 					if err != nil {
 						t.Fatalf("cannot resolve catalog product %s", code)
