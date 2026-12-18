@@ -82,7 +82,7 @@ func (c *Client) CatalogOptions(ctx context.Context, id int64, field string, s C
 	if !ok || target.ID <= 0 || (target.Type != "select" && target.Type != "radio") {
 		return nil, fmt.Errorf("choose a select or radio field from catalog item %d", id)
 	}
-	q := map[string]string{"catalogItemTypeId": strconv.FormatInt(id, 10), "optionTypeId": strconv.FormatInt(target.ID, 10)}
+	q := make(map[string]string)
 	for key, v := range s.Values {
 		f, found := byName[key]
 		if !found || key == field || (f.Type != "select" && f.Type != "radio" && f.Type != "checkbox") || key == "catalogItemTypeId" || key == "optionTypeId" || strings.Contains(key, ".") || v == "" {
@@ -106,6 +106,13 @@ func (c *Client) CatalogOptions(ctx context.Context, id int64, field string, s C
 			q["config.customOptions.resourcepool"] = pool.ProvisioningCode()
 		}
 	}
+	return c.readCatalogOptions(ctx, id, target, q)
+}
+
+func (c *Client) readCatalogOptions(ctx context.Context, id int64, target CatalogField, q map[string]string) ([]CatalogOption, error) {
+	field := target.FieldName
+	q["catalogItemTypeId"] = strconv.FormatInt(id, 10)
+	q["optionTypeId"] = strconv.FormatInt(target.ID, 10)
 	var result struct {
 		Data []struct {
 			Name  string

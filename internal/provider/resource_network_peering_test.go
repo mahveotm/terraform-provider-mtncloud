@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -35,7 +37,27 @@ func TestPeeringLifecycleWithMockAPI(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"networkRouters": routers})
 		case "GET /api/catalog-item-types":
-			fmt.Fprint(w, `{"catalogItemTypes":[{"id":1,"code":"pcx-peer","name":"MTN Network Peering"}]}`)
+			fmt.Fprint(w, `{"catalogItemTypes":[{"id":1,"code":"pcx-peer","name":"MTN Network Peering","enabled":true,"context":"appliance","type":"workflow"}]}`)
+		case "GET /api/catalog/types/1":
+			fmt.Fprint(w, `{"catalogItemType":{"id":1,"optionTypes":[
+    {"id":1,"fieldName":"pcxAction","type":"radio","required":true},
+    {"fieldName":"pcxNewGroup","type":"text","visibleOnCode":"pcxAction:create","requireOnCode":"pcxAction"},
+    {"fieldName":"pcxGroup","type":"typeahead","visibleOnCode":"pcxAction:(add|remove|delete)","requireOnCode":"pcxAction"},
+    {"fieldName":"pcxRouters","type":"typeahead","visibleOnCode":"pcxAction:(create|add|remove)","requireOnCode":"pcxAction"},
+    {"id":2,"fieldName":"pcxDesign","type":"select","visibleOnCode":"pcxAction:create","noBlank":true},
+    {"id":3,"fieldName":"pcxHub","type":"select","visibleOnCode":"matchAll::pcxAction:create,pcxDesign:hub","requireOnCode":"pcxAction"}
+   ]}}`)
+		case "GET /api/options/list":
+			switch r.URL.Query().Get("optionTypeId") {
+			case "1":
+				fmt.Fprint(w, `{"data":[{"value":"create"},{"value":"add"},{"value":"delete"},{"value":"remove"}]}`)
+			case "2":
+				fmt.Fprint(w, `{"data":[{"value":"mesh"},{"value":"hub"}]}`)
+			case "3":
+				fmt.Fprint(w, `{"data":[{"value":2}]}`)
+			default:
+				t.Error("unexpected field")
+			}
 		case "POST /api/catalog/orders":
 			var in struct {
 				Order struct {
@@ -95,6 +117,7 @@ data "mtncloud_network_peering" "office" {
 `, server.URL, ids)
 	}
 	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories, Steps: []resource.TestStep{
+		{Config: strings.Replace(config("1,2,3"), "hub_router_id = 2", "hub_router_id = 3", 1), PlanOnly: true, ExpectError: regexp.MustCompile("unavailable in the current")},
 		{Config: config("1,2")},
 		{Config: config("1,2,3"), Check: resource.TestCheckResourceAttr("data.mtncloud_network_peering.office", "router_ids.#", "3")},
 		{ResourceName: "mtncloud_network_peering.office", ImportState: true, ImportStateId: "office/2", ImportStateVerify: true},
