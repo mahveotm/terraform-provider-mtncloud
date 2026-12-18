@@ -90,6 +90,10 @@ func (c *Client) CatalogOrderProduct(ctx context.Context, code string) (*Catalog
 	}
 	var names []string
 	switch code {
+	case ManagedDBCode:
+		names = []string{"MTN Database Service"}
+	case MongoCode:
+		names = []string{"MTN MongoDB Server"}
 	case "Valkey01":
 		names = []string{"MTN Boost Cache"}
 	case "MySQLINST01":

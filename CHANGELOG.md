@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix imports of the Managed Database and MongoDB catalog previews when
+  MTN omits security groups or client prefixes. When product codes are
+  unavailable, import requires a unique recognized name and a matching
+  inventory product ID.
+- Verify managed MySQL and PostgreSQL delivery against a single workflow
+  execution. Preserve the original member IDs across refreshes, report
+  unexpected members as drift and detect provisioning failures even when
+  the workflow reports success. Forgetting the receipt leaves the
+  application running and billable.
+- Reject MongoDB form defaults that would add an unintended database
+  or user. A live pilot confirmed that Terraform can import a failed
+  receipt after a price-policy rejection. Successful delivery, authenticated
+  connectivity and VM removal remain unverified in that pilot.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

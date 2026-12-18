@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -15,10 +14,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 type serviceDatabase struct{ vmOrderResource }
+
 type ServiceDBInput struct {
 	VMOrderModel
 	Version types.String `tfsdk:"version"`
@@ -27,11 +28,13 @@ type ServiceDBInput struct {
 	Env     types.String `tfsdk:"admin_password_env"`
 	Groups  types.Set    `tfsdk:"security_groups"`
 }
+
 type mongoModel struct {
 	ServiceDBInput
 	Delete types.Int64 `tfsdk:"delete_instance_id"`
 	CIDRs  types.Set   `tfsdk:"allowed_cidrs"`
 }
+
 type managedDBModel struct {
 	ServiceDBInput
 	Engine  types.String `tfsdk:"engine"`
@@ -40,26 +43,42 @@ type managedDBModel struct {
 	Members types.List   `tfsdk:"instance_ids"`
 }
 
-func (m *mongoModel) deleteTarget() types.Int64   { return m.Delete }
+// Imports cannot recover form inputs. Preserve typed null collections so
+// Terraform can decode the receipt before adopting the configuration.
+func newServiceDBInput() ServiceDBInput {
+	return ServiceDBInput{Groups: types.SetNull(types.StringType)}
+}
+
+func (m *mongoModel) deleteTarget() types.Int64 { return m.Delete }
+
 func (*managedDBModel) deleteTarget() types.Int64 { return types.Int64Null() }
+
 func NewMongoOrderResource() resource.Resource {
-	return &serviceDatabase{vmOrderResource{code: client.MongoCode, label: "MongoDB", passwordAttr: "admin_password_wo", newModel: func() vmOrderModel { return &mongoModel{} }}}
+	return &serviceDatabase{vmOrderResource{code: client.MongoCode, label: "MongoDB", passwordAttr: "admin_password_wo", newModel: func() vmOrderModel {
+		return &mongoModel{ServiceDBInput: newServiceDBInput(), CIDRs: types.SetNull(types.StringType)}
+	}}}
 }
+
 func NewManagedDatabaseOrderResource() resource.Resource {
-	return &serviceDatabase{vmOrderResource{code: client.ManagedDBCode, label: "Managed database", passwordAttr: "admin_password_wo", newModel: func() vmOrderModel { return &managedDBModel{} }}}
+	return &serviceDatabase{vmOrderResource{code: client.ManagedDBCode, label: "Managed database", passwordAttr: "admin_password_wo", newModel: func() vmOrderModel {
+		return &managedDBModel{ServiceDBInput: newServiceDBInput(), Members: types.ListNull(types.Int64Type)}
+	}}}
 }
+
 func (r *serviceDatabase) Metadata(_ context.Context, q resource.MetadataRequest, o *resource.MetadataResponse) {
 	o.TypeName = q.ProviderTypeName + "_mongodb_order"
 	if r.code == client.ManagedDBCode {
 		o.TypeName = q.ProviderTypeName + "_managed_database_order"
 	}
 }
+
 func dbEnv(managed bool) string {
 	if managed {
 		return "MTN_CLOUD_MANAGED_DATABASE_PASSWORD"
 	}
 	return "MTN_CLOUD_MONGODB_PASSWORD"
 }
+
 func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
 	a := vmOrderAttributes(r.code)
 	managed := r.code == client.ManagedDBCode
@@ -72,7 +91,8 @@ func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o 
 	desc := "Preview a billable standalone MongoDB order with authentication and TLS required. Inputs are immutable. Destroy requires explicit retention or a confirmed original VM ID. Back up before enabling deletion."
 	if managed {
 		delete(a, "delete_instance_id")
-		a["engine"] = schema.StringAttribute{Required: true, Validators: []validator.String{stringvalidator.OneOf("mysql", "postgres")}}
+		a["provisioning_status"] = schema.StringAttribute{Computed: true, Description: "Application verification result (pending, failed, unverified, drifted or running). Running confirms member VM placement and state. Verify database connectivity separately."}
+		a["engine"] = schema.StringAttribute{Required: true, Description: "Select mysql or postgres. Version choices depend on this engine.", Validators: []validator.String{stringvalidator.OneOf("mysql", "postgres")}}
 		a["node_count"] = schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.OneOf(1, 3)}, Description: "Expected database VM count. MTN does not support two nodes."}
 		a["app_id"] = schema.Int64Attribute{Computed: true, Description: "Application linked to the inventory execution."}
 		a["instance_ids"] = schema.ListAttribute{Computed: true, ElementType: types.Int64Type, Description: "Verified initial member IDs in ascending order. Membership drift is reported."}
@@ -86,6 +106,7 @@ func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o 
 	}
 	o.Schema = schema.Schema{Description: desc, Attributes: a}
 }
+
 func (m *ServiceDBInput) values(ctx context.Context, group, password string, managed bool) (client.CatalogVMInput, string, error) {
 	in := client.CatalogVMInput{Group: group, ResourcePool: m.Pool.ValueString(), Name: m.Name.ValueString(), Plan: m.Plan.ValueString(), Version: m.Version.ValueString(), CloudID: m.Cloud.ValueInt64(), NetworkID: m.Network.ValueInt64(), RootVolumeSize: m.Disk.ValueInt64()}
 	if !m.Groups.IsNull() && m.Groups.ElementsAs(ctx, &in.SecurityGroups, false).HasError() {
@@ -100,6 +121,7 @@ func (m *ServiceDBInput) values(ctx context.Context, group, password string, man
 	}
 	return in, password, nil
 }
+
 func (m *mongoModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
 	in, secret, err := m.values(ctx, group, password, false)
 	if err != nil {
@@ -111,6 +133,7 @@ func (m *mongoModel) request(ctx context.Context, c *client.Client, group, passw
 	}
 	return c.MongoOrder(ctx, in, m.User.ValueString(), secret, prefixes)
 }
+
 func (m *managedDBModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
 	in, secret, err := m.values(ctx, group, password, true)
 	if err != nil {
@@ -119,60 +142,29 @@ func (m *managedDBModel) request(ctx context.Context, c *client.Client, group, p
 	return c.ManagedDatabaseOrder(ctx, in, m.Engine.ValueString(), m.User.ValueString(), secret, m.Nodes.ValueInt64())
 }
 
-// A workflow can finish before its application is visible. Preserve the
-// receipt, pin the first confirmed identity and never infer ownership by name.
-func (m *managedDBModel) delivery(ctx context.Context, c *client.Client, item *client.CatalogOrder, wait bool) error {
-	m.Provisioning = types.StringValue("unverified")
-	if err := c.CatalogOrderFailure(ctx, item); err != nil {
-		m.Provisioning = types.StringValue("failed")
-		return err
+func (m *managedDBModel) expectation() client.CatalogAppExpectation {
+	return client.CatalogAppExpectation{
+		AppReference: client.AppReference{ExecutionID: m.Receipt.ValueInt64(), ID: m.App.ValueInt64(), NetworkID: m.Network.ValueInt64()},
+		ProductID:    m.Product.ValueInt64(), Code: client.ManagedDBCode, Name: m.Name.ValueString(), Nodes: m.Nodes.ValueInt64(),
 	}
-	ref := client.AppReference{OrderID: item.ID, ExecutionID: m.Receipt.ValueInt64(), ID: m.App.ValueInt64(), NetworkID: m.Network.ValueInt64()}
-	if !m.Members.IsNull() && m.Members.ElementsAs(ctx, &ref.ExpectedIDs, false).HasError() {
-		return fmt.Errorf("invalid expected membership")
-	}
-	for {
-		app, err := c.ObserveApp(ctx, ref)
-		if wait && client.IsNotFound(err) {
-			select {
-			case <-ctx.Done():
-				return fmt.Errorf("application unavailable before timeout. Inspect inventory before retrying")
-			case <-time.After(10 * time.Second):
-				continue
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("cannot verify application link for order %d. Inspect inventory before retrying", item.ID)
-		}
-		if !m.Name.IsNull() && app.Name != m.Name.ValueString() {
-			return fmt.Errorf("application name mismatch")
-		}
-		ref.ID, ref.ExecutionID = app.ID, app.ExecutionID
+}
+
+// Keep the original verified membership through partial reads and drift.
+func (m *managedDBModel) recordDelivery(ctx context.Context, app client.AppObservation, d *diag.Diagnostics) {
+	m.Provisioning = types.StringValue(app.Delivery)
+	if app.ID > 0 {
 		m.App, m.Receipt = types.Int64Value(app.ID), types.Int64Value(app.ExecutionID)
-		status := app.Delivery
-		if status == "running" && !m.Nodes.IsNull() && int64(len(app.Members)) != m.Nodes.ValueInt64() {
-			status = "pending"
-		}
-		m.Provisioning = types.StringValue(status)
-		if status == "running" {
-			ids := make([]int64, len(app.Members))
-			for i, v := range app.Members {
-				ids[i] = v.ID
-			}
-			var diags diag.Diagnostics
-			m.Members, diags = types.ListValueFrom(ctx, types.Int64Type, ids)
-			if diags.HasError() {
-				return fmt.Errorf("cannot record membership")
-			}
-			return nil
-		}
-		if !wait || status != "pending" {
-			return fmt.Errorf("application delivery %s, verify member placement, count and health", status)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("application not confirmed before timeout. Inspect inventory before retrying")
-		case <-time.After(10 * time.Second):
-		}
+	}
+	if app.Delivery != "running" || !m.Members.IsNull() {
+		return
+	}
+	ids := make([]int64, len(app.Members))
+	for i, v := range app.Members {
+		ids[i] = v.ID
+	}
+	members, diags := types.ListValueFrom(ctx, types.Int64Type, ids)
+	d.Append(diags...)
+	if !diags.HasError() {
+		m.Members = members
 	}
 }
