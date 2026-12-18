@@ -32,6 +32,11 @@ data "mtncloud_storage_volumes" "example" {}
 
 Read-Only:
 
+- `encrypted` (Boolean) Reported encryption state.
 - `id` (String) MTN identifier. For floating addresses this identifies the instance.
 - `name` (String) Display name, username for users, or instance name for addresses.
+- `resizeable` (Boolean) Reported resize capability.
+- `root_volume` (Boolean) Whether this is a boot disk.
+- `size_bytes` (Number) Reported size in bytes.
 - `status` (String) Reported status when available.
+- `type_code` (String) Volume type code.
