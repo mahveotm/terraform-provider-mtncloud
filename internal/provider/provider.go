@@ -204,6 +204,8 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewLoadBalancerPoolResource,
 		NewLoadBalancerListenerResource,
 		NewLoadBalancerMemberResource,
+		NewLBPolicy,
+		NewLBGroup,
 		NewLoadBalancerHealthMonitorResource,
 		NewRouterResource,
 		NewNetworkPeeringResource,
