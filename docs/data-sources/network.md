@@ -27,6 +27,7 @@ data "mtncloud_network" "shared" {
 ### Optional
 
 - `cloud_id` (Number) Cloud/zone ID to disambiguate networks with the same name. Get it from mtncloud_group.cloud_ids.
+- `resource_pool_id` (Number) Numeric project ID. Use this to disambiguate exact names across projects. Inspect mtncloud_networks for IDs.
 
 ### Read-Only
 

@@ -10,10 +10,19 @@ import (
 // Inventory endpoints may cap max below the requested page size. Advance by
 // the actual number returned, and reject incomplete or repeated pages.
 func listInventory[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64) ([]T, error) {
+	return inventoryPages(c, ctx, path, listKey, idOf, "")
+}
+
+// Named lookups need a complete count before treating one result as unique.
+func inventoryPages[T any](c *Client, ctx context.Context, path, listKey string, idOf func(*T) int64, name string) ([]T, error) {
 	var rows []T
+	total := -1
 	seen := make(map[int64]bool)
 	for {
 		query := map[string]string{"max": "500", "offset": strconv.Itoa(len(rows)), "sort": "id", "direction": "asc"}
+		if name != "" {
+			query["name"] = name
+		}
 		var env map[string]json.RawMessage
 		if err := c.get(ctx, path, query, &env); err != nil {
 			return nil, err
@@ -23,7 +32,7 @@ func listInventory[T any](c *Client, ctx context.Context, path, listKey string, 
 			return nil, fmt.Errorf("invalid %s collection from %s", listKey, path)
 		}
 		var meta struct {
-			Total  int
+			Total  *int
 			Offset *int
 		}
 		if raw := env["meta"]; raw != nil {
@@ -31,7 +40,13 @@ func listInventory[T any](c *Client, ctx context.Context, path, listKey string, 
 				return nil, err
 			}
 		}
-		if (meta.Offset != nil && *meta.Offset != len(rows)) || (len(page) == 0 && meta.Total > len(rows)) {
+		if name != "" {
+			if meta.Total == nil || *meta.Total < len(rows)+len(page) || total >= 0 && *meta.Total != total {
+				return nil, fmt.Errorf("cannot confirm complete %s inventory", listKey)
+			}
+			total = *meta.Total
+		}
+		if (meta.Offset != nil && *meta.Offset != len(rows)) || (len(page) == 0 && meta.Total != nil && *meta.Total > len(rows)) {
 			return nil, fmt.Errorf("unexpected %s page at offset %d", listKey, len(rows))
 		}
 
@@ -43,7 +58,7 @@ func listInventory[T any](c *Client, ctx context.Context, path, listKey string, 
 			seen[id] = true
 		}
 		rows = append(rows, page...)
-		if len(rows) >= meta.Total {
+		if meta.Total == nil || len(rows) >= *meta.Total {
 			return rows, nil
 		}
 	}

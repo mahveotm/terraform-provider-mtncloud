@@ -123,3 +123,24 @@ func TestWaitForNetworkSubnet(t *testing.T) {
 		t.Fatalf("expected delayed subnet 42, got %+v, err %v", n, err)
 	}
 }
+
+func TestNetworkNameAcrossProjects(t *testing.T) {
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/networks/2" {
+			_ = json.NewEncoder(w).Encode(map[string]Network{"network": {ID: 2, Name: "app", ZonePool: ObjectRef{ID: 12}}})
+			return
+		}
+		id := int64(1)
+		if r.URL.Query().Get("offset") == "1" {
+			id = 2
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"networks": []Network{{ID: id, Name: "app", ZonePool: ObjectRef{ID: 10 + id}}}, "meta": map[string]int{"total": 2}})
+	})
+	defer closeServer()
+	if _, err := c.GetNetworkByName(t.Context(), "app", 0, 0); err == nil {
+		t.Fatal("ambiguous network accepted")
+	}
+	if n, err := c.GetNetworkByName(t.Context(), "app", 0, 12); err != nil || n.ID != 2 {
+		t.Fatalf("scoped lookup: %v %v", n, err)
+	}
+}
