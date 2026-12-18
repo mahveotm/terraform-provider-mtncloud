@@ -5,7 +5,9 @@ All notable changes to this provider are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] (v0.3.1)
+## [Unreleased]
+
+## [0.3.1] - 2026-12-18
 
 ### Added
 
@@ -27,8 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network peering checks the current MTN catalog form during planning
   when router IDs are known and again before submitting each order.
   Hub choices are limited to the selected routers. The provider sends
-  each order once and waits for the workflow result. If the outcome
-  is uncertain, check Catalog > Inventory before retrying.
+  each order once and verifies router membership between batches.
+- When Terraform saves an interrupted peering order in private state,
+  refresh checks its status and router membership without resubmitting
+  the order. If MTN returned no usable order ID, automatic retries are
+  blocked. Check Catalog > Inventory before changing state.
 
 ### Fixed
 
@@ -324,7 +329,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.16...v0.3.0
 [0.2.16]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.2.14...v0.2.15
