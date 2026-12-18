@@ -16,6 +16,33 @@ This provider covers the highest-value MTN Cloud workflows:
 - Manage MTN routers with resource-pool, subnet, and external-network inputs.
 - Manage S3-compatible storage buckets and archive buckets.
 
+## AI coding assistants
+
+The [MTN Cloud Terraform skill](skills/mtncloud-terraform/SKILL.md) helps
+agents write and review HCL for `mahveotm/mtncloud`. It includes guidance on
+project selection, VM recovery, budgets and storage, plus two example modules.
+The [monitoring example](skills/mtncloud-terraform/assets/monitoring/main.tf)
+works with v0.2.16. The [web VM example](skills/mtncloud-terraform/assets/web/main.tf)
+requires a build with `mtncloud_networks`, `mtncloud_plans` and instance
+`network_id`. These are absent from v0.2.16.
+
+For [Codex](https://developers.openai.com/codex/skills/), run these commands
+from this checkout to install the skill in a Terraform project. Replace the
+example path with your project root.
+
+```sh
+project=/path/to/terraform-project
+mkdir -p "$project/.agents/skills"
+cp -R skills/mtncloud-terraform "$project/.agents/skills/"
+```
+
+For other agents that support skills, copy the entire `mtncloud-terraform`
+directory into their skills location. Try this prompt in the target project.
+
+> Use $mtncloud-terraform to review my VM configuration. Check the installed
+> provider version, project, network and firewall rules. Flag any replacement
+> risks. Do not apply changes.
+
 ## Example
 
 Use a build with instance `network_id` support. Replace the example network ID

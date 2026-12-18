@@ -1,0 +1,4 @@
+interface:
+  display_name: "MTN Cloud Terraform"
+  short_description: "Write and review Terraform for mahveotm/mtncloud"
+  default_prompt: "Use $mtncloud-terraform to review my Terraform configuration for project placement, public access and unexpected replacements."
