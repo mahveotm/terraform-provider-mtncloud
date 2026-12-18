@@ -1,0 +1,134 @@
+package client
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+)
+
+// Only decode discovery metadata. The full payload can include workflow
+// configuration, default credentials and execution output.
+type CatalogItem struct {
+	ID                                               int64
+	Code, Name, Type, Context, Description, FormType string
+	Enabled, Featured, AllowQuantity                 *Flag
+}
+
+type CatalogField struct {
+	ID, DisplayOrder                                           int64
+	FieldName, FieldLabel, Type                                string
+	Required, IsHidden, IsLocked, NoBlank                      *Flag
+	RequireOnCode, VisibleOnCode, DependsOnCode, VerifyPattern string
+	MinVal, MaxVal                                             *int64
+}
+
+type CatalogOrder struct {
+	ID                      int64
+	Name, Status, OrderDate string
+	Quantity                *int64
+	Type                    ObjectRef
+	Execution               *struct {
+		ID     *int64
+		Status string
+	}
+}
+
+func (c *Client) ListCatalogItems(ctx context.Context) ([]CatalogItem, error) {
+	list := func(path string) ([]CatalogItem, error) {
+		return listInventory(c, ctx, path, "catalogItemTypes", func(r *CatalogItem) int64 { return r.ID })
+	}
+	rows, err := list("/catalog-item-types")
+	if optionalReadUnavailable(err) {
+		// The customer view does not expose codes or enabled flags.
+		rows, err = list("/catalog/types")
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.Name == "" {
+			return nil, fmt.Errorf("missing catalog name for item %d", r.ID)
+		}
+	}
+	slices.SortFunc(rows, func(a, b CatalogItem) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+	return rows, nil
+}
+
+// CatalogItemBy resolves exactly one selector. A customer-only listing
+// cannot safely translate a code to a product by guessing its current name.
+func (c *Client) CatalogItemBy(ctx context.Context, id int64, code, name string) (*CatalogItem, error) {
+	if id < 0 || (id == 0 && code == "" && name == "") || (id > 0 && (code != "" || name != "")) || (code != "" && name != "") {
+		return nil, fmt.Errorf("specify exactly one positive catalog item ID, code or exact name")
+	}
+	rows, err := c.ListCatalogItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var match *CatalogItem
+	hasCodes := false
+	for i, r := range rows {
+		hasCodes = hasCodes || r.Code != ""
+		if r.ID == id || (code != "" && r.Code == code) || (name != "" && r.Name == name) {
+			if match != nil {
+				return nil, fmt.Errorf("ambiguous catalog item, use its numeric ID")
+			}
+			match = &rows[i]
+		}
+	}
+	if match == nil {
+		if code != "" && !hasCodes {
+			return nil, fmt.Errorf("catalog codes are unavailable for this login, use an ID or exact name")
+		}
+		return nil, fmt.Errorf("no matching product in the visible catalog")
+	}
+	return match, nil
+}
+
+func (c *Client) CatalogFields(ctx context.Context, id int64) ([]CatalogField, error) {
+	type group struct{ Options []CatalogField }
+	type detail struct {
+		ID          int64
+		OptionTypes []CatalogField
+		Form        struct {
+			Options     []CatalogField
+			FieldGroups []group
+		}
+	}
+	item, err := getByID[detail](c, ctx, fmt.Sprintf("/catalog/types/%d", id), "catalogItemType")
+	if err != nil {
+		return nil, err
+	}
+	if id <= 0 || item.ID != id {
+		return nil, fmt.Errorf("catalog form did not match item %d", id)
+	}
+	fields := append(item.OptionTypes, item.Form.Options...)
+	for _, g := range item.Form.FieldGroups {
+		fields = append(fields, g.Options...)
+	}
+	fields = slices.DeleteFunc(fields, func(f CatalogField) bool { return f.FieldName == "" })
+	slices.SortStableFunc(fields, func(a, b CatalogField) int {
+		return cmp.Or(cmp.Compare(a.DisplayOrder, b.DisplayOrder), cmp.Compare(a.FieldName, b.FieldName))
+	})
+	return fields, nil
+}
+
+func (c *Client) ListCatalogOrders(ctx context.Context) ([]CatalogOrder, error) {
+	rows, err := listInventory(c, ctx, "/catalog/items", "items", func(r *CatalogOrder) int64 { return r.ID })
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b CatalogOrder) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+	return rows, nil
+}
+
+func (c *Client) GetCatalogOrder(ctx context.Context, id int64) (*CatalogOrder, error) {
+	order, err := getByID[CatalogOrder](c, ctx, fmt.Sprintf("/catalog/items/%d", id), "item")
+	if err != nil {
+		return nil, err
+	}
+	if id <= 0 || order.ID != id {
+		return nil, fmt.Errorf("catalog inventory response did not match order item %d", id)
+	}
+	return order, nil
+}
