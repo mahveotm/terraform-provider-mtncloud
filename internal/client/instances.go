@@ -9,6 +9,9 @@ import (
 )
 
 type Instance struct {
+	server          agentServer
+	multipleServers bool
+	Containers      []int64   `json:"containers"`
 	ID              int64     `json:"id"`
 	Name            string    `json:"name"`
 	Status          string    `json:"status"`
@@ -158,6 +161,7 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 }
 
 type InstanceDetail struct {
+	ContainerDetails []struct{ Server agentServer }
 	Instance
 	Interfaces []struct {
 		Network idRef `json:"network"`
@@ -191,6 +195,10 @@ func (detail *InstanceDetail) Normalize() *Instance {
 		vm.Type = vm.InstanceType.Code
 	}
 
+	vm.multipleServers = len(detail.ContainerDetails) > 1
+	if len(detail.ContainerDetails) == 1 {
+		vm.server = detail.ContainerDetails[0].Server
+	}
 	for _, nic := range detail.Interfaces {
 		if nic.Primary || len(detail.Interfaces) == 1 {
 			vm.NetworkID = nic.Network.ID
@@ -245,86 +253,44 @@ func (c *Client) waitForInstance(ctx context.Context, id int64, target string, p
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	status := "unknown"
+	var lastMessage string
+	var agentRequested bool
+	waitError := func(err error) error {
+		if ctx.Err() == context.DeadlineExceeded {
+			hint := ""
+			if lastMessage != "" {
+				hint += " " + lastMessage + "."
+			}
+			if agentRequested && status == "provisioning" {
+				hint += " Check the primary network route and firewall access to MTN Cloud for agent registration."
+			}
+			return fmt.Errorf("instance %d did not reach %s (last status %q).%s Check MTN Cloud activity before retrying: %w", id, target, status, hint, err)
+		}
+		return err
+	}
+
 	for {
 		instance, err := c.GetInstance(ctx, id)
 		if err != nil {
-			return nil, err
+			return nil, waitError(err)
 		}
-		status := strings.ToLower(instance.Status)
+		status = strings.ToLower(instance.Status)
+		lastMessage = diagnosticText(instance.StatusMsg)
+		agentRequested = instance.Config.NoAgent != nil && !bool(*instance.Config.NoAgent)
 		if status == target && (planID == 0 || instance.Plan.ID == planID) {
 			return instance, nil
 		}
-		if status == "failed" || status == "error" {
-			return nil, &APIError{StatusCode: 500, Message: fmt.Sprintf("instance %d entered %s state: %s", id, status, c.failureDetail(ctx, id, instance.StatusMsg))}
+		if failedStatus(status) {
+			return nil, &APIError{Message: c.InstanceFailure(ctx, instance)}
 		}
 
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, waitError(ctx.Err())
 		case <-ticker.C:
 		}
 	}
-}
-
-// failureDetail enriches a failed-instance message with the most recent process
-// history events, falling back to the status message alone on any error.
-func (c *Client) failureDetail(ctx context.Context, id int64, statusMsg string) string {
-	detail := strings.TrimSpace(statusMsg)
-	events, err := c.GetInstanceHistory(ctx, id)
-	if err == nil && len(events) > 0 {
-		start := len(events) - 2
-		if start < 0 {
-			start = 0
-		}
-		recent := strings.Join(events[start:], "; ")
-		if detail == "" {
-			detail = recent
-		} else {
-			detail = detail + " (" + recent + ")"
-		}
-	}
-	if detail == "" {
-		return "no status message provided"
-	}
-	return detail
-}
-
-// GetInstanceHistory returns human-readable messages from the instance's process
-// history, newest last. Only processes carrying an error/status message are kept.
-func (c *Client) GetInstanceHistory(ctx context.Context, id int64) ([]string, error) {
-	var response struct {
-		Processes []struct {
-			DisplayName string `json:"displayName"`
-			ProcessType struct {
-				Name string `json:"name"`
-			} `json:"processType"`
-			Status        string `json:"status"`
-			StatusMessage string `json:"statusMessage"`
-			Error         string `json:"error"`
-		} `json:"processes"`
-	}
-	if err := c.get(ctx, fmt.Sprintf("/instances/%d/history", id), nil, &response); err != nil {
-		return nil, err
-	}
-	messages := make([]string, 0, len(response.Processes))
-	for _, process := range response.Processes {
-		detail := process.Error
-		if detail == "" {
-			detail = process.StatusMessage
-		}
-		if strings.TrimSpace(detail) == "" {
-			continue
-		}
-		name := process.DisplayName
-		if name == "" {
-			name = process.ProcessType.Name
-		}
-		if name == "" {
-			name = process.Status
-		}
-		messages = append(messages, strings.TrimSpace(name+": "+detail))
-	}
-	return messages, nil
 }
 
 func NormalizeResourcePoolID(value string) string {

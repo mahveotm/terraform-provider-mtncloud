@@ -51,6 +51,9 @@ type instanceResourceModel struct {
 	SecurityGroups      types.List     `tfsdk:"security_groups"`
 	NetworkID           types.Int64    `tfsdk:"network_id"`
 	OSExternalNetworkID types.String   `tfsdk:"os_external_network_id"`
+	AgentStatus         types.String   `tfsdk:"agent_status"`
+	AgentSource         types.String   `tfsdk:"agent_source"`
+	AgentVersion        types.String   `tfsdk:"agent_version"`
 	InstallAgent        types.Bool     `tfsdk:"install_agent"`
 	CreateUser          types.Bool     `tfsdk:"create_user"`
 	WorkflowID          types.Int64    `tfsdk:"workflow_id"`
@@ -105,6 +108,9 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 				Description:   "Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.",
 			},
 			"os_external_network_id": rschema.StringAttribute{Optional: true, PlanModifiers: replaceString, Description: "ID of the external (OpenStack) network to attach. Changing it forces a new instance."},
+			"agent_status":           rschema.StringAttribute{Computed: true, Description: "Agent installation evidence reported by MTN. Values are `installed`, `not_installed`, `not_requested`, `unverified` and `restricted`."},
+			"agent_source":           rschema.StringAttribute{Computed: true, Description: "Source of the observed agent fields (`instance`, `container` or `server`), when available."},
+			"agent_version":          rschema.StringAttribute{Computed: true, Description: "Management agent version reported by MTN, when available."},
 			"install_agent": rschema.BoolAttribute{
 				Optional: true, Computed: true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()},
@@ -206,6 +212,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	}
 	// Allocate state before polling. A timeout or failed build must leave
 	// Terraform with an ID it can refresh or destroy.
+	plan.setAgentObservation(client.AgentObservation{Status: "unverified"})
 	setInstanceState(&plan, instance, resolved)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if resp.Diagnostics.HasError() || !plan.WaitForReady.ValueBool() {
@@ -216,6 +223,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Wait for MTN Cloud Instance Failed", err.Error())
 		return
 	}
+	resp.Diagnostics.Append(r.refreshAgent(ctx, &plan, instance)...)
 	setInstanceState(&plan, instance, resolved)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -328,7 +336,11 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		opError(&resp.Diagnostics, "Read updated", "Instance", err)
 		return
 	}
-	if vm.Status == "failed" || vm.Status == "error" || vm.Status == "provisioning" {
+	if vm.Status == "failed" || vm.Status == "error" {
+		resp.Diagnostics.AddError("Instance update not confirmed", r.client.InstanceFailure(ctx, vm))
+		return
+	}
+	if vm.Status == "provisioning" {
 		resp.Diagnostics.AddError("Instance update not confirmed", fmt.Sprintf("Instance %d is %s. Refresh before retrying.", id, vm.Status))
 		return
 	}
