@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- New enabled `mtncloud_security_group_rule` resources use MTN’s Security
+  Groups workflow and verify cloud inventory on creation and removal.
+  Enabled rules require TCP or UDP ingress with an explicit source CIDR
+  and destination port or range. Existing numeric rules stay in place.
+  [Check enforcement before replacing them](docs/resources/security_group_rule.md#correcting-an-existing-rule).
+
 ## [0.4.0] - 2026-12-18
 
 ### Upgrade notes
