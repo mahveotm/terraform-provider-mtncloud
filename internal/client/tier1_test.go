@@ -116,6 +116,30 @@ func TestScaleThresholdBodyOmitsUnsetPointers(t *testing.T) {
 	}
 }
 
+func TestGetNetworkDomainFallsBackToSharedDomain(t *testing.T) {
+	t.Parallel()
+
+	c, closeFn := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/networks/domains/42":
+			http.NotFound(w, r)
+		case "/api/networks/domains":
+			_, _ = w.Write([]byte(`{"networkDomains":[{"id":7},{"id":42,"name":"shared.example"}]}`))
+		default:
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+	})
+	defer closeFn()
+
+	domain, err := c.GetNetworkDomain(context.Background(), 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if domain.ID != 42 || domain.Name != "shared.example" {
+		t.Fatalf("unexpected domain: %+v", domain)
+	}
+}
+
 func TestNetworkDomainBodyOmitsEmpty(t *testing.T) {
 	t.Parallel()
 
