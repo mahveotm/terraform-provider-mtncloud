@@ -26,6 +26,7 @@ type mtnCloudProvider struct {
 
 type providerModel struct {
 	URL              types.String `tfsdk:"url"`
+	TokenFile        types.String `tfsdk:"token_file"`
 	Token            types.String `tfsdk:"token"`
 	Username         types.String `tfsdk:"username"`
 	Password         types.String `tfsdk:"password"`
@@ -65,13 +66,14 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 	resp.Schema = pschema.Schema{
 		Description: "The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: " +
 			"compute instances, networks, security groups, and storage/archive buckets. " +
-			"Configure it with an API token or username/password, and optionally set a " +
+			"Configure it with an API token, token file or username/password, and optionally set a " +
 			"default group, resource pool, and tags/labels that resources inherit.",
 		Attributes: map[string]pschema.Attribute{
 			"url": pschema.StringAttribute{
 				Optional:    true,
 				Description: "MTN Cloud console URL. May also be set with MTN_CLOUD_URL.",
 			},
+			"token_file": pschema.StringAttribute{Optional: true, Description: "Path to a file containing one bearer token. Re-read once on HTTP 401. May also be set with MTN_CLOUD_TOKEN_FILE."},
 			"token": pschema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
@@ -129,6 +131,7 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 	}
 
 	url := valueOrEnv(config.URL, "MTN_CLOUD_URL", client.DefaultURL)
+	tokenFile := valueOrEnv(config.TokenFile, "MTN_CLOUD_TOKEN_FILE", "")
 	token := valueOrEnv(config.Token, "MTN_CLOUD_TOKEN", "")
 	username := valueOrEnv(config.Username, "MTN_CLOUD_USERNAME", "")
 	password := valueOrEnv(config.Password, "MTN_CLOUD_PASSWORD", "")
@@ -138,17 +141,17 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		insecure = true
 	}
 
-	if token != "" && (username != "" || password != "") {
+	if token != "" && tokenFile != "" || (token != "" || tokenFile != "") && (username != "" || password != "") {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("token"),
 			"Conflicting Authentication Configuration",
-			"Use either token authentication or username/password authentication, not both.",
+			"Choose one authentication method from token, token_file or username/password.",
 		)
 	}
-	if token == "" && (username == "" || password == "") {
+	if token == "" && tokenFile == "" && (username == "" || password == "") {
 		resp.Diagnostics.AddError(
 			"Missing Authentication Configuration",
-			"Provide token or username/password, either in the provider block or via MTN_CLOUD_* environment variables.",
+			"Provide token, token_file or username/password, either in the provider block or via MTN_CLOUD_* environment variables.",
 		)
 	}
 	if resp.Diagnostics.HasError() {
@@ -156,12 +159,13 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 	}
 
 	apiClient, err := client.New(client.Config{
-		URL:      url,
-		Token:    token,
-		Username: username,
-		Password: password,
-		Timeout:  time.Duration(timeoutSeconds) * time.Second,
-		Insecure: insecure,
+		URL:       url,
+		Token:     token,
+		TokenFile: tokenFile,
+		Username:  username,
+		Password:  password,
+		Timeout:   time.Duration(timeoutSeconds) * time.Second,
+		Insecure:  insecure,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("MTN Cloud Client Configuration Failed", err.Error())

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -241,5 +242,34 @@ func TestMutationSuccessFlag(t *testing.T) {
 		if (err == nil) != (value == `"1"`) {
 			t.Errorf("unexpected result for success=%s: %v", value, err)
 		}
+	}
+}
+
+func TestRotatedToken(t *testing.T) {
+	file := t.TempDir() + "/token"
+	write := func(value string) {
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Error(err)
+		}
+	}
+	write("expired")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer expired" {
+			write("fresh\n")
+			w.WriteHeader(401)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer fresh" {
+			t.Error("unexpected token")
+		}
+		w.WriteHeader(204)
+	}))
+	defer srv.Close()
+	c, err := New(Config{URL: srv.URL, TokenFile: file, MaxRetries: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.get(t.Context(), "/whoami", nil, nil); err != nil {
+		t.Fatal(err)
 	}
 }

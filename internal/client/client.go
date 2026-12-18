@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -22,12 +23,13 @@ const DefaultURL = "https://console.cloud.mtn.ng"
 const DefaultMaxRetries = 3
 
 type Config struct {
-	URL      string
-	Token    string
-	Username string
-	Password string
-	Timeout  time.Duration
-	Insecure bool
+	URL       string
+	Token     string
+	TokenFile string
+	Username  string
+	Password  string
+	Timeout   time.Duration
+	Insecure  bool
 	// MaxRetries is the number of retries for transient failures (429/5xx,
 	// network errors). When zero, DefaultMaxRetries is used; use a negative
 	// value to disable retries.
@@ -38,6 +40,8 @@ type Client struct {
 	baseURL    string
 	apiURL     string
 	token      string
+	tokenFile  string
+	authGate   chan struct{}
 	username   string
 	password   string
 	httpClient *http.Client
@@ -67,20 +71,63 @@ func New(config Config) (*Client, error) {
 	}
 
 	return &Client{
-		baseURL:  baseURL,
-		apiURL:   baseURL + "/api",
-		token:    config.Token,
-		username: config.Username,
-		password: config.Password,
+		baseURL:   baseURL,
+		apiURL:    baseURL + "/api",
+		token:     config.Token,
+		tokenFile: config.TokenFile,
+		authGate:  make(chan struct{}, 1),
+		username:  config.Username,
+		password:  config.Password,
 		httpClient: &http.Client{
-			Timeout:   timeout,
-			Transport: transport,
+			// Never replay a write after a redirected response or forward credentials.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Timeout:       timeout,
+			Transport:     transport,
 		},
 		maxRetries: maxRetries,
 	}, nil
 }
 
-func (c *Client) Authenticate(ctx context.Context) error {
+// Concurrent requests share one login. Refresh only the rejected credential,
+// so a late 401 cannot discard a newer token. Waiters can cancel independently.
+func (c *Client) accessToken(ctx context.Context, rejected string) (string, error) {
+	select {
+	case c.authGate <- struct{}{}:
+		defer func() { <-c.authGate }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if rejected != "" && c.token == rejected {
+		c.token = ""
+	}
+	if c.token == "" && c.tokenFile != "" {
+		const limit = 64 << 10
+		info, err := os.Stat(c.tokenFile)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+			return "", fmt.Errorf("expected a readable regular MTN Cloud token file of at most 64 KiB")
+		}
+		file, err := os.Open(c.tokenFile)
+		if err != nil {
+			return "", fmt.Errorf("cannot open MTN Cloud token file")
+		}
+		defer file.Close()
+		raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+		if err != nil || len(raw) > limit {
+			return "", fmt.Errorf("cannot read MTN Cloud token file")
+		}
+		value := strings.TrimSpace(string(raw))
+		if value == "" || strings.ContainsAny(value, " \t\r\n") {
+			return "", fmt.Errorf("expected one nonempty token in MTN Cloud token file")
+		}
+		c.token = value
+	}
+	if err := c.login(ctx); err != nil {
+		return "", err
+	}
+	return c.token, nil
+}
+
+func (c *Client) login(ctx context.Context) error {
 	if c.token != "" {
 		return nil
 	}
@@ -145,7 +192,8 @@ func (c *Client) delete(ctx context.Context, path string, query map[string]strin
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query map[string]string, payload any, out any) error {
-	if err := c.Authenticate(ctx); err != nil {
+	token, err := c.accessToken(ctx, "")
+	if err != nil {
 		// A 404 from the token endpoint cannot confirm a missing resource.
 		return fmt.Errorf("authenticate MTN Cloud request: %w", err)
 	}
@@ -170,6 +218,7 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 		}
 	}
 
+	renewed := false
 	var retryAfter time.Duration
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
@@ -190,7 +239,7 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "terraform-provider-mtncloud")
-		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Authorization", "Bearer "+token)
 		if payloadBytes != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -204,6 +253,21 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 			return err
 		}
 
+		if resp.StatusCode == http.StatusUnauthorized && !renewed && (c.username != "" || c.tokenFile != "") {
+			renewed = true
+			_ = resp.Body.Close()
+			previous := token
+			token, err = c.accessToken(ctx, previous)
+			if err != nil {
+				return fmt.Errorf("renew MTN Cloud authentication: %w", err)
+			}
+			if token == previous {
+				return &APIError{StatusCode: 401, Message: "token refused and unchanged after renewal"}
+			}
+			attempt--
+			retryAfter = 0
+			continue
+		}
 		if attempt < c.maxRetries && shouldRetry(method, resp.StatusCode) {
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 			_ = resp.Body.Close()

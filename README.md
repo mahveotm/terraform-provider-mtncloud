@@ -161,6 +161,7 @@ Supported environment variables:
 
 - `MTN_CLOUD_URL`
 - `MTN_CLOUD_TOKEN`
+- `MTN_CLOUD_TOKEN_FILE` (provider `token_file`). Supply a trusted file containing one token. Replace it atomically before expiry. The provider reloads on HTTP 401 and retries once with a changed token. Password login also renews on 401. Static tokens do not renew. Use only one method.
 - `MTN_CLOUD_USERNAME`
 - `MTN_CLOUD_PASSWORD`
 - `MTN_CLOUD_TIMEOUT`
