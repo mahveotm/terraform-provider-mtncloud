@@ -27,7 +27,7 @@ lint:
 tidy:
 	go mod tidy
 
-# Run everything CI runs.
+# Run local Go checks. CI also checks modules, vulnerabilities, docs, examples and release configuration.
 check: build vet lint test
 	@gofmt -l . | (! grep .) || (echo "Run 'make fmt'"; exit 1)
 
@@ -41,4 +41,22 @@ docs:
 
 # Verify docs/ is current with the schema (use in CI so stale docs fail the build).
 docs-check: docs
-	@git diff --exit-code -- docs/ || (echo "docs/ is stale — run 'make docs' and commit"; exit 1)
+	@git diff --exit-code -- docs/ && test -z "$$(git ls-files --others --exclude-standard -- docs/)" || (echo "docs/ is stale — run 'make docs' and commit"; exit 1)
+
+# Validate standalone modules against this checkout without installing a release.
+# Nested resource and data source snippets can reference other examples.
+.PHONY: examples
+examples:
+	terraform fmt -check -recursive -diff examples
+	@set -eu; \
+	work=$$(mktemp -d); \
+	trap 'rm -rf "$$work"' EXIT; \
+	go build -o "$$work/$(BINARY)" .; \
+	export TF_CLI_CONFIG_FILE="$$work/dev.tfrc"; \
+	printf 'provider_installation {\n  dev_overrides {\n    "mahveotm/mtncloud" = "%s"\n  }\n}\n' "$$work" > "$$TF_CLI_CONFIG_FILE"; \
+	for module in examples/*/; do \
+		set -- "$$module"*.tf; \
+		[ -f "$$1" ] || continue; \
+		echo "Validating $$module"; \
+		terraform -chdir="$$module" validate -no-color; \
+	done
