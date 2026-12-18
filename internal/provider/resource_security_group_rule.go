@@ -23,6 +23,7 @@ import (
 
 var _ resource.Resource = &securityGroupRuleResource{}
 var _ resource.ResourceWithConfigure = &securityGroupRuleResource{}
+var _ resource.ResourceWithModifyPlan = &securityGroupRuleResource{}
 var _ resource.ResourceWithImportState = &securityGroupRuleResource{}
 
 type securityGroupRuleResource struct {
@@ -88,13 +89,13 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Source port or range, e.g. `22` or `8000-9000` (0-65535).",
+				Description:   "Source port or range (0-65535). For TCP and UDP rules with an explicit `destination_port_range`, omitting this argument sets the source range to `1-65535`.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"destination_port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Destination port or range, e.g. `443` or `8000-9000` (0-65535). The API defaults this to `*` when unset.",
+				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. The API defaults this to `*` when unset.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
@@ -136,6 +137,27 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 		},
+	}
+}
+
+const fullSourcePortRange = "1-65535"
+
+// MTN requires a numeric portRange even for destination-only rules. Plan
+// the full client range explicitly so an old source filter cannot survive
+// an update and the change is visible before apply.
+func (r *securityGroupRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var config, plan securityGroupRuleResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || !config.PortRange.IsNull() || config.DestinationPortRange.ValueString() == "" {
+		return
+	}
+	switch plan.Protocol.ValueString() {
+	case "tcp", "udp":
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("port_range"), fullSourcePortRange)...)
 	}
 }
 
@@ -195,6 +217,20 @@ func (r *securityGroupRuleResource) Update(ctx context.Context, req resource.Upd
 	if err != nil {
 		opError(&resp.Diagnostics, "Update", "Security Group Rule", err)
 		return
+	}
+	if plan.PortRange.ValueString() == fullSourcePortRange && plan.DestinationPortRange.ValueString() != "" {
+		// A PUT response may omit fields. Check the persisted rule before
+		// reporting success, especially when widening the source range.
+		rule, err = r.client.GetSecurityGroupRule(ctx, sgID, ruleID)
+		if err != nil {
+			opError(&resp.Diagnostics, "Verify", "Security Group Rule", err)
+			return
+		}
+		if rule.PortRange != fullSourcePortRange || rule.DestinationPortRange != plan.DestinationPortRange.ValueString() {
+			resp.Diagnostics.AddError("Security group rule ports not confirmed",
+				fmt.Sprintf("MTN Cloud reports source port %q and destination port %q on rule %d. Review the rule before retrying.", rule.PortRange, rule.DestinationPortRange, ruleID))
+			return
+		}
 	}
 	setRuleState(&plan, rule)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

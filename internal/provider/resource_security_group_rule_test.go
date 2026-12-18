@@ -23,7 +23,7 @@ func TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccSecurityGroupRuleConfig(name, "22"),
+				Config: testAccSecurityGroupRuleConfig(name, `port_range = "22"`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					// ethertype must survive even though the API may omit it.
 					resource.TestCheckResourceAttr("mtncloud_security_group_rule.test", "ethertype", "IPv4"),
@@ -40,10 +40,12 @@ func TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort(t *testing.T) {
 				},
 			},
 			{
-				// In-place update (change port_range). This exercises Update, which
-				// previously failed parsing an unknown plan.ID once the id attribute
-				// pins through UseStateForUnknown.
-				Config: testAccSecurityGroupRuleConfig(name, "2222"),
+				// Move the service port to the destination on the same rule.
+				Config: testAccSecurityGroupRuleConfig(name, `destination_port_range = "22"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("mtncloud_security_group_rule.test", "port_range", "1-65535"),
+					resource.TestCheckResourceAttr("mtncloud_security_group_rule.test", "destination_port_range", "22"),
+				),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("mtncloud_security_group_rule.test", plancheck.ResourceActionUpdate),
@@ -55,7 +57,7 @@ func TestAccSecurityGroupRule_ethertypeAndDefaultedDestPort(t *testing.T) {
 	})
 }
 
-func testAccSecurityGroupRuleConfig(name, portRange string) string {
+func testAccSecurityGroupRuleConfig(name, ports string) string {
 	return fmt.Sprintf(`
 resource "mtncloud_security_group" "test" {
   name        = %[1]q
@@ -67,10 +69,11 @@ resource "mtncloud_security_group_rule" "test" {
 
   direction   = "ingress"
   protocol    = "tcp"
-  port_range  = %[2]q
+  %[2]s
+  enabled     = false
   ethertype   = "IPv4"
   source_type = "cidr"
-  source      = "0.0.0.0/0"
+  source      = "203.0.113.10/32"
 }
-`, name, portRange)
+`, name, ports)
 }

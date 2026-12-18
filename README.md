@@ -18,6 +18,12 @@ This provider covers the highest-value MTN Cloud workflows:
 
 ## Example
 
+Use a build with instance `network_id` support. Replace the example network ID
+and administrator address before deploying. For SSH, `destination_port_range`
+selects the server port. Leave `port_range` unset so the client can choose its
+source port. Check the default security group for broader access too.
+If you used the old example, [review the in-place source port change](docs/resources/security_group_rule.md#correcting-an-existing-rule).
+
 ```hcl
 terraform {
   required_providers {
@@ -36,21 +42,21 @@ provider "mtncloud" {
 
 resource "mtncloud_security_group" "web" {
   name        = "web-servers"
-  description = "SSH and HTTPS access"
+  description = "SSH from one administrator address"
 }
 
 resource "mtncloud_security_group_rule" "ssh" {
-  security_group_id = mtncloud_security_group.web.id
-  name              = "allow-ssh"
-  direction         = "ingress"
-  policy            = "accept"
-  protocol          = "tcp"
-  port_range        = "22"
-  source_type       = "cidr"
-  source            = "203.0.113.10/32"
-  destination_type  = "instance"
-  ethertype         = "IPv4"
-  enabled           = true
+  security_group_id      = mtncloud_security_group.web.id
+  name                   = "allow-ssh"
+  direction              = "ingress"
+  policy                 = "accept"
+  protocol               = "tcp"
+  destination_port_range = "22"
+  source_type            = "cidr"
+  source                 = "203.0.113.10/32"
+  destination_type       = "instance"
+  ethertype              = "IPv4"
+  enabled                = true
 }
 
 resource "mtncloud_instance" "web" {

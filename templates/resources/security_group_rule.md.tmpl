@@ -15,6 +15,18 @@ description: |-
 {{tffile .ExampleFile }}
 {{- end }}
 
+## Correcting an existing rule
+
+For TCP or UDP, move the service port from `port_range` to
+`destination_port_range`. MTN requires a numeric source range. When you
+configure a destination port and omit the source port, the provider plans
+`port_range = "1-65535"` and updates the same rule in place.
+
+Review both port fields before applying. For SSH, expect source `1-65535`
+and destination `22`. Keep an explicit `port_range` if the client must use
+a specific source port, including when importing a rule. Check the source
+CIDR separately. After applying, confirm the rule ID and run another plan.
+
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport }}
 ## Import
