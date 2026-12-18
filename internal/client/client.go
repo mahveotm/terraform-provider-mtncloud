@@ -40,6 +40,7 @@ type Config struct {
 type Client struct {
 	lbTaskID   *atomic.Int64
 	lbWrites   chan struct{}
+	powerGate  chan struct{}
 	baseURL    string
 	apiURL     string
 	token      string
@@ -76,6 +77,7 @@ func New(config Config) (*Client, error) {
 	return &Client{
 		lbTaskID:  new(atomic.Int64),
 		lbWrites:  make(chan struct{}, 1),
+		powerGate: make(chan struct{}, 1),
 		baseURL:   baseURL,
 		apiURL:    baseURL + "/api",
 		token:     config.Token,

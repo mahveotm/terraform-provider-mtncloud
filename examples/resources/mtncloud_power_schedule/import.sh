@@ -1,0 +1,1 @@
+terraform import mtncloud_power_schedule.office 42
