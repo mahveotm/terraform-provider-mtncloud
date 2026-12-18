@@ -14,39 +14,54 @@ import (
 )
 
 func TestBoostCacheOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, false)
+	testVMOrder(t, orderFixture{"boost_cache", "Valkey01", "valkeyVersion", "Valkey", "9.1.4"})
 }
 
 func TestMySQLOrderWithMockAPI(t *testing.T) {
-	testVMOrder(t, true)
+	testVMOrder(t, orderFixture{"mysql", "MySQLINST01", "mysqlVersion", "8.4 LTS", "8.4"})
 }
 
-func testVMOrder(t *testing.T, mysql bool) {
-	kind, code, versionKey := "mtncloud_boost_cache_order", "Valkey01", "valkeyVersion"
+func TestPostgreSQLOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, orderFixture{"postgresql", "PoSQLINST01", "pgVersion", "18", "18"})
+}
+
+func TestMariaDBOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, orderFixture{"mariadb", "MariaDB2378", "mariadbVersion", "11.8 (Recommended)", "11.8"})
+}
+
+// These product and field names come from the catalog inventory, independently
+// of the resource definitions. The mock uses synthetic project and order IDs.
+type orderFixture struct {
+	name, code, versionKey, label, value string
+}
+
+func testVMOrder(t *testing.T, product orderFixture) {
+	kind := "mtncloud_" + product.name + "_order"
+	database := product.name != "boost_cache"
 	fields := `{"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}`
 	args := `valkey_version = "9.1.4"
  admin_username = "cacheadmin"
  admin_password_env = "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"`
 	envKey, env := "admin_password_env", "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"
 	ignore := []string{"valkey_version", "admin_username"}
-	if mysql {
-		kind, code, versionKey = "mtncloud_mysql_order", "MySQLINST01", "mysqlVersion"
+	if database {
+		envKey, env = "database_password_env", "MTN_CLOUD_"+strings.ToUpper(product.name)+"_PASSWORD_TEST"
 		fields = `{"fieldName":"dbName","type":"text"},{"fieldName":"dbUsername","type":"text"},
  {"fieldName":"dbPassword","type":"password"},{"fieldName":"hostCIDRs","type":"textarea","required":true,"defaultValue":"0.0.0.0/0"},
  {"fieldName":"makeUserDbOwner","type":"checkbox"},{"fieldName":"requireSSL","type":"checkbox"},
  {"fieldName":"useHostSSL","type":"checkbox"},{"fieldName":"autoSecurityUpdates","type":"checkbox"},
  {"fieldName":"passwordExpiryDays","type":"number"},{"fieldName":"securitygroups","type":"secGroup"}`
-		args = `mysql_version = "8.4 LTS"
+		args = fmt.Sprintf(`%s_version = %q
  database_name = "orders"
  database_user = "app"
- database_password_env = "MTN_CLOUD_MYSQL_PASSWORD_TEST"
+ database_password_env = %q
  user_owns_database = true
  allowed_cidrs = ["10.1.0.2/32", "10.0.0.0/24"]
  password_expiry_days = 0
  security_groups = ["app"]
- data_volume_sizes_gb = [40]`
-		envKey, env = "database_password_env", "MTN_CLOUD_MYSQL_PASSWORD_TEST"
-		ignore = []string{"mysql_version", "database_name", "database_user", "user_owns_database", "allowed_cidrs", "password_expiry_days", "security_groups", "data_volume_sizes_gb", "require_ssl", "use_host_ssl", "auto_security_updates"}
+ data_volume_sizes_gb = [40]`, product.name, product.label, env)
+
+		ignore = []string{product.name + "_version", "database_name", "database_user", "user_owns_database", "allowed_cidrs", "password_expiry_days", "security_groups", "data_volume_sizes_gb", "require_ssl", "use_host_ssl", "auto_security_updates"}
 	}
 	addr := kind + ".test"
 	const secret = "Synthetic-Password-42!"
@@ -55,6 +70,7 @@ func testVMOrder(t *testing.T, mysql bool) {
 	t.Setenv(env, secret)
 	var posts atomic.Int32
 	var removed atomic.Bool
+	mysql := product.name == "mysql"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.RawQuery, "Synthetic-Password") {
@@ -70,7 +86,7 @@ func testVMOrder(t *testing.T, mysql bool) {
 		case "GET /api/networks/10":
 			fmt.Fprint(w, `{"network":{"id":10,"site":{"id":1},"zone":{"id":2},"zonePool":{"id":6},"active":true}}`)
 		case "GET /api/catalog-item-types":
-			fmt.Fprintf(w, `{"catalogItemTypes":[{"id":8,"name":"Service","code":%q,"enabled":true,"context":"appliance","type":"workflow"}]}`, code)
+			fmt.Fprintf(w, `{"catalogItemTypes":[{"id":8,"name":"Service","code":%q,"enabled":true,"context":"appliance","type":"workflow"}]}`, product.code)
 		case "GET /api/catalog/types/8":
 			fmt.Fprintf(w, `{"catalogItemType":{"id":8,"optionTypes":[
  {"fieldName":"group-vpn","type":"group"},{"fieldName":"cloud","type":"cloud"},
@@ -79,17 +95,15 @@ func testVMOrder(t *testing.T, mysql bool) {
  {"id":12,"fieldName":%q,"type":"select","noBlank":true},
  {"fieldName":"volumes","type":"diskManager"},{"fieldName":"networks","type":"networkManager"},
  %s
- ]}}`, versionKey, fields)
+ ]}}`, product.versionKey, fields)
 		case "GET /api/options/zoneSecurityGroup":
 			fmt.Fprint(w, `{"data":[{"id":2,"name":"app"},{"id":1,"name":"default"}]}`)
 		case "GET /api/options/list":
 			q := r.URL.Query()
 			if q.Get("optionTypeId") == "11" && q.Get("resourcepool") == "pool-6" {
 				fmt.Fprint(w, `{"data":[{"name":"small","value":5}]}`)
-			} else if q.Get("optionTypeId") == "12" && mysql {
-				fmt.Fprint(w, `{"data":[{"name":"8.4 LTS","value":"8.4"}]}`)
 			} else if q.Get("optionTypeId") == "12" {
-				fmt.Fprint(w, `{"data":[{"name":"Valkey","value":"9.1.4"}]}`)
+				fmt.Fprintf(w, `{"data":[{"name":%q,"value":%q}]}`, product.label, product.value)
 			} else {
 				t.Error("unexpected option or placement")
 			}
@@ -99,9 +113,10 @@ func testVMOrder(t *testing.T, mysql bool) {
 				Order struct {
 					Items []struct {
 						Config struct {
+							MySQLVersion, PgVersion, MariaDBVersion                      string
 							Plan                                                         int
 							AdminPassword, ResourcePool                                  string
-							DBName, DBUsername, DBPassword, MySQLVersion, HostCIDRs      string
+							DBName, DBUsername, DBPassword, HostCIDRs                    string
 							MakeUserDbOwner, RequireSSL, UseHostSSL, AutoSecurityUpdates string
 							PasswordExpiryDays                                           *int
 							SecurityGroups                                               []struct{ ID int }
@@ -122,12 +137,16 @@ func testVMOrder(t *testing.T, mysql bool) {
 				return
 			}
 			cfg := body.Order.Items[0].Config
-			if mysql {
-				if cfg.DBPassword != secret || cfg.DBName != "orders" || cfg.DBUsername != "app" || cfg.MySQLVersion != "8.4" ||
+			if database {
+				versions := map[string]string{"mysqlVersion": cfg.MySQLVersion, "pgVersion": cfg.PgVersion, "mariadbVersion": cfg.MariaDBVersion}
+				if versions[product.versionKey] != product.value {
+					t.Error("wrong catalog version selector or value")
+				}
+				if cfg.DBPassword != secret || cfg.DBName != "orders" || cfg.DBUsername != "app" ||
 					cfg.HostCIDRs != "10.0.0.0/24, 10.1.0.2/32" || cfg.MakeUserDbOwner != "on" || cfg.RequireSSL != "on" || cfg.UseHostSSL != "off" || cfg.AutoSecurityUpdates != "off" ||
 					cfg.PasswordExpiryDays == nil || *cfg.PasswordExpiryDays != 0 || len(cfg.SecurityGroups) != 2 || cfg.SecurityGroups[0].ID != 1 || cfg.SecurityGroups[1].ID != 2 ||
 					len(cfg.Volumes) != 2 || cfg.Volumes[1].RootVolume || cfg.Volumes[1].Size != 40 {
-					t.Error("unexpected MySQL order payload")
+					t.Error("unexpected database order payload")
 				}
 			} else if cfg.AdminPassword != secret || len(cfg.Volumes) != 1 {
 				t.Error("unexpected cache order payload")
@@ -152,7 +171,7 @@ func testVMOrder(t *testing.T, mysql bool) {
 			}
 			fmt.Fprint(w, `{"instance":{"id":93,"containers":[42],"name":"ordertest","status":"running","cloud":{"id":2},"config":{"resourcePoolId":"pool-6"},"interfaces":[{"network":{"id":10}}]}}`)
 		case "GET /api/catalog/items/91":
-			fmt.Fprintf(w, `{"item":{"id":91,"type":{"id":8,"code":%q,"name":"Service"},"status":"ORDERED","execution":{"id":92,"status":"success"}}}`, code)
+			fmt.Fprintf(w, `{"item":{"id":91,"type":{"id":8,"code":%q,"name":"Service"},"status":"ORDERED","execution":{"id":92,"status":"success"}}}`, product.code)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -184,10 +203,20 @@ resource %q "test" {
 		}
 		t.Setenv("MTN_CLOUD_MYSQL_PASSWORD_MISSING", "")
 	}
+	if product.name == "postgresql" {
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, env, "MTN_CLOUD_MYSQL_PASSWORD_TEST", 1), PlanOnly: true, ExpectError: regexp.MustCompile("use MTN_CLOUD_POSTGRESQL_PASSWORD")})
+	}
+	if product.name == "mariadb" {
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, product.label, "unlisted", 1), PlanOnly: true, ExpectError: regexp.MustCompile("mariadbVersion is unavailable")})
+	}
+	if database && !mysql {
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Unsupported argument")})
+	}
 	steps = append(steps, []resource.TestStep{
 		{Config: config, Check: resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(addr, "id", "91"), resource.TestCheckResourceAttr(addr, "instance_id", "93"),
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
+			resource.TestCheckResourceAttr(addr, "provisioning_status", "running"),
 			resource.TestCheckResourceAttr(addr, envKey, env),
 			resource.TestCheckNoResourceAttr(addr, "database_password"),
 		)},

@@ -37,13 +37,18 @@ type VMOrderModel struct {
 	Disk         types.Int64  `tfsdk:"root_volume_size_gb"`
 	VM           types.Int64  `tfsdk:"instance_id"`
 	Receipt      types.Int64  `tfsdk:"creation_execution_id"`
-	DeleteVM     types.Int64  `tfsdk:"delete_instance_id"`
-	Forget       types.Bool   `tfsdk:"allow_forget"`
+
+	Forget types.Bool `tfsdk:"allow_forget"`
 }
 
 func (m *VMOrderModel) base() *VMOrderModel { return m }
 
+// Order-only products have no deletion input. Only a model that explicitly
+// declares that input can supply a target to the guarded removal path.
+func (*VMOrderModel) deleteTarget() types.Int64 { return types.Int64Null() }
+
 type vmOrderModel interface {
+	deleteTarget() types.Int64
 	base() *VMOrderModel
 	request(context.Context, *client.Client, string) (client.CatalogOrderRequest, error)
 }
@@ -79,7 +84,7 @@ func vmOrderAttributes(code string) map[string]schema.Attribute {
 }
 
 func (r *vmOrderResource) prepare(ctx context.Context, m vmOrderModel) (client.CatalogOrderRequest, error) {
-	if !m.base().DeleteVM.IsNull() {
+	if !m.deleteTarget().IsNull() {
 		return client.CatalogOrderRequest{}, fmt.Errorf("delete_instance_id cannot be set at creation")
 	}
 	if m.base().Forget.ValueBool() {
@@ -124,13 +129,14 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 	return known
 }
 
-func (r *vmOrderResource) checkForget(m *VMOrderModel, d *diag.Diagnostics) {
-	if !m.DeleteVM.IsNull() {
-		if m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(m.DeleteVM) || m.DeleteVM.ValueInt64() <= 0 {
+func (r *vmOrderResource) checkForget(model vmOrderModel, d *diag.Diagnostics) {
+	m, target := model.base(), model.deleteTarget()
+	if !target.IsNull() {
+		if m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(target) || target.ValueInt64() <= 0 {
 			d.AddError("Unsafe VM deletion", "Use a verified creation receipt and disable allow_forget.")
 			return
 		}
-		d.AddWarning("Permanent VM deletion", fmt.Sprintf("Destroy will remove VM %d and its disks. The inventory receipt remains.", m.DeleteVM.ValueInt64()))
+		d.AddWarning("Permanent VM deletion", fmt.Sprintf("Destroy will remove VM %d and its disks. The inventory receipt remains.", target.ValueInt64()))
 		return
 	}
 	if !m.Forget.ValueBool() || m.ID.ValueString() == unknownVMOrder {
@@ -146,7 +152,7 @@ func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	if req.Plan.Raw.IsNull() {
 		d.Append(req.State.Get(ctx, model)...)
 		if !d.HasError() {
-			r.checkForget(model.base(), d)
+			r.checkForget(model, d)
 		}
 		return
 	}
@@ -299,7 +305,8 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 	m.Provisioning = prior.Provisioning
 	m.Original = prior.Original
 	m.VM, m.Receipt = prior.VM, prior.Receipt
-	if !m.DeleteVM.IsNull() && (m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(m.DeleteVM) || m.DeleteVM.ValueInt64() != m.VM.ValueInt64()) {
+	target := model.deleteTarget()
+	if !target.IsNull() && (m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(target) || target.ValueInt64() != m.VM.ValueInt64()) {
 		d.AddError("Unsafe VM deletion", "Confirm the running instance_id from a verified creation and disable allow_forget.")
 		return
 	}
@@ -311,8 +318,9 @@ func (r *vmOrderResource) Delete(ctx context.Context, req resource.DeleteRequest
 	m := model.base()
 	resp.Diagnostics.Append(req.State.Get(ctx, model)...)
 	if !resp.Diagnostics.HasError() {
-		r.checkForget(m, &resp.Diagnostics)
-		if resp.Diagnostics.HasError() || m.DeleteVM.IsNull() {
+		r.checkForget(model, &resp.Diagnostics)
+		target := model.deleteTarget()
+		if resp.Diagnostics.HasError() || target.IsNull() {
 			return
 		}
 		id, ok := parseID(m.ID, r.label, &resp.Diagnostics)
@@ -329,7 +337,7 @@ func (r *vmOrderResource) Delete(ctx context.Context, req resource.DeleteRequest
 		if !r.observe(m, item, &resp.Diagnostics) {
 			return
 		}
-		if err := r.client.DeleteCatalogVM(ctx, item, m.Receipt.ValueInt64(), m.DeleteVM.ValueInt64(), m.Name.ValueString(), m.Network.ValueInt64()); err != nil {
+		if err := r.client.DeleteCatalogVM(ctx, item, m.Receipt.ValueInt64(), target.ValueInt64(), m.Name.ValueString(), m.Network.ValueInt64()); err != nil {
 			opError(&resp.Diagnostics, "Remove", r.label, err)
 		}
 	}

@@ -18,6 +18,7 @@ import (
 
 type boostCacheOrderResource struct{ vmOrderResource }
 type boostCacheModel struct {
+	DeleteVM types.Int64 `tfsdk:"delete_instance_id"`
 	VMOrderModel
 	Version     types.String `tfsdk:"valkey_version"`
 	Username    types.String `tfsdk:"admin_username"`
@@ -56,3 +57,5 @@ func (m *boostCacheModel) request(ctx context.Context, c *client.Client, group s
 		ValkeyVersion: m.Version.ValueString(), AdminUsername: m.Username.ValueString(), AdminPassword: password,
 	})
 }
+
+func (m *boostCacheModel) deleteTarget() types.Int64 { return m.DeleteVM }

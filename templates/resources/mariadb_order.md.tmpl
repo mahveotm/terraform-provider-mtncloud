@@ -1,0 +1,85 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Service Catalog"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+> **Order-only preview.** Live provisioning, MariaDB connectivity and removal
+> remain unverified. This resource targets standalone MariaDB (`MariaDB2378`).
+> The managed database service (`MDBS001`) is a separate product.
+
+## Example Usage
+
+{{tffile .ExampleFile }}
+
+## Before applying
+
+Check `plan` and `mariadbVersion` with `mtncloud_catalog_options` using
+`item_code = "MariaDB2378"` in the target project and group. Choose an explicit
+version from the current choices. Confirm the price, capacity and retention
+policy in MTN Cloud.
+
+Choose one primary network and restrict client access to the smallest
+necessary prefixes. Review the project default security group and any
+additional rules separately. The order does not request a floating IP.
+From an allowed client, use the MariaDB client with certificate verification.
+Run `SELECT VERSION(), CURRENT_USER();` to check the server and account.
+Check that `SHOW SESSION STATUS LIKE 'Ssl_cipher';` reports a cipher.
+
+If you request a user, inject the password through a secret manager during
+plan and apply. The password stays outside Terraform state. Changing the
+runner secret does not rotate a database password. Grant ownership only
+when the initial user should own the named database.
+
+## Verifying delivery
+
+`execution_status` preserves MTN's raw workflow status. A completed task can
+still report a rejected request. Check `provisioning_status` for the provider's
+assessment. A rejection is `failed` even if MTN reports `success`. Missing
+execution details or ambiguous VM references leave the result `unverified`.
+
+Creation waits for a running VM identified by the workflow. The provider
+checks the VM's network and project and compares the requested name and
+network when known. A pending VM can appear after workflow completion.
+If verification fails, the order ID stays in state for reconciliation.
+Import and refresh report warnings without submitting a new order.
+A `running` VM does not establish service connectivity or grant deletion rights.
+
+## Recovery and retention
+
+A failed create can leave a tainted receipt. Terraform may then plan a
+replacement. With the default destroy-first ordering, the retention guard
+blocks replacement during apply. Avoid `create_before_destroy` because it
+can submit a second billable order before that guard runs. Reconcile the
+receipt and any partial resources before applying again.
+
+Terraform waits up to 30 minutes for workflow and VM verification. Check **Catalog > Inventory**
+and the execution status even if MTN reports `ORDERED`. On failure or timeout,
+check for partial resources before retrying. A refresh can warn about a
+failed order even when the plan shows no changes. A missing receipt or an
+unreadable order blocks automatic recovery to avoid duplicate billing.
+
+If the ID is `unconfirmed`, back up state and reconcile the binding manually
+using the verified inventory item ID. Check the outcome before clearing any
+taint. Never resubmit while a previous order may still be active.
+
+To stop tracking, apply `allow_forget = true` on the existing order before
+removing its block. **The database and disks remain billable.** Back up
+your data and arrange removal directly with MTN. Verify retained disks,
+snapshots and backups separately.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Use the numeric inventory item ID. Terraform checks the product and reads
+workflow status. Review the configuration against the original order.
+The first apply records those inputs locally without resubmitting them
+because inventory does not expose the original form.
+
+{{codefile "shell" .ImportFile }}
