@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,6 +38,8 @@ type Config struct {
 }
 
 type Client struct {
+	lbTaskID   *atomic.Int64
+	lbWrites   chan struct{}
 	baseURL    string
 	apiURL     string
 	token      string
@@ -71,6 +74,8 @@ func New(config Config) (*Client, error) {
 	}
 
 	return &Client{
+		lbTaskID:  new(atomic.Int64),
+		lbWrites:  make(chan struct{}, 1),
 		baseURL:   baseURL,
 		apiURL:    baseURL + "/api",
 		token:     config.Token,
@@ -327,11 +332,18 @@ func decodeResponse(resp *http.Response, out any) error {
 	if err != nil {
 		return err
 	}
+	// MTN can return a gateway loading page during maintenance. It neither
+	// confirms a mutation nor proves deletion, even with HTTP 200 or 404.
+	// Keep reflected request data out of diagnostics.
+	trimmed := bytes.TrimSpace(bodyBytes)
+	if bytes.HasPrefix(trimmed, []byte("<")) {
+		return fmt.Errorf("cannot confirm MTN Cloud response (HTTP %d): received markup instead of an API response; refresh before retrying", resp.StatusCode)
+	}
 
 	// A mutation can fail even on HTTP 200 and even when the caller
 	// expects no result. HTTP errors take priority over malformed flags.
 	failed := resp.StatusCode < 200 || resp.StatusCode >= 300
-	if !failed && bytes.HasPrefix(bytes.TrimSpace(bodyBytes), []byte("{")) {
+	if !failed && bytes.HasPrefix(trimmed, []byte("{")) {
 		var envelope struct {
 			Success json.RawMessage `json:"success"`
 		}

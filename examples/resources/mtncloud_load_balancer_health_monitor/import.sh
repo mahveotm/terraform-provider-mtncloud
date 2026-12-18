@@ -1,0 +1,1 @@
+terraform import mtncloud_load_balancer_health_monitor.web network_id/load_balancer_id/pool_id/id
