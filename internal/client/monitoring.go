@@ -256,7 +256,7 @@ func (c *Client) DeleteMonitoringGroup(ctx context.Context, id int64) error {
 }
 
 func (c *Client) ListMonitoringGroups(ctx context.Context) ([]MonitoringGroup, error) {
-	return listObjects[MonitoringGroup](c, ctx, "/monitoring/groups", "checkGroups")
+	return inventoryPages(c, ctx, "/monitoring/groups", "checkGroups", func(g *MonitoringGroup) int64 { return g.ID }, map[string]string{"direction": "asc"})
 }
 
 // ----- Monitoring Alert -----

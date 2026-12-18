@@ -21,7 +21,7 @@ var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 // green in environments without API access.
 func testAccPreCheck(t *testing.T) {
 	t.Helper()
-	if os.Getenv("MTN_CLOUD_TOKEN") == "" {
-		t.Fatal("MTN_CLOUD_TOKEN must be set for acceptance tests")
+	if os.Getenv("MTN_CLOUD_TOKEN") == "" && os.Getenv("MTN_CLOUD_TOKEN_FILE") == "" {
+		t.Fatal("MTN_CLOUD_TOKEN or MTN_CLOUD_TOKEN_FILE must be set for acceptance tests")
 	}
 }

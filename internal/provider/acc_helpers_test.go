@@ -37,10 +37,11 @@ func sweepClient() (*client.Client, error) {
 		url = client.DefaultURL
 	}
 	return client.New(client.Config{
-		URL:      url,
-		Token:    os.Getenv("MTN_CLOUD_TOKEN"),
-		Username: os.Getenv("MTN_CLOUD_USERNAME"),
-		Password: os.Getenv("MTN_CLOUD_PASSWORD"),
-		Timeout:  30 * time.Second,
+		URL:       url,
+		Token:     os.Getenv("MTN_CLOUD_TOKEN"),
+		TokenFile: os.Getenv("MTN_CLOUD_TOKEN_FILE"),
+		Username:  os.Getenv("MTN_CLOUD_USERNAME"),
+		Password:  os.Getenv("MTN_CLOUD_PASSWORD"),
+		Timeout:   30 * time.Second,
 	})
 }

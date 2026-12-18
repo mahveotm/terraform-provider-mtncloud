@@ -76,3 +76,8 @@ compatibility:
 	(cd "$$work/src" && GOWORK=off go build -mod=readonly -o "$$work/baseline/$(BINARY)" .); \
 	go build -mod=readonly -o "$$work/current/$(BINARY)" .; \
 	COMPAT_DIR="$$work" go test -count=1 -v -run '^TestProviderCompatibility$$' ./internal/provider
+
+# One disposable monitoring group, no catalog submissions or broad sweepers.
+.PHONY: acceptance
+acceptance:
+	python3 scripts/acceptance.py
