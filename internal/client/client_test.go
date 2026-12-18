@@ -170,6 +170,20 @@ func TestErrorMappingIncludesStatusCode(t *testing.T) {
 	}
 }
 
+func TestGatewayPageCannotConfirmMutationOrDeletion(t *testing.T) {
+	for _, status := range []int{http.StatusBadGateway, http.StatusOK, http.StatusNotFound} {
+		w := httptest.NewRecorder()
+		w.WriteHeader(status)
+		_, _ = w.WriteString("  <!DOCTYPE html><title>reflected-value</title>")
+		resp := w.Result()
+		err := decodeResponse(resp, nil)
+		_ = resp.Body.Close()
+		if err == nil || IsNotFound(err) || strings.Contains(err.Error(), "reflected-value") {
+			t.Fatalf("unexpected gateway result for HTTP %d: %v", status, err)
+		}
+	}
+}
+
 func TestMutationRefusedWithHTTP200(t *testing.T) {
 	c, closeServer := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "msg": "refused", "errors": map[string]string{"network": "required"}})
