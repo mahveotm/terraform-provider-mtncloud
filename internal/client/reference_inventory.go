@@ -49,6 +49,15 @@ func (c *Client) References(ctx context.Context, kind string, scope ReferenceSco
 	network, pool := scope.NetworkID, scope.PoolID
 	var out []Reference
 	switch kind {
+	case "kubernetes_clusters":
+		rows, e := c.KubernetesClusters(ctx)
+		if e != nil {
+			return nil, e
+		}
+		for _, x := range rows {
+			out = append(out, Reference{ID: strconv.FormatInt(x.ID, 10), Name: x.Name, Status: x.Status})
+		}
+		return out, nil
 	case "instance_snapshots":
 		if scope.InstanceID < 1 {
 			return nil, fmt.Errorf("instance_id is required")

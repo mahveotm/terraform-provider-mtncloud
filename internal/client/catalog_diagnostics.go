@@ -9,11 +9,12 @@ import (
 
 // Keep only safe evidence. Event text may include the entire form and password.
 type catalogEvidence struct {
-	failure     error
-	instanceID  int64
-	processVM   int64
-	processApp  int64
-	unavailable bool
+	failure        error
+	instanceID     int64
+	processVM      int64
+	processApp     int64
+	processCluster int64
+	unavailable    bool
 }
 
 func (e *catalogEvidence) link(id int64) {
@@ -42,6 +43,7 @@ type catalogJob struct {
 		Status     string
 		InstanceID int64
 		AppID      int64
+		ClusterID  int64
 		Events     []struct {
 			ID, InstanceID        int64
 			Status, Error, Output string
@@ -109,7 +111,8 @@ func (j *catalogJob) inspect(e *catalogEvidence) (rejected bool, eventID int64, 
 	if catalogComplete(j.Status) && catalogComplete(j.Process.Status) {
 		// An application workflow may also reference a member VM.
 		// That member cannot be claimed for standalone VM removal.
-		if j.Process.AppID == 0 {
+		e.processCluster = j.Process.ClusterID
+		if j.Process.AppID == 0 && j.Process.ClusterID == 0 {
 			e.processVM = j.Process.InstanceID
 		}
 		e.processApp = j.Process.AppID

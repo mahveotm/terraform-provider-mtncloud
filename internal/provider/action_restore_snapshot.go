@@ -14,7 +14,7 @@ import (
 type restoreSnapshot struct{ c *client.Client }
 
 func (*mtnCloudProvider) Actions(context.Context) []func() action.Action {
-	return []func() action.Action{func() action.Action { return &restoreSnapshot{} }}
+	return []func() action.Action{func() action.Action { return &restoreSnapshot{} }, func() action.Action { return &kubeChange{} }}
 }
 func (*restoreSnapshot) Metadata(_ context.Context, q action.MetadataRequest, o *action.MetadataResponse) {
 	o.TypeName = q.ProviderTypeName + "_restore_snapshot"

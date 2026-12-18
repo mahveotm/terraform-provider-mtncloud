@@ -95,6 +95,9 @@ func orderPasswordAttribute(env string) schema.StringAttribute {
 // Read write-only inputs directly from configuration. Never copy them into
 // a model that might be persisted, even on partial creation or recovery.
 func (r *vmOrderResource) password(ctx context.Context, config tfsdk.Config, d *diag.Diagnostics) types.String {
+	if r.passwordAttr == "" {
+		return types.StringNull()
+	}
 	var value types.String
 	d.Append(config.GetAttribute(ctx, path.Root(r.passwordAttr), &value)...)
 	if !value.IsUnknown() && !value.IsNull() && strings.TrimSpace(value.ValueString()) == "" {
@@ -134,7 +137,7 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 	known := true
 	for key, v := range after {
 		switch key {
-		case "app_id", "instance_ids", "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
+		case "cluster_id", "app_id", "instance_ids", "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
 			continue
 		}
 		if !v.IsFullyKnown() {
@@ -234,6 +237,9 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		db.App = types.Int64Null()
 		db.Members = types.ListNull(types.Int64Type)
 	}
+	if k, ok := model.(*kubeModel); ok {
+		k.Cluster = types.Int64Null()
+	}
 	m.Product = types.Int64Value(order.ProductID)
 	m.Status, m.Execution = types.StringNull(), types.StringNull()
 	m.VM, m.Receipt, m.Original = types.Int64Null(), types.Int64Null(), types.Int64Null()
@@ -248,6 +254,17 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	if d.HasError() {
+		return
+	}
+	if _, ok := model.(*kubeModel); ok {
+		item, e := r.client.WaitForCatalogExecution(ctx, id)
+		if item != nil && r.observe(m, item, d) {
+			r.verify(ctx, model, item, d)
+			d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
+		}
+		if e != nil {
+			opError(d, "Confirm", r.label, e)
+		}
 		return
 	}
 	if db, ok := model.(*managedDBModel); ok {
@@ -295,6 +312,15 @@ func (r *vmOrderResource) observe(m *VMOrderModel, item *client.CatalogOrder, d 
 
 // A no-change plan describes Terraform state, not service health.
 func (r *vmOrderResource) verify(ctx context.Context, model vmOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) {
+	if k, ok := model.(*kubeModel); ok {
+		id, status, e := r.client.KubernetesStatus(ctx, item, k.Cluster.ValueInt64(), k.Name.ValueString(), k.Masters.ValueInt64(), k.Workers.ValueInt64())
+		k.Cluster = int64ValueOrNull(id)
+		k.Provisioning = types.StringValue(status)
+		if e != nil {
+			d.AddWarning("Check Kubernetes delivery", e.Error())
+		}
+		return
+	}
 	if db, ok := model.(*managedDBModel); ok {
 		want := db.expectation()
 		want.OrderID = item.ID
@@ -364,6 +390,9 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 	d.Append(req.Plan.Get(ctx, model)...)
 	if d.HasError() {
 		return
+	}
+	if k, ok := model.(*kubeModel); ok {
+		k.Cluster = old.(*kubeModel).Cluster
 	}
 	m, prior := model.base(), old.base()
 	m.ID, m.Product, m.Status, m.Execution = prior.ID, prior.Product, prior.Status, prior.Execution
