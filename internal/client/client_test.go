@@ -294,9 +294,15 @@ func TestRotatedTokenCannotReplayWriteInAnotherTenant(t *testing.T) {
 	if err := os.WriteFile(file, []byte("first"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var writes atomic.Int32
+	var writes, checks atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/whoami" {
+			// A throttled renewal must retry identity, never the pending write.
+			if checks.Add(1) == 2 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
 			tenant := 41
 			if r.Header.Get("Authorization") != "Bearer first" {
 				tenant = 42

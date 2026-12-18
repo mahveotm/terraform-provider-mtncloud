@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Retry throttled identity checks before using an initial or renewed token.
+  Guarded requests wait one minute on HTTP 429 when MTN omits `Retry-After`.
 - When MTN hides all product codes, standalone database and Boost Cache
   imports accept a unique recognized product name and require the receipt
   to match the product ID. New orders still require a product code.

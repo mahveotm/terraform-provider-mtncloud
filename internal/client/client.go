@@ -346,7 +346,7 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 			continue
 		}
 		if attempt < c.maxRetries && shouldRetry(method, resp.StatusCode) {
-			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+			retryAfter = c.retryDelayHint(resp)
 			_ = resp.Body.Close()
 			continue
 		}
@@ -354,6 +354,18 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 		defer resp.Body.Close()
 		return decodeResponse(resp, out)
 	}
+}
+
+// The MTN console can throttle the whole tenant, including /whoami, for
+// longer than our short backoff. A guarded operation makes several reads
+// to verify one write. Wait a rate-limit window when no hint is provided,
+// just as the instance and deletion pollers do. Keep legacy retries intact.
+func (c *Client) retryDelayHint(resp *http.Response) time.Duration {
+	hint := resp.Header.Get("Retry-After")
+	if resp.StatusCode == http.StatusTooManyRequests && c.guarded() && hint == "" {
+		return time.Minute
+	}
+	return parseRetryAfter(hint)
 }
 
 // shouldRetry reports whether a response status warrants a retry. 429 is always
