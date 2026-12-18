@@ -106,17 +106,52 @@ func (c *Client) GetSecurityGroup(ctx context.Context, id int64) (*SecurityGroup
 	return &response.SecurityGroup, nil
 }
 
-func (c *Client) GetSecurityGroupByName(ctx context.Context, name string) (*SecurityGroup, error) {
-	var response struct {
-		SecurityGroups []SecurityGroup `json:"securityGroups"`
+func (c *Client) GetSecurityGroupByName(ctx context.Context, name string, poolID int64) (*SecurityGroup, error) {
+	if name == "" {
+		return nil, fmt.Errorf("security group name is required")
 	}
-	if err := c.get(ctx, "/security-groups", map[string]string{"name": name, "max": "1"}, &response); err != nil {
+	type locatedGroup struct {
+		SecurityGroup
+		Locations []struct{ ZonePool ObjectRef }
+	}
+	rows, err := inventoryPages(c, ctx, "/security-groups", "securityGroups", func(g *locatedGroup) int64 { return g.ID }, name)
+	if err != nil {
 		return nil, err
 	}
-	if len(response.SecurityGroups) == 0 {
-		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("security group %q not found", name)}
+	var match *SecurityGroup
+	for i := range rows {
+		g := &rows[i]
+		if g.Name != name {
+			continue
+		}
+		if poolID != 0 {
+			found := false
+			incomplete := len(g.Locations) == 0
+			for _, loc := range g.Locations {
+				if loc.ZonePool.ID <= 0 {
+					incomplete = true
+				}
+				if loc.ZonePool.ID == poolID {
+					found = true
+					break
+				}
+			}
+			if !found && incomplete {
+				return nil, fmt.Errorf("cannot verify project for security group %d", g.ID)
+			}
+			if !found {
+				continue
+			}
+		}
+		if match != nil {
+			return nil, fmt.Errorf("ambiguous security group %q (IDs %d and %d), select a unique resource_pool_id", name, match.ID, g.ID)
+		}
+		match = &g.SecurityGroup
 	}
-	return &response.SecurityGroups[0], nil
+	if match == nil {
+		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("security group %q not found in selected scope", name)}
+	}
+	return match, nil
 }
 
 func (c *Client) UpdateSecurityGroup(ctx context.Context, id int64, in SecurityGroupInput) (*SecurityGroup, error) {

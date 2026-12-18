@@ -35,7 +35,7 @@ func instanceFixture(t *testing.T, status string) (func(string, string, string, 
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/groups":
-			fmt.Fprint(w, `{"groups":[{"id":1,"name":"site","cloudIds":[2]}]}`)
+			fmt.Fprint(w, `{"meta":{"total":1},"groups":[{"id":1,"name":"site","cloudIds":[2]}]}`)
 		case "GET /api/instance-types":
 			fmt.Fprint(w, `{"instanceTypes":[{"code":"vm","defaultLayoutId":4}]}`)
 		case "GET /api/instances/service-plans":

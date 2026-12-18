@@ -33,7 +33,7 @@ func TestRouterLifecycleWithMockAPI(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/groups", "GET /api/groups/4":
-			fmt.Fprint(w, `{"groups":[{"id":4,"name":"group","zones":[{"id":8}]}],"group":{"id":4,"name":"group","zones":[{"id":8}]}}`)
+			fmt.Fprint(w, `{"meta":{"total":1},"groups":[{"id":4,"name":"group","zones":[{"id":8}]}],"group":{"id":4,"name":"group","zones":[{"id":8}]}}`)
 		case "GET /api/network-router-types":
 			fmt.Fprint(w, `{"networkRouterTypes":[{"id":2,"code":"neutronRouter","name":"Neutron Router"}]}`)
 		case "GET /api/network-router-types/2":

@@ -21,7 +21,7 @@ func TestRetriesGetOn5xx(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"groups": []map[string]any{{"id": 1, "name": "g", "zones": []map[string]any{{"id": 2}}}},
+			"meta": map[string]int{"total": 1}, "groups": []map[string]any{{"id": 1, "name": "g", "zones": []map[string]any{{"id": 2}}}},
 		})
 	}))
 	defer server.Close()

@@ -22,11 +22,11 @@ func TestGetGroupByNameUsesBearerTokenAndQuery(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer test-token" {
 			t.Fatalf("missing bearer token: %s", r.Header.Get("Authorization"))
 		}
-		if r.URL.Query().Get("name") != "MTNNG_CLOUD_AZ_1" || r.URL.Query().Get("max") != "1" {
+		if r.URL.Query().Get("name") != "MTNNG_CLOUD_AZ_1" || r.URL.Query().Get("max") != "500" {
 			t.Fatalf("unexpected query: %s", r.URL.RawQuery)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"groups": []map[string]any{
+			"meta": map[string]int{"total": 1}, "groups": []map[string]any{
 				{"id": 621, "name": "MTNNG_CLOUD_AZ_1", "cloudIds": []int{4}, "location": "Lagos", "active": true},
 			},
 		})
@@ -66,7 +66,7 @@ func TestAuthenticateWithUsernamePassword(t *testing.T) {
 			if r.Header.Get("Authorization") != "Bearer oauth-token" {
 				t.Fatalf("unexpected auth header: %s", r.Header.Get("Authorization"))
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"groups": []map[string]any{{"id": 1, "name": "group", "cloudIds": []int{2}}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"meta": map[string]int{"total": 1}, "groups": []map[string]any{{"id": 1, "name": "group", "cloudIds": []int{2}}}})
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
