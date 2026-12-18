@@ -78,3 +78,18 @@ func TestLBIncompleteSnapshot(t *testing.T) {
 		t.Fatal("missing settings confused with explicit zero and false")
 	}
 }
+
+func TestLBPolicyDeleteRechecksFinalIdentity(t *testing.T) {
+	ref := LBRef{Kind: "l7policy", ListenerID: "listener", ID: "original"}
+	route := LBRoute{Position: 1, Action: "REJECT", Rules: []LBCondition{{Type: "PATH", Compare: "STARTS_WITH", Value: "/", Enabled: true}}}
+	spec := LBSpec{LBRoute: route}
+	rows := []LBObject{{ID: ref.ID, LBRoute: route, Enabled: true, Status: "ACTIVE"}}
+	lb := &LBObject{Listeners: []LBObject{{ID: ref.ListenerID, Policies: rows}}}
+	if !ref.canDeletePolicy(lb, spec) {
+		t.Fatal("original policy should be removable")
+	}
+	rows[0].ID = "replacement"
+	if ref.canDeletePolicy(lb, spec) {
+		t.Fatal("same position and rules do not prove ownership")
+	}
+}

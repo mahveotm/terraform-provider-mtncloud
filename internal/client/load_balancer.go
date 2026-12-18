@@ -330,8 +330,7 @@ func (c *Client) WriteLoadBalancer(ctx context.Context, ref LBRef, verb string, 
 				if e != nil || lb == nil || lb.Status != "ACTIVE" {
 					return nil, fmt.Errorf("cannot confirm policy order")
 				}
-				rows, e := ref.policies(lb)
-				if e != nil || current.Position != int64(len(rows)) || current.Position < 1 || !input.matches(ref.Kind, current) {
+				if !ref.canDeletePolicy(lb, input) {
 					return nil, fmt.Errorf("refresh the policy and remove later positions first")
 				}
 			}

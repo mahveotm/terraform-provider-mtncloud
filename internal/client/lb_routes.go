@@ -87,11 +87,13 @@ func (ref LBRef) group(lb *LBObject) (*LBObject, error) {
 		return nil, fmt.Errorf("pool membership unavailable")
 	}
 	var out *LBObject
+	seen := map[string]bool{}
 	tag := "morpheus:group:" + strings.TrimPrefix(ref.ID, "instance:")
 	for _, v := range p.Members {
-		if v.Tags == nil || v.ID == "" {
+		if v.Tags == nil || v.ID == "" || seen[v.ID] {
 			return nil, fmt.Errorf("incomplete pool member identity")
 		}
+		seen[v.ID] = true
 		if !slices.Contains(v.Tags, tag) {
 			continue
 		}
@@ -156,4 +158,27 @@ func (ref LBRef) checkCreate(ctx context.Context, c *Client, s LBSpec) error {
 		}
 	}
 	return nil
+}
+
+// Check identity, settings and order against the same final snapshot.
+func (ref LBRef) canDeletePolicy(lb *LBObject, input LBSpec) bool {
+	rows, err := ref.policies(lb)
+	if err != nil || len(rows) == 0 {
+		return false
+	}
+	seen := map[int64]bool{}
+	matched := false
+	for _, row := range rows {
+		if row.ID == "" || row.Position < 1 || row.Position > int64(len(rows)) || seen[row.Position] {
+			return false
+		}
+		seen[row.Position] = true
+		if row.ID == ref.ID {
+			if matched || row.Status != "ACTIVE" || row.Position != int64(len(rows)) || !input.matches(ref.Kind, &row) {
+				return false
+			}
+			matched = true
+		}
+	}
+	return matched
 }

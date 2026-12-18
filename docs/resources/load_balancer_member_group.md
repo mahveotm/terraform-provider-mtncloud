@@ -3,12 +3,12 @@
 page_title: "mtncloud_load_balancer_member_group Resource - mtncloud"
 subcategory: ""
 description: |-
-  Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Requires access to the lboperate.terraform task.
+  Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Refresh stops if all previously tracked member IDs have changed. If creation times out without recording member IDs, inspect the pool and request in MTN. Remove only confirmed remnants before clearing stale state and applying again. Requires access to the lboperate.terraform task.
 ---
 
 # mtncloud_load_balancer_member_group (Resource)
 
-Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Requires access to the lboperate.terraform task.
+Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Refresh stops if all previously tracked member IDs have changed. If creation times out without recording member IDs, inspect the pool and request in MTN. Remove only confirmed remnants before clearing stale state and applying again. Requires access to the lboperate.terraform task.
 
 ## Example Usage
 

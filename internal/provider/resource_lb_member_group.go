@@ -39,7 +39,7 @@ func (r *LBGroup) Metadata(_ context.Context, req resource.MetadataRequest, resp
 func (r *LBGroup) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	target := lbFixed("Use instance:ID or cluster:ID:ROLE, for example cluster:42:kube-worker.")
 	target.Validators = []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^(instance:[1-9][0-9]*|cluster:[1-9][0-9]*:[a-z][a-z0-9-]*)$"), "Use instance:ID or cluster:ID:ROLE.")}
-	resp.Schema = schema.Schema{Description: "Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Requires access to the lboperate.terraform task.", Attributes: map[string]schema.Attribute{
+	resp.Schema = schema.Schema{Description: "Manage a single instance or cluster role as a pool group. Changing any input replaces the group. Review membership changes before destroy. Refresh stops if all previously tracked member IDs have changed. If creation times out without recording member IDs, inspect the pool and request in MTN. Remove only confirmed remnants before clearing stale state and applying again. Requires access to the lboperate.terraform task.", Attributes: map[string]schema.Attribute{
 		"network_id":       lbNetwork(),
 		"load_balancer_id": lbFixed("Parent load balancer ID."),
 		"pool_id":          lbFixed("Parent pool ID."),
@@ -107,6 +107,19 @@ func (r *LBGroup) Read(ctx context.Context, req resource.ReadRequest, resp *reso
 	}
 	if err != nil {
 		opError(&resp.Diagnostics, "Read", "load balancer member group", err)
+		return
+	}
+	// The selector can be reused after an out-of-band group replacement.
+	prior := d.input().MemberIDs
+	overlap := false
+	for _, member := range x.Members {
+		if slices.Contains(prior, member.ID) {
+			overlap = true
+			break
+		}
+	}
+	if !overlap {
+		resp.Diagnostics.AddError("Cannot verify backend group ownership", "No previously tracked member remains. Inspect the pool before removing stale state. Terraform will not adopt a replacement group automatically.")
 		return
 	}
 	d.set(x)
