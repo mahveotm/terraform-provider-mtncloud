@@ -462,9 +462,18 @@ func decodeResponse(resp *http.Response, out any) error {
 }
 
 func extractMessage(body map[string]any) string {
+	fields, _ := body["errors"].(map[string]any)
+	if policy, ok := fields["policyErrorMessage"].(string); ok {
+		if message := pricePolicyMessage(policy); message != "" {
+			return message
+		}
+		if strings.Contains(strings.ToLower(policy), "price policy") {
+			return "MTN rejected the request under a price policy. Check for partial resources and review the spending limit before retrying."
+		}
+	}
 	for _, key := range []string{"message", "msg", "error", "error_description"} {
 		if value, ok := body[key].(string); ok && value != "" {
-			if fields, ok := body["errors"].(map[string]any); ok && len(fields) > 0 {
+			if len(fields) > 0 {
 				return fmt.Sprintf("%s (%v)", value, fields)
 			}
 			return value
