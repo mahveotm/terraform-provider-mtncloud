@@ -40,6 +40,39 @@ For example, disable the agent when firewall rules block access to MTN Cloud.
 Terraform retains the chosen value across network topology changes. Changing
 the value explicitly replaces the instance.
 
+### Verifying installation
+
+`install_agent` controls what Terraform requests. Read `agent_status` to see
+what MTN reports after provisioning or refresh.
+
+| Status | Meaning |
+| --- | --- |
+| `installed` | MTN explicitly reports the agent installed. |
+| `not_installed` | MTN explicitly reports the agent absent. |
+| `not_requested` | Installation was disabled and no agent evidence was returned. |
+| `restricted` | The account cannot read the optional agent details. |
+| `unverified` | The available evidence is insufficient, including while provisioning. |
+
+The provider checks embedded server data first. For a single server, it can
+also read the container and server records. Terraform records `agent_source`
+and `agent_version` when available. To inspect the latest heartbeat, run
+`TF_LOG_PROVIDER=DEBUG terraform plan -refresh-only` and look for
+`agent_last_update` in the provider logs. Heartbeats stay out of state so
+routine check-ins do not cause refresh differences. A running VM, a version
+string or a past update alone cannot confirm installation or current health.
+No guest login, workflow or network change is required. With
+`wait_for_ready = false`, refresh after provisioning to check the result.
+
+## Troubleshooting provisioning
+
+For failed VMs the provider looks up the latest process for the instance,
+including the failed step when available. If the process list is restricted
+or unavailable, the provider can use instance history. Optional lookups
+have a short timeout. Failure to read them does not remove a VM from state.
+Reading the instance and its managed security group membership still requires
+permission. A timeout includes the last observed status. Review the activity in
+MTN Cloud and the next Terraform plan before retrying.
+
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport }}
 ## Import

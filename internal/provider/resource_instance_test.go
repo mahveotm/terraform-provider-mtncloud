@@ -22,6 +22,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 	}
 	var mu sync.Mutex
 	routerReads := 0
+	heartbeat := 0
 	planID, planName := 5, "small"
 	status, env, team, group := "failed", "dev", "one", "web"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +47,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			if status == "failed" || routerReads > 1 {
 				t.Error("expected router lookups only for automatic agent selection")
 			}
-			fmt.Fprint(w, `{"networkRouters":[{"id":3,"externalNetwork":{"id":12,"name":"public"},"interfaces":[{"network":{"id":10}}]}]}`)
+			fmt.Fprint(w, `{"networkRouters":[{"id":3,"externalNetwork":{"id":12,"name":"public"},"containers":[14],"interfaces":[{"network":{"id":10}}]}]}`)
 		case "POST /api/instances":
 			if status != "failed" && routerReads != 1 {
 				t.Error("missing router lookup for automatic agent selection")
@@ -79,8 +80,21 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			}
 
 			fmt.Fprint(w, `{"instance":{"id":7,"status":"provisioning"}}`)
+		case "GET /api/processes":
+			fmt.Fprint(w, `{"processes":[{"id":42,"instanceId":7,"status":"failed","events":[{"status":"failed","description":"Prepare disk","error":"quota exceeded"}]}]}`)
+		case "GET /api/containers/14":
+			// Every refresh and import sees a different timestamp after resize.
+			if planID == 12 {
+				heartbeat++
+				fmt.Fprintf(w, `{"container":{"id":14,"instance":{"id":7},"server":{"id":99,"agentInstalled":true,"agentVersion":"4.0.3","lastAgentUpdate":"2026-01-02T03:%02d:00Z"}}}`, heartbeat)
+				return
+			}
+			fmt.Fprint(w, `{"container":{"id":14,"instance":{"id":7},"server":{"id":99}}}`)
+		case "GET /api/servers/99":
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"success":false,"msg":"Unauthorized"}`)
 		case "GET /api/instances/7":
-			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":"%t","createUser":"off"},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"interfaces":[{"network":{"id":10},"primaryInterface":"on"}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, env, team)
+			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":"%t","createUser":"off"},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"containers":[14],"interfaces":[{"network":{"id":10},"primaryInterface":"on"}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, env, team)
 		case "PUT /api/instances/7/resize":
 			var body struct {
 				Instance struct{ Plan struct{ ID int } }
@@ -179,12 +193,12 @@ resource "mtncloud_network" "net" {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
-			{Config: config("dev", "one", "web", `install_agent = false`), ExpectError: regexp.MustCompile("entered failed state")},
-			{Config: initial, Check: resource.TestCheckResourceAttr(vm, "install_agent", "true"), ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(vm, plancheck.ResourceActionDestroyBeforeCreate)}}},
+			{Config: config("dev", "one", "web", `install_agent = false`), ExpectError: regexp.MustCompile(`(?s)entered failed state.*quota\s+exceeded`)},
+			{Config: initial, Check: resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(vm, "install_agent", "true"), resource.TestCheckResourceAttr(vm, "agent_status", "restricted")), ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(vm, plancheck.ResourceActionDestroyBeforeCreate)}}},
 			{Config: updated, Check: resource.TestCheckResourceAttr(vm, "plan_id", "5"), ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(vm, plancheck.ResourceActionUpdate)}}},
 			{Config: strings.Replace(updated, `environment = "prod"`, `environment = "ignored"`, 1), ExpectError: regexp.MustCompile("Instance update not confirmed")},
 			{Config: updated, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}}},
-			{Config: strings.Replace(updated, `plan = "small"`, `plan = "large"`, 1), Check: resource.TestCheckResourceAttr(vm, "plan_id", "12")},
+			{Config: strings.Replace(updated, `plan = "small"`, `plan = "large"`, 1), Check: resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(vm, "plan_id", "12"), resource.TestCheckResourceAttr(vm, "agent_status", "installed"), resource.TestCheckResourceAttr(vm, "agent_version", "4.0.3"))},
 			{ResourceName: vm, ImportState: true, ImportStateVerify: true},
 			{ResourceName: "mtncloud_network.net", ImportState: true, ImportStateVerify: true},
 		},
