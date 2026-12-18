@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Source builds now require Go 1.26.12 or later. Updated
+  `golang.org/x/net` to v0.64.0 and added a vulnerability scan before
+  release signing.
+- Run `make examples` to validate standalone Terraform examples against
+  a local provider build without accessing MTN Cloud.
 - Network peering checks the current MTN catalog form during planning
   when router IDs are known and again before submitting each order.
   Hub choices are limited to the selected routers. The provider sends
@@ -27,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep a shared network domain in state when MTN returns HTTP 404 for
+  its detail URL but still lists the same domain ID in inventory.
 - Wait for peering labels to clear after the deletion workflow succeeds
   before Terraform proceeds with router removal.
 - Fix a first-plan error in the shared services example on Terraform 1.5.7

@@ -18,6 +18,18 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
+### Service catalog (v0.3.1)
+
+- [Browse products](docs/data-sources/catalog_items.md), [inspect a product's inputs](docs/data-sources/catalog_item.md)
+  and [look up field choices](docs/data-sources/catalog_options.md). Keep secrets
+  out of `form_values`. They would appear in request URLs and Terraform state.
+- [List existing orders](docs/data-sources/catalog_orders.md) or [check one inventory item](docs/data-sources/catalog_order.md)
+  by its inventory ID. An `ORDERED` status alone does not confirm workflow success.
+
+All five data sources are read-only. [Network peering](docs/resources/network_peering.md)
+submits orders internally when you apply changes. If an order times out,
+check **Catalog > Inventory** and router membership before retrying.
+
 ### Compute and networking
 
 - [Review a project](examples/project-inventory) with read-only credentials.
@@ -173,13 +185,19 @@ failure, Terraform reports the refusal even when the HTTP status is 200.
 
 ## Local Development
 
+Building from source requires Go 1.26.12 or later. Run `make examples`
+with Terraform installed to validate the standalone examples against
+your checkout without applying them.
+
 ```bash
 make test
+make examples
 make build
 make install-local
 ```
 
-Then use the local development source address:
+`make install-local` installs the local binary under the development
+version `0.1.0`. Use this constraint only in your local test configuration.
 
 ```hcl
 terraform {
