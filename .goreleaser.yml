@@ -8,7 +8,7 @@ project_name: terraform-provider-mtncloud
 
 before:
   hooks:
-    - go mod tidy
+    - go mod tidy -diff
 
 builds:
   - env:
