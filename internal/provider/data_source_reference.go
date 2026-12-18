@@ -35,6 +35,12 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 		"name": schema.StringAttribute{Computed: true, Description: "Display name, username for users, or instance name for addresses."},
 	}
 	switch d.kind {
+	case "storage_volume", "storage_volumes":
+		fields["size_bytes"] = schema.Int64Attribute{Computed: true, Description: "Reported size in bytes."}
+		fields["type_code"] = schema.StringAttribute{Computed: true, Description: "Volume type code."}
+		fields["root_volume"] = schema.BoolAttribute{Computed: true, Description: "Whether this is a boot disk."}
+		fields["resizeable"] = schema.BoolAttribute{Computed: true, Description: "Reported resize capability."}
+		fields["encrypted"] = schema.BoolAttribute{Computed: true, Description: "Reported encryption state."}
 	case "groups":
 		fields["cloud_ids"] = schema.ListAttribute{Computed: true, ElementType: types.Int64Type, Description: "Associated cloud IDs, sorted numerically."}
 	case "security_groups":
@@ -51,7 +57,7 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 		fields["address"] = schema.StringAttribute{Computed: true, Description: "Reported external IP or load balancer VIP."}
 	}
 	switch d.kind {
-	case "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volumes":
+	case "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volume", "storage_volumes":
 		fields["status"] = schema.StringAttribute{Computed: true, Description: "Reported status when available."}
 	}
 	return fields
@@ -167,6 +173,12 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 		}
 		data := map[string]attr.Value{"id": types.StringValue(v.ID), "name": types.StringValue(v.Name)}
 		switch d.kind {
+		case "storage_volume", "storage_volumes":
+			data["size_bytes"] = int64ValueOrNull(v.MaxStorage)
+			data["type_code"] = optionalString(v.VolumeType)
+			data["root_volume"] = maybeBool(v.RootVolume)
+			data["resizeable"] = maybeBool(v.Resizeable)
+			data["encrypted"] = maybeBool(v.IsEncrypted)
 		case "groups":
 			slices.Sort(v.CloudIDs)
 			ids, diags := types.ListValueFrom(ctx, types.Int64Type, append([]int64{}, v.CloudIDs...))

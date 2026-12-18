@@ -10,14 +10,18 @@ import (
 // Only project public lookup fields into state. In particular, never return
 // task bodies, key material, user contacts or credential values.
 type Reference struct {
-	ID, Name, Status, CIDR, Address string
-	NetworkID                       int64
-	ExternalID                      string
-	Active, DHCPServer              *Flag
-	CloudIDs                        []int64
+	RootVolume, Resizeable, IsEncrypted *bool
+	MaxStorage                          int64
+	VolumeType                          string
+	ID, Name, Status, CIDR, Address     string
+	NetworkID                           int64
+	ExternalID                          string
+	Active, DHCPServer                  *Flag
+	CloudIDs                            []int64
 }
 
 var referenceRoutes = map[string][2]string{
+	"storage_servers":      {"/storage-servers", "storageServers"},
 	"backup_jobs":          {"/backups/jobs", "jobs"},
 	"backups":              {"/backups", "backups"},
 	"backup_types":         {"/backups/types", "backupTypes"},
@@ -102,13 +106,17 @@ func (c *Client) References(ctx context.Context, kind string, scope ReferenceSco
 		return nil, fmt.Errorf("unknown inventory %q", kind)
 	}
 	type row struct {
-		ID                   int64
-		Name, Username, CIDR string
-		Backup               ObjectRef
-		LastStatus           string
-		Status               json.RawMessage
-		Network              ObjectRef
-		Locations            []struct {
+		RootVolume, Resizeable, IsEncrypted *bool
+		MaxStorage                          int64
+		Type                                ObjectRef       `json:"-"`
+		VolumeKind                          json.RawMessage `json:"type"`
+		ID                                  int64
+		Name, Username, CIDR                string
+		Backup                              ObjectRef
+		LastStatus                          string
+		Status                              json.RawMessage
+		Network                             ObjectRef
+		Locations                           []struct {
 			ZonePool, Zone     ObjectRef
 			Status, ExternalID string
 		}
@@ -172,6 +180,14 @@ func (c *Client) References(ctx context.Context, kind string, scope ReferenceSco
 		}
 		ref := Reference{ID: strconv.FormatInt(v.ID, 10), Name: v.Name, Status: status, CIDR: v.CIDR, NetworkID: v.Network.ID, Active: v.Active, DHCPServer: v.DHCPServer}
 		switch kind {
+		case "storage_volumes":
+			if len(v.VolumeKind) > 0 {
+				if e := json.Unmarshal(v.VolumeKind, &v.Type); e != nil {
+					return nil, e
+				}
+			}
+			ref.VolumeType = v.Type.Code
+			ref.MaxStorage, ref.RootVolume, ref.Resizeable, ref.IsEncrypted = v.MaxStorage, v.RootVolume, v.Resizeable, v.IsEncrypted
 		case "groups":
 			g := Group{CloudIDs: v.CloudIDs, Zones: v.Zones}
 			g.normalize()
