@@ -2,8 +2,38 @@
 
 These dated observations came from separate exercises in a test tenant.
 The [verification matrix](../docs/guides/support.md) summarizes coverage.
-The [focused acceptance check](acceptance-testing.md) covers catalog forms
-and a monitoring group only.
+The [acceptance guide](acceptance-testing.md) lists the repeatable suites.
+
+## 2026-12-19 — Acceptance suites, upgrades and deployment reviews
+
+All five suites passed individually and in sequence. The integrated run
+verified all ten catalog forms before the monitoring lifecycle. Compute checked
+inventory and placement on a temporary VM. A separate interrupted run
+completed monitoring cleanup before exiting. Security group quotas
+blocked networking in two projects. The full run succeeded in another
+project. Independent lookups confirmed removal of the monitoring group,
+disabled credential, execute schedule and unattached security group.
+
+State created with the signed v0.6.4 release produced empty plans with
+the development build for a private VM, imported settings, a disabled
+power schedule and assignment, a credential, a security group and rule,
+and a private load balancer with its pool and listener. The rule reported
+pending synchronization. Migrating the credential to a write-only password
+kept its ID and removed the old and new values from current state. The
+storage registration migration used a local fixture. The temporary
+infrastructure, including the VM and disk, was removed.
+
+The tenant and access reviews rejected missing approvals and roster
+entries. The rotation example retained the credential ID across two
+Cypher versions. Neither synthetic value appeared in saved plans or
+state. The credential and both temporary Cypher entries were removed.
+
+A follow-up run after the recovery exercise below checked signed synthetic
+records against a new live VM and root disk. Matching evidence passed.
+The example rejected a disk mismatch and a stricter recovery time limit.
+Exposure review found ten unexpected permits and two unresolved findings.
+Both strict exposure and combined readiness checks blocked promotion.
+A successful combined result used simulated data. No backup was restored.
 
 ## 2026-12-19 — Catalog contracts and file storage
 

@@ -14,16 +14,22 @@ means the provider was exercised against a local fixture. **Unverified**
 identifies an outcome that still needs confirmation. Permissions, quotas
 and network access can change the results in another tenant.
 
-## Automated live check
+## Automated live checks
 
 The [acceptance guide](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/acceptance-testing.md)
 explains how to run `make catalog-check` for HTTPS GET requests only.
 `make acceptance` also creates and removes a monitoring group.
+`make acceptance-full` runs all five suites in sequence. Each write
+requires a successful check that the resource ID is absent after cleanup.
 
 | Area | Verified live | Outside this check |
 |---|---|---|
 | Catalog forms | Enabled appliance workflows and selected placement and product field names on ten products | Dynamic values, order submission, delivery, connectivity and pricing |
 | Monitoring groups | Create one empty group, update its threshold, rename in place, import, destroy and check both names are absent | Monitoring a workload or delivering an alert |
+| Compute | Checked inventory and verified a specific VM's network membership using an existing fixture | VM creation, modification and deletion |
+| Security | Created a disabled credential, updated its description, imported it and verified deletion | Application authentication |
+| Automation | Changed the cron expression and name of an unattached execute schedule, imported it and verified deletion | Job execution |
+| Networking | Created an active, unattached security group, imported it and verified deletion | Rule enforcement and traffic delivery |
 
 ## Separate live exercises
 
@@ -32,7 +38,9 @@ describe the test conditions and cleanup for these checks.
 
 | Area | Verified live | Limits |
 |---|---|---|
-| Recovery readiness | An initial build checked signed synthetic evidence against a live VM. The final build rejected a missing VM. | The final positive case used a simulated API. Populated backup results and application recovery remain unverified. |
+| [Upgrade from v0.6.4](upgrading.md) | Empty plans for a VM, imported settings, schedules, assignment, credential, security group and rule, private load balancer, pool and listener. Credential migration preserved the ID. | Pending rule synchronization limited drift checks. Storage key migration used a simulated API. |
+| Recovery readiness | Verified signed synthetic records against a live VM and its disk. Rejected mismatched disks and a missed recovery time objective. | Populated native backup results and actual application recovery remain unverified. |
+| Production readiness | Exposure and combined checks blocked promotion on unexpected permits and unresolved references even when recovery evidence passed. | A clean promotion used simulated data. |
 | Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
 | Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
 | Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |
