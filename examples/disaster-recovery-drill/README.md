@@ -1,5 +1,9 @@
 # Rehearse a restore on a separate network
 
+For a two-VM exercise with signed application evidence, follow the
+[PostgreSQL recovery verifier walkthrough](postgresql.md). The single-VM
+standby exercise below works independently.
+
 Prepare a standby VM, measure how long it takes to recover a known dataset,
 then return the VM to standby. Terraform manages one private network and
 one VM. Your restore tool supplies the backup and performs the restore.

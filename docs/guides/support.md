@@ -32,7 +32,7 @@ describe the test conditions and cleanup for these checks.
 
 | Area | Verified live | Limits |
 |---|---|---|
-| Recovery readiness | An initial build checked signed synthetic evidence against a live VM. The final build rejected a missing VM. | The final positive case used a simulated API. Populated backup results and application recovery remain unverified. |
+| Recovery readiness | The verifier restored a synthetic PostgreSQL ledger between two private MTN VMs and signed matching records. Terraform rejected a missing source. | Positive review of verifier output used a simulated MTN API. Native backup results, whole-VM recovery and site failover remain unverified. |
 | Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
 | Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
 | Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |
