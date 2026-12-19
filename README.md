@@ -15,6 +15,7 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 - Update [router](docs/resources/router.md) attachments in place and connect routers
   with [network peering](docs/resources/network_peering.md).
 - Manage S3-compatible storage buckets and archive buckets.
+- Manage [MOS buckets and dedicated object keys](docs/guides/mos.md) directly.
 
 ## Examples by task
 
