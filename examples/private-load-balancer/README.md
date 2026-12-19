@@ -1,5 +1,7 @@
 # Private web traffic across existing servers
 
+[Follow the step-by-step tutorial](../../docs/guides/private-load-balancing.md) for setup, verification and cleanup.
+
 Use a provider build containing the load balancer resources and a token with
 permission to manage load balancers through `lboperate.terraform`. This example
 creates a billable load balancer on an existing private network with one subnet.

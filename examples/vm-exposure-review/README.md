@@ -11,7 +11,7 @@ Set `MTN_CLOUD_TOKEN_FILE` to a protected token file. Verify the console
 endpoint and supply the expected tenant ID independently of the token.
 
 Adapt these illustrative values in a private file outside the repository.
-Before v0.7.0 is published, use the [development checkout instructions](../../README.md#validate-review-examples-before-release)
+Before v0.7.0 is published, use the [development checkout instructions](../../contributing/development.md#validate-review-examples-before-release)
 to validate and plan with the local provider. Replace the example directory
 in both commands with `examples/vm-exposure-review`.
 

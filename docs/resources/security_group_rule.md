@@ -32,6 +32,11 @@ resource "mtncloud_security_group_rule" "ssh" {
 }
 ```
 
+## Lifecycle
+
+Plan for an interruption during replacement. Verify the new rule with a traffic test
+and check the default group for broader permissions.
+
 ## Enforcement
 
 New enabled rules use MTN’s Security Groups catalog workflow. The group

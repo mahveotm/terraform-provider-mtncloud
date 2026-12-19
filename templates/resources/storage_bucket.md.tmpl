@@ -20,16 +20,20 @@ only the ephemeral values does not trigger an update.
 {{tffile .ExampleFile }}
 {{- end }}
 
+## Lifecycle
+
+Deleting this registration leaves the backing bucket and its contents in place. For
+direct management of MTN Object Storage, see [MOS buckets](mos_bucket.md).
+
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport }}
 ## Import
 
 Import reads the registration without storing either key. Configure both
 keys before the next apply. Use `create_bucket = false` when registering
-an existing bucket. Removing the registration leaves the backing bucket
-and its objects in place.
+an existing bucket.
 
-Import is supported using the following syntax:
+Use the numeric storage registration ID.
 
 {{codefile "shell" .ImportFile }}
 {{- end }}

@@ -1,0 +1,281 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{ if eq .Name "mtncloud_instance" "mtncloud_instance_type" "mtncloud_instances"
+    "mtncloud_plans" "mtncloud_scale_threshold" "mtncloud_service_plan" "mtncloud_virtual_image"
+    "mtncloud_virtual_images" -}}
+Compute
+{{- else if eq .Name "mtncloud_environment" "mtncloud_group" "mtncloud_groups"
+    "mtncloud_placement_review" "mtncloud_project" "mtncloud_projects" "mtncloud_resource_pool" -}}
+Projects and groups
+{{- else if eq .Name "mtncloud_backup_jobs" "mtncloud_backup_restores" "mtncloud_backup_results"
+    "mtncloud_backup_types" "mtncloud_backups" "mtncloud_instance_snapshots"
+    "mtncloud_recovery_readiness" -}}
+Backup and recovery
+{{- else if eq .Name "mtncloud_external_network" "mtncloud_external_networks"
+    "mtncloud_floating_ips" "mtncloud_instance_exposure" "mtncloud_ipv4_ip_pool"
+    "mtncloud_network" "mtncloud_network_domain" "mtncloud_network_peering"
+    "mtncloud_network_subnet" "mtncloud_network_subnets" "mtncloud_networks" "mtncloud_routers"
+    "mtncloud_security_group" "mtncloud_security_groups" -}}
+Networking
+{{- else if eq .Name "mtncloud_load_balancer" "mtncloud_load_balancer_floating_ip_pools"
+    "mtncloud_load_balancers" "mtncloud_ssl_certificate" "mtncloud_ssl_certificates" -}}
+Load balancing
+{{- else if eq .Name "mtncloud_app" "mtncloud_apps" "mtncloud_catalog_item"
+    "mtncloud_catalog_items" "mtncloud_catalog_options" "mtncloud_catalog_order"
+    "mtncloud_catalog_orders" "mtncloud_database_service" -}}
+Service Catalog
+{{- else if eq .Name "mtncloud_kubernetes_cluster" "mtncloud_kubernetes_clusters" -}}
+Kubernetes
+{{- else if eq .Name "mtncloud_datastores" "mtncloud_mos_access" "mtncloud_storage_servers"
+    "mtncloud_storage_volume" "mtncloud_storage_volume_type" "mtncloud_storage_volume_types"
+    "mtncloud_storage_volumes" -}}
+Storage
+{{- else if eq .Name "mtncloud_execute_schedule" "mtncloud_job" "mtncloud_task" "mtncloud_tasks"
+    "mtncloud_workflow" "mtncloud_workflows" -}}
+Automation
+{{- else if eq .Name "mtncloud_access_review" "mtncloud_credential" "mtncloud_cypher_secret"
+    "mtncloud_key_pair" "mtncloud_key_pairs" "mtncloud_privileged_activity" "mtncloud_role"
+    "mtncloud_user" "mtncloud_user_group" "mtncloud_users" -}}
+Identity and access
+{{- else if eq .Name "mtncloud_contact" "mtncloud_monitoring_alert" "mtncloud_monitoring_check"
+    "mtncloud_monitoring_group" -}}
+Monitoring
+{{- else if eq .Name "mtncloud_budget" "mtncloud_wiki_page" -}}
+Administration
+{{- else -}}
+General
+{{- end }}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{tffile .ExampleFile }}
+{{- end }}
+
+## Using the result
+
+{{ if eq .Name "mtncloud_access_review" -}}
+Require both `complete` and an empty `conflicts` list. If the review is incomplete,
+compare `unresolved` with the independent roster before approving access.
+{{- else if eq .Name "mtncloud_placement_review" -}}
+Compare `policy_sha256` with the approved policy digest. Require `complete` and an
+empty `exceptions` list. See [placement controls](../index.md#tenant-and-placement-controls).
+{{- else if eq .Name "mtncloud_privileged_activity" -}}
+Check both `unapproved_event_ids` and `missing_event_ids`. If coverage is
+incomplete, inspect `unresolved` and retry with a smaller time window.
+{{- else if eq .Name "mtncloud_instance_exposure" -}}
+Inspect `unresolved` before accepting an empty `violations` list. Require `complete`
+and test actual connectivity separately. See the [exposure review](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/vm-exposure-review).
+{{- else if eq .Name "mtncloud_recovery_readiness" -}}
+Require `ready` before deployment. Use `unresolved` for missing evidence and
+`violations` for failed checks. See [recovery objectives and signed records](../guides/snapshot-recovery.md#verify-recovery-readiness).
+{{- else if eq .Name "mtncloud_app" -}}
+Supply `expected_instance_ids` from a trusted baseline. Without it, null membership
+differences mean no comparison was made.
+{{- else if eq .Name "mtncloud_apps" -}}
+Use the matching ID with [mtncloud_app](app.md) to inspect member VMs. Check the
+original order if multiple applications share a name.
+{{- else if eq .Name "mtncloud_backup_jobs" -}}
+Match the job ID to the configured [backup job](../resources/backup_job.md). Check
+the assigned sources separately before relying on its schedule.
+{{- else if eq .Name "mtncloud_backup_types" -}}
+Use the IDs to identify available backup types. Check [snapshot support](../guides/snapshot-recovery.md#check-snapshot-support) separately before
+planning a VM rollback.
+{{- else if eq .Name "mtncloud_backups" -}}
+Match the IDs to the sources assigned to the job. Check [backup results](backup_results.md) for individual runs and verify that the expected data
+can be restored.
+{{- else if eq .Name "mtncloud_backup_results" -}}
+Investigate failed or missing runs in MTN Cloud. Check [restore history](backup_restores.md) and run a [restore drill](../guides/recovery.md#restore-drill) before relying on a recovery point.
+{{- else if eq .Name "mtncloud_backup_restores" -}}
+Check the restore ID and status against MTN activity before retrying a request.
+Verify the application data on the target after the restore completes.
+{{- else if eq .Name "mtncloud_instance_snapshots" -}}
+Confirm the snapshot ID, source VM and completion status before [rolling back a stopped VM](../guides/snapshot-recovery.md#roll-back-a-stopped-vm).
+{{- else if eq .Name "mtncloud_budget" -}}
+Check the year, interval and currency before comparing budgets. A budget lookup
+cannot establish the price of a [catalog order](../guides/support.md#catalog-orders).
+{{- else if eq .Name "mtncloud_catalog_item" -}}
+Inspect the product inputs before querying [field choices](catalog_options.md).
+Confirm that the product is enabled for the intended project.
+{{- else if eq .Name "mtncloud_catalog_items" -}}
+Select a product ID and inspect its [input requirements](catalog_item.md) before
+planning an order.
+{{- else if eq .Name "mtncloud_catalog_options" -}}
+Use the selected value for the same product and project. Keep credentials out of
+`form_values`, which can appear in request URLs and state.
+{{- else if eq .Name "mtncloud_catalog_order" -}}
+Compare `execution_status` with the inventory receipt. If the workflow is missing or
+failed, check for [partial delivery](../guides/support.md#catalog-orders) before
+retrying.
+{{- else if eq .Name "mtncloud_catalog_orders" -}}
+Inspect the [individual receipt](catalog_order.md) by ID before retrying a purchase.
+An order may still be billable even if provisioning failed.
+{{- else if eq .Name "mtncloud_contact" -}}
+Confirm the destination before using the contact ID in a [monitoring alert](../resources/monitoring_alert.md). Limit access to state containing
+notification addresses.
+{{- else if eq .Name "mtncloud_credential" -}}
+Check `enabled` and `type` before passing the ID to a consumer. Test authentication
+separately after rotating the credential.
+{{- else if eq .Name "mtncloud_cypher_secret" -}}
+Restrict access to state and backups containing `value`. For a write-only input, use
+the [ephemeral secret](../ephemeral-resources/cypher_secret.md) instead.
+{{- else if eq .Name "mtncloud_database_service" -}}
+Check `provisioning_status` and verify the expected nodes before testing database
+access. Verify backups separately.
+{{- else if eq .Name "mtncloud_datastores" -}}
+Check the reported status in MTN Cloud. Use [storage server inventory](storage_servers.md) to look for independent block storage placement.
+{{- else if eq .Name "mtncloud_environment" -}}
+Confirm `active` and `visibility` before using the environment code in a deployment.
+{{- else if eq .Name "mtncloud_execute_schedule" -}}
+Check `enabled`, `cron` and `timezone` together before attaching a
+[job](../resources/job.md).
+{{- else if eq .Name "mtncloud_external_network" -}}
+Use the ID for a [router gateway](../resources/router.md). For ambiguous names, list
+[external networks](external_networks.md) in the intended placement.
+{{- else if eq .Name "mtncloud_external_networks" -}}
+Confirm the gateway network in the target project, then use its ID on the
+[router](../resources/router.md). Discover private networks
+[separately](networks.md).
+{{- else if eq .Name "mtncloud_floating_ips" -}}
+Match each address to its VM by instance ID. Check [load balancers](load_balancers.md) separately for virtual IPs.
+{{- else if eq .Name "mtncloud_group" "mtncloud_groups" -}}
+Check `cloud_ids` before choosing a network. If several clouds are available,
+confirm the project and cloud together in [network discovery](../guides/networking.md).
+{{- else if eq .Name "mtncloud_instance" -}}
+Check the group, cloud and attached networks before using the VM ID. To manage only
+selected settings, follow the [adoption guide](../guides/adoption.md).
+{{- else if eq .Name "mtncloud_instances" -}}
+Use the group, cloud and network IDs to distinguish VMs with similar names. Inspect
+a [single VM](instance.md) using its numeric ID.
+{{- else if eq .Name "mtncloud_instance_type" -}}
+Use the type code when listing [available plans](plans.md). Check the default layout
+for the intended deployment.
+{{- else if eq .Name "mtncloud_ipv4_ip_pool" -}}
+Compare the gateway and netmask with the planned network before selecting this pool.
+{{- else if eq .Name "mtncloud_job" -}}
+Check the target and whether the job points to a task or workflow. Confirm that the
+intended job is enabled before relying on a scheduled run.
+{{- else if eq .Name "mtncloud_key_pair" -}}
+Compare `public_key` with the approved SSH public key before granting access. Keep
+the matching private key outside the configuration.
+{{- else if eq .Name "mtncloud_key_pairs" -}}
+Use the name with [mtncloud_key_pair](key_pair.md) to verify the public key before
+provisioning a VM.
+{{- else if eq .Name "mtncloud_kubernetes_clusters" -}}
+Inspect the selected [cluster](kubernetes_cluster.md) by ID to verify its UUID and
+node roles. A reported status alone cannot confirm workload readiness.
+{{- else if eq .Name "mtncloud_kubernetes_cluster" -}}
+Compare the UUID and node roles with the original order before requesting [access or maintenance](../guides/kubernetes.md#access-and-maintenance).
+{{- else if eq .Name "mtncloud_load_balancer" -}}
+Confirm the virtual address and status on the selected network. Check backend health
+separately before directing traffic to the listener.
+{{- else if eq .Name "mtncloud_load_balancers" -}}
+Use the selected ID as `lookup_id` on [mtncloud_load_balancer](load_balancer.md)
+with the same network ID.
+{{- else if eq .Name "mtncloud_load_balancer_floating_ip_pools" -}}
+Use the pool ID for a [public IP allocation](../resources/load_balancer_floating_ip.md) only after confirming the
+router connects the selected networks.
+{{- else if eq .Name "mtncloud_monitoring_alert" -}}
+Check `all_checks` and the target IDs before changing alert coverage. Verify the
+contact list and test notification delivery separately.
+{{- else if eq .Name "mtncloud_monitoring_check" -}}
+Compare the check type and interval with the monitoring policy. The interval is in
+milliseconds. Use the ID in a [monitoring group](../resources/monitoring_group.md).
+{{- else if eq .Name "mtncloud_monitoring_group" -}}
+Compare `min_happy` with the number of check IDs. Verify the group membership before
+targeting it with an [alert](../resources/monitoring_alert.md).
+{{- else if eq .Name "mtncloud_mos_access" -}}
+Verify the endpoint and credential source before managing [object storage](../guides/mos.md). Test the permissions required for the intended bucket
+separately.
+{{- else if eq .Name "mtncloud_network" -}}
+Use the network ID for a VM interface and the subnet IDs for router attachments. If
+names repeat, narrow the lookup by cloud and project. See [network discovery](../guides/networking.md).
+{{- else if eq .Name "mtncloud_network_domain" -}}
+Check `active`, `fqdn` and `visibility` before selecting a domain for a network.
+{{- else if eq .Name "mtncloud_network_peering" -}}
+Compare the network and router IDs with the expected peers. Test connectivity
+separately before routing application traffic.
+{{- else if eq .Name "mtncloud_network_subnet" -}}
+Verify the CIDR against the intended [network](network.md) before attaching the
+subnet to a router.
+{{- else if eq .Name "mtncloud_network_subnets" -}}
+Check `network_id`, `active` and `cidr` before attaching a subnet. Use an explicit
+project filter to limit the results. See [network discovery](../guides/networking.md).
+{{- else if eq .Name "mtncloud_networks" -}}
+Confirm the project and cloud before using a network ID. Look up
+[subnets](network_subnets.md) separately for router attachments.
+{{- else if eq .Name "mtncloud_plans" "mtncloud_service_plan" -}}
+Compare CPU, memory and root disk capacity in the target project. Memory and storage
+are reported in bytes. Check the plan again if you change the VM type.
+{{- else if eq .Name "mtncloud_project" -}}
+Check the group and cloud IDs before selecting a [network](network.md). Use the
+project code where a resource expects a resource pool code.
+{{- else if eq .Name "mtncloud_projects" -}}
+Identify the intended group and cloud, then look up the [project](project.md) by
+numeric ID to avoid duplicate names.
+{{- else if eq .Name "mtncloud_resource_pool" -}}
+Check the code within the selected group. Use the numeric ID for project filters and
+the code where a resource expects a resource pool code.
+{{- else if eq .Name "mtncloud_role" -}}
+Verify `role_type` before assigning the role. Use an [access review](access_review.md) to check for conflicting grants.
+{{- else if eq .Name "mtncloud_routers" -}}
+Match the router to the intended network before changing attachments. See [network discovery](../guides/networking.md).
+{{- else if eq .Name "mtncloud_scale_threshold" -}}
+Compare the minimum and maximum counts with the capacity available for the workload.
+{{- else if eq .Name "mtncloud_security_group" -}}
+Confirm the group is active in the intended project. Inspect [VM exposure](instance_exposure.md) to account for other attached groups.
+{{- else if eq .Name "mtncloud_security_groups" -}}
+Use a project filter when names repeat. Confirm the location before using a cloud
+UUID as a security group rule target.
+{{- else if eq .Name "mtncloud_ssl_certificate" "mtncloud_ssl_certificates" -}}
+Match the certificate ID to the intended listener. Check expiry and the served
+certificate chain separately.
+{{- else if eq .Name "mtncloud_storage_servers" -}}
+Use the server ID to check [block storage eligibility](../guides/block-storage.md).
+A visible server may lack an enabled volume type.
+{{- else if eq .Name "mtncloud_storage_volume" "mtncloud_storage_volumes" -}}
+Check the size in bytes and whether the disk is a root volume before planning an
+attachment or resize. See [block storage limits](../guides/block-storage.md).
+{{- else if eq .Name "mtncloud_storage_volume_type" "mtncloud_storage_volume_types" -}}
+Confirm that the selected type is enabled on the target storage server. Verify the
+type code before creating a [volume](../resources/volume.md).
+{{- else if eq .Name "mtncloud_task" -}}
+Verify the task type and execution target before including it in a
+[workflow](../resources/workflow.md).
+{{- else if eq .Name "mtncloud_tasks" -}}
+Inspect the [task](task.md) by name to confirm its type and execution target before
+scheduling it.
+{{- else if eq .Name "mtncloud_user" -}}
+Confirm the username and ID before assigning permissions. Limit access to state
+containing names and email addresses.
+{{- else if eq .Name "mtncloud_user_group" -}}
+Check the server group before assigning users to a shared login policy.
+{{- else if eq .Name "mtncloud_users" -}}
+Compare visible IDs with an independent roster. Use an [access review](access_review.md) to investigate missing users and conflicting roles.
+{{- else if eq .Name "mtncloud_virtual_image" -}}
+Check the image format, operating system and visibility before selecting the image
+for a workload.
+{{- else if eq .Name "mtncloud_virtual_images" -}}
+Check the status and inspect the [image](virtual_image.md) by name to verify the
+format and operating system.
+{{- else if eq .Name "mtncloud_wiki_page" -}}
+Verify the category before using the content. The page text is available in
+Terraform state, so keep secrets out of the page.
+{{- else if eq .Name "mtncloud_workflow" -}}
+Confirm the workflow type and platform before using the ID for a scheduled job or VM
+provisioning.
+{{- else if eq .Name "mtncloud_workflows" -}}
+Inspect the [workflow](workflow.md) by name to confirm its platform and type before
+assigning it to a job.
+{{- else -}}
+Verify the selected tenant and the returned identifiers before using the result.
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}

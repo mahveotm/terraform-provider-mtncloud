@@ -31,6 +31,12 @@ resource "mtncloud_mongodb_order" "service" {
 }
 ```
 
+## Lifecycle
+
+Order inputs are immutable. Check the [catalog receipt](../data-sources/catalog_order.md) before placing another order. Applying
+`allow_forget = true` permits Terraform to stop tracking the order while the service
+remains billable. Imported receipts cannot authorize VM deletion.
+
 ## Delivery and recovery
 
 Check `mongodbVersion` with `mtncloud_catalog_options` for `MongoDBINST01`.

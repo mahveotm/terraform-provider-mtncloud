@@ -1,0 +1,229 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{ if eq .Name "mtncloud_instance_settings" "mtncloud_scale_threshold" -}}
+Compute
+{{- else if eq .Name "mtncloud_environment" -}}
+Projects and groups
+{{- else if eq .Name "mtncloud_backup_job" "mtncloud_instance_snapshot" -}}
+Backup and recovery
+{{- else if eq .Name "mtncloud_ipv4_ip_pool" "mtncloud_network_domain" "mtncloud_security_group" -}}
+Networking
+{{- else if eq .Name "mtncloud_load_balancer" "mtncloud_load_balancer_floating_ip"
+    "mtncloud_load_balancer_health_monitor" "mtncloud_load_balancer_l7_policy"
+    "mtncloud_load_balancer_listener" "mtncloud_load_balancer_member"
+    "mtncloud_load_balancer_member_group" "mtncloud_load_balancer_pool" "mtncloud_ssl_certificate" -}}
+Load balancing
+{{- else if eq .Name "mtncloud_kubernetes_order" -}}
+Service Catalog
+{{- else if eq .Name "mtncloud_archive_bucket" "mtncloud_mos_bucket" "mtncloud_mos_object"
+    "mtncloud_volume" "mtncloud_volume_attachment" -}}
+Storage
+{{- else if eq .Name "mtncloud_execute_schedule" "mtncloud_instance_power_schedule"
+    "mtncloud_power_schedule" "mtncloud_task" "mtncloud_workflow" -}}
+Automation
+{{- else if eq .Name "mtncloud_credential" "mtncloud_cypher_secret" "mtncloud_key_pair"
+    "mtncloud_role" "mtncloud_user" "mtncloud_user_group" -}}
+Identity and access
+{{- else if eq .Name "mtncloud_contact" "mtncloud_monitoring_alert" "mtncloud_monitoring_check"
+    "mtncloud_monitoring_group" -}}
+Monitoring
+{{- else if eq .Name "mtncloud_budget" "mtncloud_wiki_page" -}}
+Administration
+{{- else -}}
+General
+{{- end }}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{tffile .ExampleFile }}
+{{- end }}
+
+## Lifecycle
+
+{{ if eq .Name "mtncloud_archive_bucket" -}}
+Changing `storage_provider` replaces the archive bucket. Confirm that you can
+recover the archived data before approving replacement or deletion.
+{{- else if eq .Name "mtncloud_backup_job" -}}
+Changing `code` replaces the job. Before reducing retention, review the recovery
+points you need to keep. [Check source assignments](../guides/snapshot-recovery.md#check-backup-coverage) before deleting
+or replacing a job.
+{{- else if eq .Name "mtncloud_budget" -}}
+When changing `interval`, update `costs` in the same plan. Confirm the year, scope
+and currency before applying. See [catalog spending controls](../index.md#catalog-spending-controls) for order restrictions.
+{{- else if eq .Name "mtncloud_contact" -}}
+Update the destination in place and test notification delivery. Review
+[alerts](monitoring_alert.md) that reference this contact before deleting it.
+{{- else if eq .Name "mtncloud_credential" -}}
+Use a new write-only version for each update. Rotating the stored value leaves the
+upstream account unchanged. Test consumers before retiring the old credential. See
+[credential rotation](../index.md#credentials-without-persisted-secret-values).
+{{- else if eq .Name "mtncloud_cypher_secret" -}}
+Changes to the key, value or lease replace the secret. To rotate without disrupting
+consumers, create a separate versioned key and switch consumers before deleting the
+old one. The managed value is stored in state.
+{{- else if eq .Name "mtncloud_environment" -}}
+Review deployments that use this environment before changing its code or visibility.
+Check dependent configurations before deleting it.
+{{- else if eq .Name "mtncloud_execute_schedule" -}}
+Schedule changes apply in place. Check all jobs and backup jobs using the schedule
+before changing its time zone or enabling it.
+{{- else if eq .Name "mtncloud_instance_power_schedule" -}}
+Changing `instance_id` replaces the assignment. To move a VM to another
+[schedule](power_schedule.md), keep the VM ID and change `power_schedule_id`.
+{{- else if eq .Name "mtncloud_instance_settings" -}}
+Changing `instance_id` replaces the settings resource. Resizing the plan on a
+running single-server VM restarts it. Back up disks before increasing their size. See [adopting an existing VM](../guides/adoption.md) for the first plan.
+{{- else if eq .Name "mtncloud_instance_snapshot" -}}
+Changing the name or VM replaces the snapshot and can remove the original recovery
+point. Keep an independent backup. [Check snapshot support](../guides/snapshot-recovery.md#check-snapshot-support) before relying on
+rollback.
+{{- else if eq .Name "mtncloud_ipv4_ip_pool" -}}
+Check current allocations before narrowing an address range. Confirm the gateway and
+netmask match the [network](network.md) before changing the pool.
+{{- else if eq .Name "mtncloud_key_pair" -}}
+Install the new public key and test access before removing the old key. Import
+cannot recover the private key. Review [import restrictions](../guides/adoption.md#resource-specific-import-notes) before rotating
+an existing pair.
+{{- else if eq .Name "mtncloud_kubernetes_order" -}}
+Changing order inputs requires a new purchase. Check the [original receipt and node roles](../guides/kubernetes.md#order-identity-and-drift) before reordering. Removing
+the receipt from state leaves the cluster running and billable.
+{{- else if eq .Name "mtncloud_load_balancer" -}}
+Changing `network_id` replaces the load balancer. Plan traffic cutover before
+removing listeners. If creation times out, [locate the original request](../guides/recovery.md) before creating another load balancer.
+{{- else if eq .Name "mtncloud_load_balancer_floating_ip" -}}
+Replacing the load balancer, network or allocation pool can change the public
+address. Check DNS and client allowlists before releasing the existing address.
+{{- else if eq .Name "mtncloud_load_balancer_health_monitor" -}}
+Changing the probe type or parent pool replaces the monitor. Check backend health
+after the change and before restoring traffic.
+{{- else if eq .Name "mtncloud_load_balancer_l7_policy" -}}
+Before replacing a rule, record the order of the policies on the
+[listener](load_balancer_listener.md). Recheck routing for both matching and
+unmatched requests after the change.
+{{- else if eq .Name "mtncloud_load_balancer_listener" -}}
+Changing the port, protocol or parent load balancer replaces the listener and can
+interrupt traffic. Check the target pool and test a client connection after
+applying.
+{{- else if eq .Name "mtncloud_load_balancer_member" -}}
+Changing the backend address, port or pool replaces the member. Confirm another
+healthy backend can serve traffic before removing this one.
+{{- else if eq .Name "mtncloud_load_balancer_member_group" -}}
+Verify the target and current pool membership before replacement. For a cluster
+target, compare the [current node roles](../data-sources/kubernetes_cluster.md) with
+the expected backends.
+{{- else if eq .Name "mtncloud_load_balancer_pool" -}}
+Changing the protocol or parent load balancer replaces the pool. Redirect listeners
+to a healthy pool before removing the old members and monitor.
+{{- else if eq .Name "mtncloud_monitoring_alert" -}}
+Terraform writes the configured targets and contacts but does not detect external
+edits to those lists. Verify recipients and test delivery after changing an alert.
+{{- else if eq .Name "mtncloud_monitoring_check" -}}
+Changing `check_type` replaces the check. Review any [groups](monitoring_group.md)
+or alerts that reference it. Verify the check configuration in MTN Cloud after
+applying because refresh cannot read it back.
+{{- else if eq .Name "mtncloud_monitoring_group" -}}
+Recheck `min_happy` when changing membership. Terraform cannot detect external
+changes to the member list. Compare the configured check IDs with MTN Cloud before
+applying.
+{{- else if eq .Name "mtncloud_mos_bucket" -}}
+Renaming a bucket requires replacement. Move or back up the objects first and
+confirm the old bucket is empty. See [object storage](../guides/mos.md) for endpoint
+and ownership checks.
+{{- else if eq .Name "mtncloud_mos_object" -}}
+Changing the bucket or key replaces the object. Apply `exclusive_writer = true`
+separately before updating or deleting an existing object. Verify that no other
+writer uses the key.
+{{- else if eq .Name "mtncloud_network_domain" -}}
+Review DNS clients and domain membership before changing the fully qualified domain
+name. Protect state if you supply a domain password.
+{{- else if eq .Name "mtncloud_power_schedule" -}}
+Review all [VM assignments](instance_power_schedule.md) before enabling a schedule.
+To retire the schedule, remove the assignments first and verify the VMs have the
+intended power state.
+{{- else if eq .Name "mtncloud_role" -}}
+Changing `role_type` replaces the role. Verify grants after editing `permission_set`
+because refresh cannot detect external permission changes. Review affected users
+before removing access.
+{{- else if eq .Name "mtncloud_scale_threshold" -}}
+Check the minimum and maximum counts before enabling automatic scaling. Additional
+instances can increase costs. Verify available capacity before increasing the
+maximum.
+{{- else if eq .Name "mtncloud_security_group" -}}
+Review attached VMs before changing `active` or removing the group. Check the
+project default group and [individual rules](security_group_rule.md) when verifying
+access.
+{{- else if eq .Name "mtncloud_ssl_certificate" -}}
+Supply the new public leaf and matching private key together when renewing. Check
+the certificate served by each listener before retiring the old material.
+{{- else if eq .Name "mtncloud_task" -}}
+Changing `type` replaces the task. Review dependent [workflows](workflow.md) and
+scheduled jobs before applying. For write-only passwords, increase the version on
+every update.
+{{- else if eq .Name "mtncloud_user" -}}
+Check the tenant and assigned roles before updating access. When rotating a
+write-only password, increase its version and verify the new login separately.
+{{- else if eq .Name "mtncloud_user_group" -}}
+Review affected users before changing shared login or sudo settings. Verify access
+on the intended servers before removing the old group.
+{{- else if eq .Name "mtncloud_volume" -}}
+Use a separate volume to change the name, server or type. Shrinking is unsupported.
+For permanent deletion, back up and detach the disk, then apply `delete_volume_id`
+separately. See [block storage](../guides/block-storage.md).
+{{- else if eq .Name "mtncloud_volume_attachment" -}}
+Use a separate attachment to change the server or volume ID. Confirm the compute
+server ID before detaching. Deleting the attachment leaves the [volume](volume.md)
+intact.
+{{- else if eq .Name "mtncloud_wiki_page" -}}
+Check the current page content before applying an update so you can preserve edits
+made in MTN Cloud. Keep secrets out of the page and Terraform state.
+{{- else if eq .Name "mtncloud_workflow" -}}
+Changing `type` replaces the workflow. Check task order and review [jobs](job.md)
+and provisioning configurations that depend on the existing ID.
+{{- else -}}
+Check the [lifecycle guide](../guides/support.md) before replacing or deleting infrastructure.
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+{{ if eq .Name "mtncloud_load_balancer_floating_ip" -}}
+Import is unsupported. Terraform can only manage a new allocation it creates.
+{{- else if eq .Name "mtncloud_load_balancer_member_group" -}}
+Import is unsupported. Check the pool for existing members before creating a group.
+{{- else if .HasImport -}}
+{{ if eq .Name "mtncloud_instance_snapshot" -}}
+Use the source VM ID and snapshot ID separated by a slash.
+{{- else if eq .Name "mtncloud_volume_attachment" -}}
+Use the compute server ID and volume ID separated by a slash.
+{{- else if eq .Name "mtncloud_instance_power_schedule" -}}
+Use the ID of the VM that has the schedule attached.
+{{- else if eq .Name "mtncloud_cypher_secret" -}}
+Use the path relative to `secret/`. Review the first plan for replacement before applying.
+{{- else if eq .Name "mtncloud_mos_object" -}}
+Use the bucket name followed by the full object key. Configure the matching local file.
+{{- else if eq .Name "mtncloud_mos_bucket" -}}
+Use the bucket name and verify the endpoint and owner before applying.
+{{- else if eq .Name "mtncloud_kubernetes_order" -}}
+Use the catalog inventory item ID. Check the original order inputs before applying.
+{{- else if eq .Name "mtncloud_load_balancer" "mtncloud_load_balancer_listener"
+    "mtncloud_load_balancer_pool" "mtncloud_load_balancer_health_monitor"
+    "mtncloud_load_balancer_member" "mtncloud_load_balancer_l7_policy" -}}
+Replace each component with its actual ID. Keep the order and slash separators shown.
+{{- else -}}
+Use the numeric ID from MTN Cloud. Replace the resource address below with the
+address in your configuration, then run `terraform plan` to check for changes.
+{{- end }}
+
+{{codefile "shell" .ImportFile }}
+{{- else -}}
+See the [import guide](../guides/adoption.md) before adopting existing infrastructure.
+{{- end }}

@@ -40,6 +40,12 @@ output "cache_inventory_id" {
 }
 ```
 
+## Lifecycle
+
+Order inputs are immutable. Check the [catalog receipt](../data-sources/catalog_order.md) before placing another order. Applying
+`allow_forget = true` permits Terraform to stop tracking the order while the service
+remains billable. Imported receipts cannot authorize VM deletion.
+
 ## Before applying
 
 Look up `plan` and `valkeyVersion` with `mtncloud_catalog_options` using
