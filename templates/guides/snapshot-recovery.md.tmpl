@@ -15,6 +15,115 @@ A scheduled job with no sources produces a warning. Check
 Assignment alone does not prove a successful backup or restore.
 Lowering retention can expire older recovery points. Detach sources before deleting a job.
 
+## Verify recovery readiness
+
+Use `mtncloud_recovery_readiness` in a separate review plan before promotion.
+Set a Terraform postcondition requiring `self.ready`. This data source reads
+the authenticated account, the VM and visible restores over verified HTTPS.
+It never submits a backup, runs a restore or intercepts VM deletion. Review
+again when evidence changes or expires. Applying a saved plan can reuse a
+previous result.
+
+The supported evidence source is `signed_external`. An independent verifier
+checks the backup tool's current recovery point and a recent isolated restore
+drill. It signs two receipts for the same protected VM and backup series.
+Keep the signing key outside Terraform. Pin the public key, tenant, source
+IDs and limits in a trusted runner. Generate a fresh unpredictable
+`review_id` for each review and pass it to the verifier and Terraform.
+Reuse it only within that review. The provider checks equality and expiry.
+The runner is responsible for preventing reuse of a previous challenge.
+
+### Record format
+
+Supply two UTF-8 files of at most 64 KiB each in
+[compact JWS format](https://www.rfc-editor.org/rfc/rfc7515.html#section-7.1).
+Use the [Ed25519 algorithm identifier](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2)
+and unpadded base64url for the raw 32-byte public key and each JWS segment.
+Sign the encoded header, a period and the encoded payload with Ed25519.
+Use exactly these protected header fields for the respective files.
+
+```json
+{"alg":"Ed25519","typ":"mtncloud-backup-v1+jws"}
+```
+
+```json
+{"alg":"Ed25519","typ":"mtncloud-drill-v1+jws"}
+```
+
+Both payloads are flat JSON objects. The following example shows the
+fields shared by both records. Merge them with the appropriate fields
+below before signing. All fields are required. Replace example IDs, dates
+and digests with verified values. Omit personal data, logs and secrets.
+
+```json
+{
+  "console_origin": "https://console.cloud.mtn.ng",
+  "tenant_id": 7001, "project_id": 41, "instance_id": 201,
+  "volume_ids": [301, 302], "backup_id": 305,
+  "review_id": "example_review_2026_01",
+  "issued_at": "2026-01-10T12:00:00Z",
+  "expires_at": "2026-01-10T12:10:00Z"
+}
+```
+
+Use the canonical HTTPS origin and a stable positive numeric `backup_id`
+for the external backup series. Each `point_id` identifies a particular
+recovery point in that series. Start it with an ASCII letter or digit.
+Subsequent characters may also include a period, underscore or hyphen.
+If both records identify the same point, their transaction timestamps
+must agree. All timestamps use RFC 3339.
+
+**Backup fields** describe a verified successful backup recoverable
+independently of the original VM. Set `consistent_at` to the latest
+consistent application transaction in the backup. Job completion and
+receipt issuance times cannot substitute for that timestamp.
+
+```json
+{
+  "point_id": "point-104",
+  "consistent_at": "2026-01-10T11:56:00Z",
+  "successful": true, "independent": true
+}
+```
+
+**Drill fields** describe a restore onto a distinct target without public
+access or production routes. The verifier checks isolation, compares the
+expected and recovered dataset digests and exercises an application read.
+It records the simulated interruption, the last consistent transaction
+recovered and when that read was validated. Use lowercase SHA-256 hex.
+
+```json
+{
+  "point_id": "point-087", "target_instance_id": 901, "isolated": true,
+  "expected_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "restored_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "application_read_ok": true,
+  "interrupted_at": "2026-01-09T10:00:00Z",
+  "recovered_through": "2026-01-09T09:52:00Z",
+  "validated_at": "2026-01-09T10:35:00Z"
+}
+```
+
+### Interpret the result
+
+- The example drill lost eight minutes of data and took 35 minutes to
+  validate recovery. `max_rpo_minutes` limits both observed data loss and
+  current backup age. `max_rto_minutes` limits elapsed recovery time.
+  Durations round up. `max_drill_age_days` uses 24-hour days since validation.
+- A valid signature authenticates the verifier's statements. The provider
+  checks both records against the live tenant, project, instance and exact
+  disk IDs. The running or stopped VM must have a single workload. The
+  instance and embedded server must agree on the disks and sole root disk.
+- Invalid signatures, malformed records, wrong review or source identity,
+  impossible timestamps and an unreadable VM fail the read. Incomplete disk
+  coverage, an unsettled VM or uncertain restore status set `complete` and
+  `ready` to false. Review `unresolved` for the cause.
+- Expiry, missed targets, failed application checks and other known policy
+  failures appear in `violations`. A complete assessment can still fail.
+  Gate on `ready`. The evidence digest covers the two signed records only.
+  Age can change on refresh. Protect state and saved plans containing IDs,
+  file paths, review inputs and derived findings.
+
 ## Check snapshot support
 
 Before relying on instance snapshots, match the VM layout's

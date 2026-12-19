@@ -214,6 +214,38 @@ type InstanceDetail struct {
 	Interfaces     []instanceInterface `json:"interfaces"`
 }
 
+// reviewInstance is for read-only reviews with a verified review session.
+// Bind the returned object to the caller, project and any placement policy.
+func (c *Client) reviewInstance(ctx context.Context, id, project int64, inventory *recoveryInventory) (*InstanceDetail, error) {
+	path := fmt.Sprintf("/instances/%d", id)
+	type detail struct {
+		InstanceDetail
+		AccountID int64
+		Tenant    idRef
+	}
+	raw, err := getByID[json.RawMessage](c, ctx, path, "instance")
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the selected instance (%s)", optionalReadIssue(err))
+	}
+	// The recovery review needs a second, stricter projection of the
+	// same response. Keep it out of ordinary VM reads and refreshes.
+	var d detail
+	if json.Unmarshal(*raw, &d) != nil || inventory != nil && json.Unmarshal(*raw, inventory) != nil {
+		return nil, fmt.Errorf("cannot read the selected instance (unreadable response)")
+	}
+	vm, err := d.checkedInstance(id, true)
+	if err != nil || projectNumber(vm.Config.ResourcePoolID) != project || vm.Cloud.ID <= 0 || d.AccountID <= 0 || d.Tenant.ID != 0 && d.Tenant.ID != d.AccountID ||
+		c.expectedTenantID != d.AccountID {
+		return nil, fmt.Errorf("cannot verify the requested VM, tenant, cloud and project")
+	}
+	if c.PlacementEnforced() {
+		if _, err = c.confirmInstance(ctx, vm); err != nil {
+			return nil, fmt.Errorf("instance placement could not be confirmed")
+		}
+	}
+	return &d.InstanceDetail, nil
+}
+
 func (c *Client) getInstance(ctx context.Context, id int64) (*Instance, error) {
 	var response struct {
 		Detail InstanceDetail `json:"instance"`

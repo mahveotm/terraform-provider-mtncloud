@@ -17,6 +17,30 @@ acceptance manually first. Set repository variable `MTN_LIVE_ENABLED` to
 `true` to opt into Tuesday runs at 04:17 UTC. Runs are serialized. The Go
 test has a twelve-minute deadline and the workflow has twenty minutes.
 
+## Recovery readiness acceptance
+
+On 2026-12-19 the test role could read the MTN backup, job, result and
+restore lists. All returned HTTP 200 with empty lists and zero totals.
+The catalogue returned 42 backup types including active OpenStack entries.
+OpenStack reported `hasSnapshots = false`. On a visible VM, the scoped
+backup and snapshot lists were also empty. The server detail endpoint
+returned HTTP 403. The VM detail exposed matching root disk IDs in its
+own and its embedded server's volume lists.
+
+An initial Terraform build checked signed synthetic records against that
+live VM. A data-only apply and repeat read preserved the evidence digest.
+Stale data blocked the postcondition. A disk mismatch, wrong review ID
+and modified signature each prevented readiness. The test found no raw
+records, private signing key or API token in the saved plan or state.
+
+The VM disappeared before the final build could repeat the positive
+case with both volume lists required. The final live lookup failed on
+HTTP 404 as intended. A local HTTPS fixture verified both inventories,
+a server-only disk, pending restore, stale point, missed objectives,
+checksum mismatch and failed application read. These tests performed
+no cloud writes or actual restore. Populated native backup results and
+real application recovery remain unverified.
+
 ## Security review acceptance
 
 On 2026-12-19, a local provider build ran the three read-only data sources

@@ -120,31 +120,17 @@ func (c *Client) ReviewInstanceExposure(ctx context.Context, id, project int64, 
 		return nil, err
 	}
 	path := fmt.Sprintf("/instances/%d", id)
-	type detail struct {
-		InstanceDetail
-		AccountID int64
-		Tenant    idRef
-	}
-	d, err := getByID[detail](c, ctx, path, "instance")
+	d, err := c.reviewInstance(ctx, id, project, nil)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the selected instance (%s)", optionalReadIssue(err))
+		return nil, err
 	}
-	vm, err := d.checkedInstance(id, true)
-	if err != nil || projectNumber(vm.Config.ResourcePoolID) != project || vm.Cloud.ID <= 0 || d.AccountID <= 0 || d.Tenant.ID != 0 && d.Tenant.ID != d.AccountID ||
-		c.expectedTenantID != d.AccountID {
-		return nil, fmt.Errorf("cannot verify the requested VM, tenant, cloud and project")
-	}
-	if c.PlacementEnforced() {
-		if _, err = c.confirmInstance(ctx, vm); err != nil {
-			return nil, fmt.Errorf("instance placement could not be confirmed")
-		}
-	}
+	vm := &d.Instance
 	result := &InstanceExposure{}
 	if vm.PowerState() == "" {
 		// MTN can expose a NIC and default rules while still provisioning.
 		result.gap("instance_unsettled")
 	}
-	result.addresses(&d.InstanceDetail)
+	result.addresses(d)
 	if result.HasPublicIP && forbidPublic {
 		result.Violations = append(result.Violations, "public_ip")
 	}
@@ -192,7 +178,7 @@ func (c *Client) ReviewInstanceExposure(ctx context.Context, id, project int64, 
 			continue
 		}
 		// The default can be owned by a different account on MTN.
-		if accounts[gid] <= 0 || g.AccountID != accounts[gid] || gid != result.DefaultGroupID && g.AccountID != d.AccountID ||
+		if accounts[gid] <= 0 || g.AccountID != accounts[gid] || gid != result.DefaultGroupID && g.AccountID != c.expectedTenantID ||
 			len(g.Locations) != 1 || g.Locations[0].ZonePool.ID != project || g.Locations[0].Zone.ID != vm.Cloud.ID || g.Zone.ID != 0 && g.Zone.ID != vm.Cloud.ID {
 			result.gap(fmt.Sprintf("group:%d:scope_unverified", gid))
 			continue
