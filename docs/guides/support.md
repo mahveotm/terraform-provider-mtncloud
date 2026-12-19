@@ -15,8 +15,8 @@ tenant and may differ with other permissions or service plans.
 | MTN Object Storage | Direct buckets and dedicated object keys | Public lifecycle and import verified. Private endpoint requires internal DNS and routing. Reserve each managed key for a single writer. |
 | Kubernetes | Protected order, cluster reads, ephemeral access and explicit maintenance | Live plans and failed receipt import verified. Price policy blocked delivery. Cluster access and changes simulated. |
 | Database service | Read-only private member and snapshot inventory | Failed delivery checked live. Successful discovery simulated. Requires matching server and network details on single-interface VMs. Verify login and backup consistency separately. |
-| Backup jobs | Schedule and retention | Live create, update, import and delete verified. Assign sources separately. |
-| VM snapshots | Recovery point and explicit restore action | Inventory checked live. Creation and rollback submission simulated. |
+| Backup jobs | Schedule and retention | Live create, update, empty scheduled job warning, import and delete verified. Assign sources separately. |
+| VM snapshots | Recovery point and explicit restore action | Inventory and unsupported OpenStack snapshot refusal checked live. Successful creation and rollback submission simulated. |
 | Block storage | Independent disk and HVM attachment | Discovery checked live. Write lifecycle simulated. Requires eligible storage servers. |
 | Instance | VM and attached infrastructure | Created and removed a disposable VM. Back up data before replacement. |
 | Instance settings | Selected settings only | Adoption, description, restart, clean plan and release checked live. Review disk growth, plan, group and IP operations before using them. |

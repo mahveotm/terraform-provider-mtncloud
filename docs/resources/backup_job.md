@@ -42,6 +42,7 @@ resource "mtncloud_backup_job" "nightly" {
 
 ### Read-Only
 
+- `backup_ids` (Set of Number) IDs of backups assigned in MTN. An empty set means the job protects no sources. Null means assignment details are unavailable.
 - `id` (String) Backup job ID.
 
 ## Import

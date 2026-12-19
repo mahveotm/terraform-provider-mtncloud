@@ -73,6 +73,9 @@ func (c *Client) CanCreateVolume(ctx context.Context, server int64, code string)
 	if e := c.get(ctx, "/options/storageServers", map[string]string{"createType": "block"}, &result); e != nil {
 		return fmt.Errorf("cannot discover eligible block storage servers")
 	}
+	if len(result.Data) == 0 {
+		return fmt.Errorf("MTN returned no eligible storage servers for independent block volumes in this tenant. Check storage placement and permissions or use instance data_volumes for VM disks")
+	}
 	allowed := false
 	for _, x := range result.Data {
 		if x.ID == server && server > 0 {

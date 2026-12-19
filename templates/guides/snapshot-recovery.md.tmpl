@@ -6,10 +6,23 @@ description: "Schedule backups, check recovery points and submit a one-time VM r
 # Backup and recovery
 
 Create a backup job with a positive retention count and an optional execute schedule.
-Assign sources separately in MTN. An empty job protects no data. Check
+Assign sources separately in MTN and refresh the job. Its computed
+`backup_ids` contains the assigned backup IDs. An empty set means the job
+protects no sources. A null value means MTN omitted assignment details.
+A scheduled job with no sources produces a warning. Check
 `mtncloud_backup_jobs`, `mtncloud_backup_types`, `mtncloud_backups`,
 `mtncloud_backup_results` and `mtncloud_backup_restores` before relying on a policy.
+Assignment alone does not prove a successful backup or restore.
 Lowering retention can expire older recovery points. Detach sources before deleting a job.
+
+## Check snapshot support
+
+Before relying on instance snapshots, match the VM layout's
+`provisionTypeCode` to its entry in `GET /api/provision-types` and
+check `hasSnapshots`. In live testing, the OpenStack entry reported
+`false` and MTN rejected a snapshot of a stopped VM. The tenant still
+advertised an active OpenStack backup type. Backup types and instance
+snapshots are separate capabilities.
 
 ## Roll back a stopped VM
 
@@ -36,6 +49,9 @@ action "mtncloud_restore_snapshot" "rollback" {
 Run `terraform apply -invoke=action.mtncloud_restore_snapshot.rollback`
 once. Keep this action out of lifecycle triggers. Successful submission
 only confirms that MTN acknowledged the request. Check MTN activity before
-restarting, retrying, or deleting a recovery point. Separate Terraform
-processes cannot share an in-memory lock. Verify application data before
+restarting, retrying, or deleting a recovery point. The provider serializes snapshot
+creation, deletion and rollback per VM and checks for active restores before
+each operation. A submitted rollback blocks further changes to that VM's
+snapshots within the same client, even when its result is unclear. Separate
+Terraform processes cannot share this lock. Verify application data before
 returning the service to production.

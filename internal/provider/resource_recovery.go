@@ -26,6 +26,7 @@ type backupJobModel struct {
 	Name     types.String `tfsdk:"name"`
 	Code     types.String `tfsdk:"code"`
 	Schedule types.Int64  `tfsdk:"schedule_id"`
+	Backups  types.Set    `tfsdk:"backup_ids"`
 	Count    types.Int64  `tfsdk:"retention_count"`
 }
 
@@ -39,15 +40,34 @@ func (*backupJobResource) Schema(_ context.Context, _ resource.SchemaRequest, o 
 		"code":            lbFixed("Unique job code."),
 		"name":            schema.StringAttribute{Required: true, Validators: []validator.String{stringvalidator.LengthAtLeast(1)}, Description: "Job name."},
 		"schedule_id":     schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Execute schedule ID. Omit for manual execution."},
+		"backup_ids":      schema.SetAttribute{Computed: true, ElementType: types.Int64Type, Description: "IDs of backups assigned in MTN. An empty set means the job protects no sources. Null means assignment details are unavailable."},
 		"retention_count": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Number of restore points to retain."},
 	}}
 }
-func (m *backupJobModel) set(j *client.BackupJob) {
+func (m *backupJobModel) set(ctx context.Context, j *client.BackupJob, d *diag.Diagnostics) {
 	m.ID = types.StringValue(strconv.FormatInt(j.ID, 10))
 	m.Name = types.StringValue(j.Name)
 	m.Code = types.StringValue(j.Code)
 	m.Count = types.Int64Value(j.RetentionCount)
 	m.Schedule = int64ValueOrNull(j.Schedule.ID)
+	m.Backups = types.SetNull(types.Int64Type)
+	if j.Backups == nil {
+		return
+	}
+	ids := make([]int64, len(j.Backups))
+	for i, b := range j.Backups {
+		if b.ID < 1 {
+			d.AddWarning("Incomplete backup assignments", "Verify backup sources in MTN before relying on this job.")
+			return
+		}
+		ids[i] = b.ID
+	}
+	v, diags := int64SetValue(ctx, ids)
+	d.Append(diags...)
+	m.Backups = v
+	if len(ids) == 0 && j.Schedule.ID > 0 {
+		d.AddWarning("Scheduled backup job has no sources", "Assign backups to this job in MTN before relying on the schedule.")
+	}
 }
 func (r *backupJobResource) save(ctx context.Context, p tfsdk.Plan, old *tfsdk.State, s *tfsdk.State, d *diag.Diagnostics) {
 	var m backupJobModel
@@ -72,7 +92,7 @@ func (r *backupJobResource) save(ctx context.Context, p tfsdk.Plan, old *tfsdk.S
 			return
 		}
 	}
-	m.set(x)
+	m.set(ctx, x, d)
 	d.Append(s.Set(ctx, &m)...)
 }
 func (r *backupJobResource) Create(ctx context.Context, q resource.CreateRequest, o *resource.CreateResponse) {
@@ -96,7 +116,7 @@ func (r *backupJobResource) Read(ctx context.Context, q resource.ReadRequest, o 
 		o.Diagnostics.AddError("Backup job identity changed", "Inspect the job code before continuing.")
 		return
 	}
-	m.set(x)
+	m.set(ctx, x, &o.Diagnostics)
 	o.Diagnostics.Append(o.State.Set(ctx, &m)...)
 }
 func (r *backupJobResource) Delete(ctx context.Context, q resource.DeleteRequest, o *resource.DeleteResponse) {
