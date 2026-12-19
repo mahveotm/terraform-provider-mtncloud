@@ -28,9 +28,23 @@ func TestProviderCompatibility(t *testing.T) {
   }
 }
 ` + config("dev", "one", "web", `floating_ip_pool = "public"`)
-	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(hcl), 0600); err != nil {
-		t.Fatal(err)
+	const registration = `
+resource "mtncloud_storage_bucket" "existing" {
+ name = "existing"
+ bucket_name = "archive"
+ endpoint = "https://storage.example.invalid"
+ create_bucket = false
+ access_key = "fixture-access"
+ secret_key = "fixture-secret"
+}
+`
+	writeConfig := func(t *testing.T, config string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(config), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	writeConfig(t, hcl+registration)
 	for _, build := range []string{"baseline", "current"} {
 		rc := fmt.Sprintf("provider_installation {\n  dev_overrides {\n    %q = %q\n  }\n}\n", source, filepath.Join(builds, build))
 		if err := os.WriteFile(filepath.Join(dir, build+".tfrc"), []byte(rc), 0600); err != nil {
@@ -72,6 +86,19 @@ func TestProviderCompatibility(t *testing.T) {
 		}
 		old, next := read("baseline"), read("current")
 		checkSchema(t, "provider", old.ConfigSchema, next.ConfigSchema)
+		for name, schema := range old.EphemeralResourceSchemas {
+			checkSchema(t, "ephemeral."+name, schema, next.EphemeralResourceSchemas[name])
+		}
+		for name, schema := range old.ActionSchemas {
+			current := next.ActionSchemas[name]
+			if current == nil {
+				t.Errorf("action.%s removed", name)
+				continue
+			}
+			if schema.Block != nil {
+				checkBlock(t, "action."+name, schema.Block, current.Block)
+			}
+		}
 		for name, schema := range old.ResourceSchemas {
 			checkSchema(t, "resource."+name, schema, next.ResourceSchemas[name])
 		}
@@ -82,10 +109,26 @@ func TestProviderCompatibility(t *testing.T) {
 	t.Run("upgrade", func(t *testing.T) {
 		run(t, "baseline", "apply", "-auto-approve", "-input=false", "-no-color")
 		state := strings.TrimSpace(string(run(t, "baseline", "state", "list")))
-		if state != "mtncloud_instance.app\nmtncloud_network.net" {
+		if state != "mtncloud_instance.app\nmtncloud_network.net\nmtncloud_storage_bucket.existing" {
 			t.Fatalf("unexpected release state: %v", state)
 		}
 		// Exit 2 (any planned change) must fail just like a state decoding error.
+		run(t, "current", "plan", "-detailed-exitcode", "-input=false", "-no-color")
+		// Switch the same registration to versioned inputs. Only synthetic values
+		// are used here, and a replacement is rejected by the HTTP fixture.
+		migrated := strings.Replace(registration, `access_key = "fixture-access"
+ secret_key = "fixture-secret"`, `access_key_wo = "rotation-access"
+ access_key_wo_version = 1
+ secret_key_wo = "rotation-secret"
+ secret_key_wo_version = 1`, 1)
+		writeConfig(t, hcl+migrated)
+		run(t, "current", "apply", "-auto-approve", "-input=false", "-no-color")
+		saved := string(run(t, "current", "state", "pull"))
+		for _, value := range []string{"fixture-access", "fixture-secret", "rotation-access", "rotation-secret"} {
+			if strings.Contains(saved, value) {
+				t.Fatal("storage credential retained after migration")
+			}
+		}
 		run(t, "current", "plan", "-detailed-exitcode", "-input=false", "-no-color")
 	})
 }
@@ -102,6 +145,10 @@ func checkSchema(t *testing.T, path string, old, next *tfjson.Schema) {
 }
 
 func checkBlock(t *testing.T, path string, old, next *tfjson.SchemaBlock) {
+	if next == nil {
+		t.Errorf("%s block removed", path)
+		return
+	}
 	checkAttributes(t, path, old.Attributes, next.Attributes)
 	for name, before := range old.NestedBlocks {
 		field := path + "." + name
@@ -140,6 +187,9 @@ func checkAttributes(t *testing.T, path string, old, next map[string]*tfjson.Sch
 		}
 		if (before.Optional || before.Required) && !after.Optional && !after.Required {
 			t.Errorf("%s no longer accepts configuration", field)
+		}
+		if before.Sensitive && !after.Sensitive {
+			t.Errorf("%s lost sensitive marking", field)
 		}
 		if before.WriteOnly != after.WriteOnly {
 			t.Errorf("%s write-only behavior changed", field)

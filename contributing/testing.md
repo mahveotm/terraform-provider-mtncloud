@@ -25,9 +25,15 @@ make compatibility
 - `make compatibility` needs full Git history with tags. It builds the
   latest reachable stable release and the current checkout. A release run
   excludes its own tag. It compares provider, resource and data source
-  schemas for removals, incompatible types, nesting or limits, required
-  inputs, write-only changes and schema version decreases. It then upgrades
-  local state for a simulated VM and network and requires an empty plan.
+  schemas, including ephemeral resources and actions exposed by the CLI.
+  It detects removals, incompatible types, nesting or limits, required
+  inputs, lost sensitivity, write-only changes and schema version decreases.
+  It then upgrades
+  local state for a simulated VM, network and storage registration and
+  requires an empty plan. It migrates the registration to write-only keys,
+  checks current state for synthetic key values and repeats the plan.
+  Use Terraform 1.14+ to cover actions and write-only arguments. See the
+  [upgrade guide](../docs/guides/upgrading.md) before testing a live workspace.
   Review validators and replacement rules separately. Document any
   intentional migration before changing compatibility expectations.
 
