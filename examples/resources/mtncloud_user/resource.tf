@@ -1,12 +1,13 @@
-# A user assigned to one or more roles. The password is write-only.
+# Terraform 1.11+. Increase password_wo_version on each update.
 resource "mtncloud_role" "operators" {
   name = "operators"
 }
 
 resource "mtncloud_user" "jdoe" {
-  username = "jdoe"
-  email    = "jdoe@example.com"
-  password = var.user_password # set via a variable / secret, not in plain config
+  username            = "jdoe"
+  email               = "jdoe@example.com"
+  password_wo         = var.user_password
+  password_wo_version = 1
 
   first_name = "Jane"
   last_name  = "Doe"
@@ -16,4 +17,5 @@ resource "mtncloud_user" "jdoe" {
 variable "user_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }

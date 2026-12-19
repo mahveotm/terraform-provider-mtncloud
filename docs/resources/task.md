@@ -3,12 +3,12 @@
 page_title: "mtncloud_task Resource - mtncloud"
 subcategory: ""
 description: |-
-  Manages an MTN Cloud automation task (script, playbook, email, restart, write-attributes, or nested-workflow). The type selects which fields apply; fields for other types are rejected at plan time. Remote-exec password is write-only and never returned by the API. Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline script content containing shell commands (HTTP 403 "Blocked By WAF"); if so, source the script from a repository or URL (source_type = repository/url), or have the WAF allow these payloads.
+  Manages an MTN Cloud automation task (script, playbook, email, restart, write-attributes, or nested-workflow). The type selects which fields apply; fields for other types are rejected at plan time. Remote-exec password is never returned by the API. Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline script content containing shell commands (HTTP 403 "Blocked By WAF"); if so, source the script from a repository or URL (source_type = repository/url), or have the WAF allow these payloads. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 ---
 
 # mtncloud_task (Resource)
 
-Manages an MTN Cloud automation task (script, playbook, email, restart, write-attributes, or nested-workflow). The `type` selects which fields apply; fields for other types are rejected at plan time. Remote-exec `password` is write-only and never returned by the API. Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline script `content` containing shell commands (HTTP 403 "Blocked By WAF"); if so, source the script from a repository or URL (`source_type = repository`/`url`), or have the WAF allow these payloads.
+Manages an MTN Cloud automation task (script, playbook, email, restart, write-attributes, or nested-workflow). The `type` selects which fields apply; fields for other types are rejected at plan time. Remote-exec `password` is never returned by the API. Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline script `content` containing shell commands (HTTP 403 "Blocked By WAF"); if so, source the script from a repository or URL (`source_type = repository`/`url`), or have the WAF allow these payloads. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 
 ## Example Usage
 
@@ -76,6 +76,8 @@ resource "mtncloud_task" "run_ops" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `allow_custom_config` (Boolean) Whether custom config may be passed at execution.
 - `attributes` (String) Attributes payload to write, as a JSON object string (write_attributes type). Note: the WAF may reject a JSON body containing braces/quotes; if so, have the WAF allow it.
 - `code` (String) User-defined code/identifier for the task.
@@ -94,7 +96,9 @@ resource "mtncloud_task" "run_ops" {
 - `operational_workflow_id` (Number) ID of the operational workflow to run (nested_workflow type).
 - `operational_workflow_name` (String) Name of the operational workflow to run (nested_workflow type).
 - `options` (String) Additional ansible command options (ansible type).
-- `password` (String, Sensitive) Remote password (write-only; never returned by the API).
+- `password` (String, Sensitive) Legacy remote password stored in state.
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `password`. Requires `password_wo_version`. Omit the matching legacy argument.
+- `password_wo_version` (Number) Positive, non-secret version for `password_wo`. Increase for every update, including metadata changes.
 - `playbook` (String) Ansible playbook to run (ansible type).
 - `port` (String) Remote port (shell/powershell with `execute_target = remote`).
 - `python_additional_packages` (String) Additional pip packages to install (python type).

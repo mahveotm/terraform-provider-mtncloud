@@ -2,22 +2,29 @@
 page_title: "mtncloud_storage_bucket Resource - mtncloud"
 subcategory: "Storage"
 description: |-
-  Manages an MTN Cloud S3-compatible storage bucket.
+  Manages an MTN Cloud S3-compatible storage bucket. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 ---
 
 # mtncloud_storage_bucket (Resource)
 
-Manages an MTN Cloud S3-compatible storage bucket.
+Manages an MTN Cloud S3-compatible storage bucket. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 
 ## Example Usage
 
+This example requires Terraform 1.11 or newer. Supply the ephemeral values
+at plan and apply. Increase `s3_key_version` for every update, including
+metadata changes, because MTN receives both keys on each write. Changing
+only the ephemeral values does not trigger an update.
+
 ```terraform
 resource "mtncloud_storage_bucket" "archive" {
-  name        = "my-s3-store"
-  bucket_name = "my-archive-bucket"
-  access_key  = var.s3_access_key
-  secret_key  = var.s3_secret_key
-  endpoint    = "https://ps1csp-s3.ict.mtn.com.ng:9021"
+  name                  = "my-s3-store"
+  bucket_name           = "my-archive-bucket"
+  access_key_wo         = var.s3_access_key
+  access_key_wo_version = var.s3_key_version
+  secret_key_wo         = var.s3_secret_key
+  secret_key_wo_version = var.s3_key_version
+  endpoint              = "https://ps1csp-s3.ict.mtn.com.ng:9021"
 
   create_bucket = true
 }
@@ -25,11 +32,18 @@ resource "mtncloud_storage_bucket" "archive" {
 variable "s3_access_key" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 variable "s3_secret_key" {
   type      = string
   sensitive = true
+  ephemeral = true
+}
+
+variable "s3_key_version" {
+  type    = number
+  default = 1
 }
 ```
 
@@ -38,14 +52,17 @@ variable "s3_secret_key" {
 
 ### Required
 
-- `access_key` (String, Sensitive) S3 access key.
 - `bucket_name` (String) Backing S3 bucket name.
 - `endpoint` (String) S3-compatible endpoint URL.
 - `name` (String) Unique storage bucket name in MTN Cloud.
-- `secret_key` (String, Sensitive) S3 secret key. The API never returns it, so changes here are applied but drift cannot be detected.
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `access_key` (String, Sensitive) Legacy S3 access key stored in state.
+- `access_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `access_key`. Requires `access_key_wo_version`. Omit the matching legacy argument.
+- `access_key_wo_version` (Number) Positive, non-secret version for `access_key_wo`. Increase for every update, including metadata changes.
 - `copy_to_store` (Boolean) Copy backups to this store.
 - `create_bucket` (Boolean) Create the backing bucket if it does not exist. Defaults to `true`.
 - `default_backup_target` (Boolean) Use this bucket as the default backup target.
@@ -54,6 +71,9 @@ variable "s3_secret_key" {
 - `retention_policy_days` (Number) Number of days to retain objects before the retention policy applies. Must be >= 1.
 - `retention_policy_type` (String) Cleanup mode: `none`, `backup`, or `delete`.
 - `retention_provider` (String) Provider used to enforce the retention policy.
+- `secret_key` (String, Sensitive) Legacy S3 secret key stored in state. Changes are applied, but drift cannot be detected.
+- `secret_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `secret_key`. Requires `secret_key_wo_version`. Omit the matching legacy argument.
+- `secret_key_wo_version` (Number) Positive, non-secret version for `secret_key_wo`. Increase for every update, including metadata changes.
 - `storage_server` (Number) ID of the storage server backing this bucket.
 
 ### Read-Only
@@ -62,9 +82,14 @@ variable "s3_secret_key" {
 
 ## Import
 
+Import reads the registration without storing either key. Configure both
+keys before the next apply. Use `create_bucket = false` when registering
+an existing bucket. Removing the registration leaves the backing bucket
+and its objects in place.
+
 Import is supported using the following syntax:
 
 ```shell
-# The API never returns secret_key; set it in config after import.
+# Supply both keys in configuration after import. Review the first update carefully.
 terraform import mtncloud_storage_bucket.archive 7
 ```

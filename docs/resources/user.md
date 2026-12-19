@@ -3,25 +3,26 @@
 page_title: "mtncloud_user Resource - mtncloud"
 subcategory: ""
 description: |-
-  Manages an MTN Cloud user in the caller's tenant. password and the Linux/Windows passwords are write-only (never returned by the API). Cross-tenant placement is not supported (it needs admin-accounts access the customer-admin token lacks).
+  Manages an MTN Cloud user in the caller's tenant. password and the Linux/Windows passwords cannot be read back. Set either password or password_wo with its version. Cross-tenant placement is not supported (it needs admin-accounts access the customer-admin token lacks). Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 ---
 
 # mtncloud_user (Resource)
 
-Manages an MTN Cloud user in the caller's tenant. `password` and the Linux/Windows passwords are write-only (never returned by the API). Cross-tenant placement is not supported (it needs admin-accounts access the customer-admin token lacks).
+Manages an MTN Cloud user in the caller's tenant. `password` and the Linux/Windows passwords cannot be read back. Set either password or password_wo with its version. Cross-tenant placement is not supported (it needs admin-accounts access the customer-admin token lacks). Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 
 ## Example Usage
 
 ```terraform
-# A user assigned to one or more roles. The password is write-only.
+# Terraform 1.11+. Increase password_wo_version on each update.
 resource "mtncloud_role" "operators" {
   name = "operators"
 }
 
 resource "mtncloud_user" "jdoe" {
-  username = "jdoe"
-  email    = "jdoe@example.com"
-  password = var.user_password # set via a variable / secret, not in plain config
+  username            = "jdoe"
+  email               = "jdoe@example.com"
+  password_wo         = var.user_password
+  password_wo_version = 1
 
   first_name = "Jane"
   last_name  = "Doe"
@@ -31,6 +32,7 @@ resource "mtncloud_user" "jdoe" {
 variable "user_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 ```
 
@@ -40,20 +42,28 @@ variable "user_password" {
 ### Required
 
 - `email` (String) Email address of the user.
-- `password` (String, Sensitive) Password (write-only; never returned by the API).
 - `role_ids` (List of Number) IDs of the roles assigned to the user.
 - `username` (String) Username (login) of the user.
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `first_name` (String) First name.
 - `last_name` (String) Last name.
 - `linux_keypair_id` (Number) Default Linux key pair ID.
-- `linux_password` (String, Sensitive) Default Linux password (write-only).
+- `linux_password` (String, Sensitive) Default Linux password (stored in state).
+- `linux_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `linux_password`. Requires `linux_password_wo_version`. Omit the matching legacy argument.
+- `linux_password_wo_version` (Number) Positive, non-secret version for `linux_password_wo`. Increase for every update, including metadata changes.
 - `linux_username` (String) Default Linux username for provisioned instances.
+- `password` (String, Sensitive) Legacy password stored in state.
 - `password_expired` (Boolean) Whether the password is marked expired (forces a reset at next login). Write-only directive.
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `password`. Requires `password_wo_version`. Omit the matching legacy argument.
+- `password_wo_version` (Number) Positive, non-secret version for `password_wo`. Increase for every update, including metadata changes.
 - `receive_notifications` (Boolean) Whether the user receives notification emails.
-- `windows_password` (String, Sensitive) Default Windows password (write-only).
+- `windows_password` (String, Sensitive) Default Windows password (stored in state).
+- `windows_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `windows_password`. Requires `windows_password_wo_version`. Omit the matching legacy argument.
+- `windows_password_wo_version` (Number) Positive, non-secret version for `windows_password_wo`. Increase for every update, including metadata changes.
 - `windows_username` (String) Default Windows username for provisioned instances.
 
 ### Read-Only

@@ -15,13 +15,13 @@ import (
 func writeOnlySecret(name string) rschema.StringAttribute {
 	return rschema.StringAttribute{
 		Optional: true, Sensitive: true, WriteOnly: true,
-		Description: "Write-only alternative to `" + name + "` for the same credential types. Requires `" + name + "_wo_version`. Omit all legacy secrets.",
+		Description: "Write-only alternative to `" + name + "`. Requires `" + name + "_wo_version`. Omit the matching legacy argument.",
 	}
 }
 
 func secretVersion(name string) rschema.Int64Attribute {
 	return rschema.Int64Attribute{
-		Optional: true, Description: "Positive, non-secret version for `" + name + "_wo`. Increase to send a new value to the credential store.",
+		Optional: true, Description: "Positive, non-secret version for `" + name + "_wo`. Increase for every update, including metadata changes.",
 	}
 }
 
