@@ -31,6 +31,12 @@ resource "mtncloud_instance" "web" {
 }
 ```
 
+## Lifecycle
+
+Changing the primary network or provisioning workflow replaces the VM. Back up its
+disks before replacement. To manage settings without owning VM deletion, use
+[instance settings](instance_settings.md).
+
 ## Placement
 
 The service plan is resolved in the instance's project. Two projects can have
@@ -309,7 +315,7 @@ Optional:
 
 ## Import
 
-Import is supported using the following syntax:
+Use the numeric VM ID. Import grants Terraform control over deletion.
 
 ```shell
 # Instances are imported by their numeric ID.

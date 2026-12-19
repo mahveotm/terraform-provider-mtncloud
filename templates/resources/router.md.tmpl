@@ -15,11 +15,16 @@ description: |-
 {{tffile .ExampleFile }}
 {{- end }}
 
+## Lifecycle
+
+Changing the name, group, cloud or project replaces the router. Review subnet and
+gateway attachments before applying because replacement can interrupt traffic.
+
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport }}
 ## Import
 
-Import a router with internal subnet attachments using the following syntax:
+Use the router ID to import the router and its internal subnet attachments.
 
 {{codefile "shell" .ImportFile }}
 {{- end }}

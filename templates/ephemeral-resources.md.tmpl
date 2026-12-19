@@ -1,0 +1,36 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{ if eq .Name "mtncloud_kubeconfig" -}}
+Kubernetes
+{{- else if eq .Name "mtncloud_cypher_secret" -}}
+Identity and access
+{{- else -}}
+General
+{{- end }}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{tffile .ExampleFile }}
+{{- end }}
+
+## Using the result
+
+{{ if eq .Name "mtncloud_cypher_secret" -}}
+Use a version-specific key with an [ephemeral value and write-only credential](../index.md#credentials-without-persisted-secret-values). The example
+requires Terraform 1.11 or later for write-only inputs.
+{{- else if eq .Name "mtncloud_kubeconfig" -}}
+Use Terraform 1.10 or later with verified HTTPS. Pass `config` only to a trusted
+ephemeral consumer. Never log it or write it to disk. See [cluster access](../guides/kubernetes.md#access-and-maintenance).
+{{- else -}}
+Verify the selected tenant and the returned identifiers before using the result.
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}

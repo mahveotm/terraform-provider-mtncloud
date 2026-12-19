@@ -1,18 +1,43 @@
 ---
 page_title: "Lifecycle and verification matrix"
-description: "Understand deletion authority and verification limits."
+description: "Check what Terraform can delete, which operations ran in a test tenant and which outcomes remain unverified."
 ---
 
 # Lifecycle and verification matrix
 
-54 of 56 resources document import. Load balancer floating IP allocations
-and backend member groups require creation through this provider. Check each
-resource schema for replacement rules.
+## Before you import or destroy
 
-**Live** means the operation was observed in a test tenant. **Simulated**
-means the provider was exercised against a local fixture. **Unverified**
-identifies an outcome that still needs confirmation. Permissions, quotas
-and network access can change the results in another tenant.
+| Managed object | What happens on removal |
+|---|---|
+| [VM settings](adoption.md) | Terraform stops managing the settings and leaves the VM intact. |
+| The full VM | Terraform can delete the VM, including during replacement. Back up its data first. |
+| A [catalog order](#catalog-orders) | Forgetting a receipt leaves the service billable. Only certain orders allow separate, explicit VM deletion. |
+
+54 of 56 resources document import. Load balancer floating IP allocations
+and backend member groups require creation through this provider. Check the
+[resource lifecycle table](#resource-lifecycle-and-limits) and the resource
+schema for replacement rules.
+
+## How to read the results
+
+**Live** means someone ran the operation in an MTN Cloud test tenant.
+**Simulated** means a local test supplied the API response or input records.
+**Unverified** means the outcome still needs confirmation. Results can vary
+with permissions, quotas and network access. Some checks used a development
+build. See the [upgrade guide](upgrading.md) for changes since v0.6.4.
+
+## Recovery checks
+
+| Question | What the test showed | Limits |
+|---|---|---|
+| Can Terraform assess recovery records? | **Live VM, simulated records.** Terraform accepted matching signed test records and rejected a disk mismatch and a recovery time over the limit. | The [readiness check](snapshot-recovery.md#verify-recovery-readiness) did not run a backup or restore. |
+| Can Terraform block deletion? | **Live VM, simulated records.** [Recovery protection](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/resources/instance.md#recovery-protection) blocked saved plans for deletion, replacement and policy removal when records expired or changed. Fresh records allowed replacement. | Only the protected Terraform resource enforces the policy. It relies on a trusted external verifier. |
+| Was application data restored? | **Live PostgreSQL restore.** The verifier restored a test ledger from one private VM onto another. An application read confirmed the balances and data digest. | The drill covered one application. Native MTN backup results, whole-VM recovery and site failover remain unverified. |
+| Did Terraform accept the drill output? | **Simulated API for the successful review.** In the live test Terraform rejected the records because the source VM had already been deleted. | A successful end-to-end review with the source VM still present remains unverified. |
+
+See the [PostgreSQL walkthrough](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/examples/disaster-recovery-drill/postgresql.md)
+and the [dated test results](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/verification-records.md#2026-12-19--postgresql-application-recovery)
+for setup, timings and cleanup.
 
 ## Automated live checks
 
@@ -39,10 +64,7 @@ describe the test conditions and cleanup for these checks.
 | Area | Verified live | Limits |
 |---|---|---|
 | [Upgrade from v0.6.4](upgrading.md) | Empty plans for a VM, imported settings, schedules, assignment, credential, security group and rule, private load balancer, pool and listener. Credential migration preserved the ID. | Pending rule synchronization limited drift checks. Storage key migration used a simulated API. |
-| Recovery readiness | Verified signed synthetic records against a live VM and its disk. Rejected mismatched disks and a missed recovery time objective. | This review used synthetic evidence. The separate restore drill is described below. |
-| [VM recovery protection](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/resources/instance.md#recovery-protection) | Enabled in place. Blocked saved plans after evidence changed. Replaced and deleted a protected VM with fresh records. The replacement rejected the original VM's records. | Signed synthetic evidence. Covers deletion by the protected Terraform resource only. |
 | Production readiness | Exposure and combined checks blocked promotion on unexpected permits and unresolved references even when recovery evidence passed. | A clean promotion used simulated data. |
-| PostgreSQL restore drill | The verifier restored a synthetic PostgreSQL ledger between two private MTN VMs and signed matching records. Terraform rejected a missing source. | Positive review of verifier output used a simulated MTN API. Native backup results, whole-VM recovery and site failover remain unverified. |
 | Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
 | Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
 | Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |
@@ -51,10 +73,11 @@ describe the test conditions and cleanup for these checks.
 
 ## Catalog orders
 
-All ten previews support inventory receipt import. A successful workflow
+All ten previews support inventory receipt import. Check
+[catalog spending controls](../index.md#catalog-spending-controls) before
+placing an order. A successful workflow
 does not prove service readiness. A failed receipt can still appear as
 `ORDERED`. Check `provisioning_status` and inspect any partial resources.
-See [catalog spending controls](../index.md#catalog-spending-controls).
 
 | Product | What Terraform can verify | Live evidence beyond the form check |
 |---|---|---|

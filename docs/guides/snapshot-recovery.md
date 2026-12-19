@@ -5,33 +5,65 @@ description: "Schedule backups, check recovery points and submit a one-time VM r
 
 # Backup and recovery
 
-Create a backup job with a positive retention count and an optional execute schedule.
-Assign sources separately in MTN and refresh the job. Its computed
-`backup_ids` contains the assigned backup IDs. An empty set means the job
-protects no sources. A null value means MTN omitted assignment details.
-A scheduled job with no sources produces a warning. Check
-`mtncloud_backup_jobs`, `mtncloud_backup_types`, `mtncloud_backups`,
-`mtncloud_backup_results` and `mtncloud_backup_restores` before relying on a policy.
-Assignment alone does not prove a successful backup or restore.
-Lowering retention can expire older recovery points. Detach sources before deleting a job.
+| Goal | What to do |
+|---|---|
+| Schedule backups | [Create a job and assign sources](#check-backup-coverage) in MTN Cloud. |
+| Test whether data can be recovered | [Run a restore drill](recovery.md#restore-drill) on an isolated target. |
+| Decide whether to deploy | [Check signed recovery records](#verify-recovery-readiness) against the current VM and disks. |
+| Block VM deletion or replacement | [Enable recovery protection](#protect-a-vm-from-deletion) on the managed instance. |
+| Undo changes on a VM | [Check snapshot support](#check-snapshot-support) before planning an in-place rollback. |
+
+See [recovery test results](support.md#recovery-checks) for the scope of the
+PostgreSQL drill and the checks that used simulated records.
+
+## Check backup coverage
+
+1. Create a backup job with a positive retention count. Add an execute
+   schedule if you want it to run automatically.
+2. Assign sources separately in MTN Cloud. Refresh the job and inspect
+   `backup_ids`. An empty set means the job protects no sources. A null
+   value means MTN omitted the assignment details. Investigate a scheduled
+   job warning before relying on it.
+3. Check `mtncloud_backup_jobs`, `mtncloud_backup_types` and `mtncloud_backups`
+   to confirm the job, type and sources. Inspect `mtncloud_backup_results`
+   for successful runs and `mtncloud_backup_restores` for restore history.
+4. Restore a recovery point and verify the application data. A source
+   assignment alone cannot establish that the data is recoverable.
+
+**Lowering retention can expire older recovery points.** Detach sources
+before deleting a job.
 
 ## Verify recovery readiness
 
-Use `mtncloud_recovery_readiness` in a separate review plan before promotion.
-Set a Terraform postcondition requiring `self.ready`. This data source reads
-the authenticated account, the VM and visible restores over verified HTTPS.
-It never submits a backup, runs a restore or intercepts VM deletion. Review
-again when evidence changes or expires. Applying a saved plan can reuse a
-previous result.
+The readiness data source and VM recovery protection require a newer build
+than v0.6.4. Use the [read-only review example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/recovery-readiness)
+to run a separate plan before deployment.
 
-To enforce these checks at deletion time, apply the optional
+Set the maximum tolerable data loss (recovery point objective, RPO) and
+downtime (recovery time objective, RTO). For example, a 15-minute RPO and
+a 60-minute RTO allow at most 15 minutes of lost transactions and one hour
+to restore and validate service.
+
+Require `self.ready` in a postcondition on `mtncloud_recovery_readiness`.
+The data source reads the authenticated account, VM and visible restores
+over verified HTTPS. It never submits a backup, runs a restore or blocks
+VM deletion. Run a fresh plan when evidence changes or expires. Applying
+a saved plan can reuse a previous result.
+
+### Protect a VM from deletion
+
+Apply the optional
 [`recovery_protection` block](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/resources/instance.md#recovery-protection)
-on the managed VM. It checks the saved policy again before submitting a
-delete, including when applying a replacement from a saved plan.
+on the managed VM. Terraform checks the saved policy again before deleting
+the VM, including during replacement from a saved plan. Changing or removing
+the policy requires a separate apply that satisfies the previous policy.
+This protection does not cover deletions through the console or another client.
+
+### Prepare the signed records
 
 The supported evidence source is `signed_external`. An independent verifier
 checks the backup tool's current recovery point and a recent isolated restore
-drill. It signs two receipts for the same protected VM and backup series.
+drill. It signs [two records](#record-format) for the same protected VM and backup series.
 Keep the signing key outside Terraform. Pin the public key, tenant, source
 IDs and limits in a trusted runner. Generate a fresh unpredictable
 `review_id` for each review and pass it to the verifier and Terraform.
@@ -40,11 +72,72 @@ The runner is responsible for preventing reuse of a previous challenge.
 
 The optional [PostgreSQL walkthrough](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/examples/disaster-recovery-drill/postgresql.md)
 uses the standalone `mtncloud-recovery-verifier` CLI on a trusted runner.
-It captures and restores a synthetic ledger between disposable VMs. Only
+It captures and restores a test ledger between disposable VMs. Only
 the sample application is covered. Keep its test key separate from any
 production approver.
 
-### Record format
+### Interpret the result
+
+- The [example drill](#record-format) lost eight minutes of data and took 35 minutes to
+  validate recovery. `max_rpo_minutes` limits both observed data loss and
+  current backup age. `max_rto_minutes` limits elapsed recovery time.
+  Durations round up. `max_drill_age_days` uses 24-hour days since validation.
+- A valid signature authenticates the verifier's statements. The provider
+  checks both records against the live tenant, project, instance and exact
+  disk IDs. The running or stopped VM must have a single workload. The
+  instance and embedded server must agree on the disks and sole root disk.
+- Invalid signatures, malformed records, wrong review or source identity,
+  impossible timestamps and an unreadable VM fail the read. Incomplete disk
+  coverage, an unsettled VM or uncertain restore status set `complete` and
+  `ready` to false. Review `unresolved` for the cause.
+- Expiry, missed targets, failed application checks and other known policy
+  failures appear in `violations`. A complete assessment can still fail.
+  Gate on `ready`. The evidence digest covers the two signed records only.
+  Age can change on refresh. Protect state and saved plans containing IDs,
+  file paths, review inputs and derived findings.
+
+## Check snapshot support
+
+Before relying on instance snapshots, match the VM layout's
+`provisionTypeCode` to its entry in `GET /api/provision-types` and
+check `hasSnapshots`. In live testing, the OpenStack entry reported
+`false` and MTN rejected a snapshot of a stopped VM. The tenant still
+advertised an active OpenStack backup type. Backup types and instance
+snapshots are separate capabilities.
+
+## Roll back a stopped VM
+
+Use `mtncloud_instance_snapshots` with the source instance ID. Check that
+the snapshot is complete and belongs to the intended VM. Keep an independent
+backup and stop writes before taking a snapshot. A snapshot may be lost when
+its source VM is deleted. VM and cloud capabilities vary.
+
+**In-place recovery discards changes made since the snapshot.** Stop the
+single-workload VM first. With Terraform 1.14 or later, put the following
+action in a separate recovery configuration and substitute verified values.
+
+```terraform
+action "mtncloud_restore_snapshot" "rollback" {
+  config {
+    instance_id   = 123
+    snapshot_id   = 456
+    snapshot_name = "before-upgrade"
+    confirm       = "RESTORE 123/456"
+  }
+}
+```
+
+Run `terraform apply -invoke=action.mtncloud_restore_snapshot.rollback`
+once. Keep this action out of lifecycle triggers. Successful submission
+only confirms that MTN acknowledged the request. Check MTN activity before
+restarting, retrying, or deleting a recovery point. The provider serializes snapshot
+creation, deletion and rollback per VM and checks for active restores before
+each operation. A submitted rollback blocks further changes to that VM's
+snapshots within the same client, even when its result is unclear. Separate
+Terraform processes cannot share this lock. Verify application data before
+returning the service to production.
+
+## Record format
 
 Supply two UTF-8 files of at most 64 KiB each in
 [compact JWS format](https://www.rfc-editor.org/rfc/rfc7515.html#section-7.1).
@@ -114,64 +207,3 @@ recovered and when that read was validated. Use lowercase SHA-256 hex.
   "validated_at": "2026-01-09T10:35:00Z"
 }
 ```
-
-### Interpret the result
-
-- The example drill lost eight minutes of data and took 35 minutes to
-  validate recovery. `max_rpo_minutes` limits both observed data loss and
-  current backup age. `max_rto_minutes` limits elapsed recovery time.
-  Durations round up. `max_drill_age_days` uses 24-hour days since validation.
-- A valid signature authenticates the verifier's statements. The provider
-  checks both records against the live tenant, project, instance and exact
-  disk IDs. The running or stopped VM must have a single workload. The
-  instance and embedded server must agree on the disks and sole root disk.
-- Invalid signatures, malformed records, wrong review or source identity,
-  impossible timestamps and an unreadable VM fail the read. Incomplete disk
-  coverage, an unsettled VM or uncertain restore status set `complete` and
-  `ready` to false. Review `unresolved` for the cause.
-- Expiry, missed targets, failed application checks and other known policy
-  failures appear in `violations`. A complete assessment can still fail.
-  Gate on `ready`. The evidence digest covers the two signed records only.
-  Age can change on refresh. Protect state and saved plans containing IDs,
-  file paths, review inputs and derived findings.
-
-## Check snapshot support
-
-Before relying on instance snapshots, match the VM layout's
-`provisionTypeCode` to its entry in `GET /api/provision-types` and
-check `hasSnapshots`. In live testing, the OpenStack entry reported
-`false` and MTN rejected a snapshot of a stopped VM. The tenant still
-advertised an active OpenStack backup type. Backup types and instance
-snapshots are separate capabilities.
-
-## Roll back a stopped VM
-
-Use `mtncloud_instance_snapshots` with the source instance ID. Check that
-the snapshot is complete and belongs to the intended VM. Keep an independent
-backup and stop writes before taking a snapshot. A snapshot may be lost when
-its source VM is deleted. VM and cloud capabilities vary.
-
-**In-place recovery discards changes made since the snapshot.** Stop the
-single-workload VM first. With Terraform 1.14 or later, put the following
-action in a separate recovery configuration and substitute verified values.
-
-```terraform
-action "mtncloud_restore_snapshot" "rollback" {
-  config {
-    instance_id   = 123
-    snapshot_id   = 456
-    snapshot_name = "before-upgrade"
-    confirm       = "RESTORE 123/456"
-  }
-}
-```
-
-Run `terraform apply -invoke=action.mtncloud_restore_snapshot.rollback`
-once. Keep this action out of lifecycle triggers. Successful submission
-only confirms that MTN acknowledged the request. Check MTN activity before
-restarting, retrying, or deleting a recovery point. The provider serializes snapshot
-creation, deletion and rollback per VM and checks for active restores before
-each operation. A submitted rollback blocks further changes to that VM's
-snapshots within the same client, even when its result is unclear. Separate
-Terraform processes cannot share this lock. Verify application data before
-returning the service to production.

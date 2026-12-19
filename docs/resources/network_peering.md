@@ -20,6 +20,11 @@ resource "mtncloud_network_peering" "private" {
 }
 ```
 
+## Lifecycle
+
+Membership updates in place. Changing the name, design or hub router replaces the
+peering. Confirm the original catalog request completed before retrying.
+
 ## Catalog validation
 
 When router IDs are known, Terraform checks planned changes against the

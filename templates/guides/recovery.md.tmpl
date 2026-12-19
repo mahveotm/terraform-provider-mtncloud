@@ -5,6 +5,22 @@ description: "Resolve interrupted operations, drift and service delivery failure
 
 # Recovery and troubleshooting
 
+If a command times out after MTN accepts a request, check the console
+before running it again. A second request can create a duplicate service
+or repeat a restart.
+
+1. Record the request ID, resource ID, tenant and project from the diagnostic
+   or console. Check the latest activity for that resource.
+2. Compare the remote object with `terraform state list` and, for tracked
+   objects, `terraform state show ADDRESS`. Keep the output private.
+3. If the object exists but is missing from state, confirm its identity
+   and [import it](adoption.md) where supported. If the request is still
+   pending, wait for a final result.
+4. Run a fresh `terraform plan`. Investigate unexpected creation, replacement
+   or deletion before applying.
+
+## Find the next step
+
 | Symptom | Check | Safe next step |
 |---|---|---|
 | Authentication rejected | Token expiry, final URL and file permissions | Rotate the token file and repeat a read-only plan. |
@@ -15,11 +31,38 @@ description: "Resolve interrupted operations, drift and service delivery failure
 | Missing state after load balancer timeout | Request ID, network and pool identity | Import the matching object before retrying creation. |
 | Accepted restart timed out | VM status history and guest uptime | Check completion before changing the trigger again. |
 
+## Troubleshooting HTTP 403
+
+Use the method and endpoint in the diagnostic to identify the denied operation.
+An API denial suggests checking the token scope, account role and project access.
+A firewall block may include a support reference to share with MTN Cloud.
+If the response is inconclusive, check proxy and IP access policies. A 403 alone
+does not establish a geographic restriction. The provider omits query strings
+and raw denial bodies from these diagnostics.
+
+## Boolean responses
+
+MTN may return a flag as a JSON boolean, a numeric 1 or 0, or a string such as
+`"on"`, `"off"`, `"yes"`, `"no"`, `"true"`, `"false"`, `"1"` or `"0"`.
+The provider accepts mixed case and surrounding whitespace in these strings.
+An unrecognized value raises a decoding error. If MTN explicitly reports
+failure, Terraform reports the refusal even when the HTTP status is 200.
+
 ## Restore drill
 
-Back up state securely and verify a separate backup of the application
-data. State records identifiers and configuration, not disk contents.
-Restore into an isolated network. Verify data consistency and a real
-application request before scheduling cutover. Keep the original service
-until you have tested rollback. Review all retained volumes, addresses
-and order receipts for ongoing charges.
+Terraform state records resource identities and settings. You need a
+separate backup to recover application data.
+
+1. Back up state securely. Identify a recovery point and record the latest
+   application transaction it contains.
+2. Restore to a separate target on an isolated network. Keep the original
+   service available for rollback.
+3. Compare the restored data with the expected data and run an application
+   read. Record how much data was lost and how long recovery took.
+4. Compare both measurements with your recovery targets. Test rollback
+   before scheduling cutover. Review retained volumes, IPs and orders
+   for ongoing charges.
+
+For a worked example, [restore a PostgreSQL test ledger](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/examples/disaster-recovery-drill/postgresql.md).
+To check signed results or perform an in-place snapshot rollback, use the
+[backup and recovery guide](snapshot-recovery.md).
