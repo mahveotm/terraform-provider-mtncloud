@@ -1,0 +1,57 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Service Catalog"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{tffile .ExampleFile }}
+
+## Before ordering
+
+Use `mtncloud_catalog_options` with product code `mks` to check `cluster_layout`,
+`k8s_version`, `plan` and `worker_plan` for the selected project. Terraform
+resolves the version label to the full package value. For example, MTN may
+map `1.35.3` to `1.35.3-1.1`. Check current prices before applying.
+
+The example requests one control-plane node and three initial workers.
+Even `single` requires a worker. Each worker inherits the control-plane
+plan, disk size and security groups unless overridden. The provider adds
+the project's default security group to both sets. Omit both autoscaler
+bounds when autoscaling is off. Scaling can increase charges.
+
+Choose IPv4 network ranges that do not overlap one another or the node
+subnet. Check routes to other connected networks separately. This preview
+does not request a floating IP or configure a private repository account.
+
+## Delivery and recovery
+
+A successful workflow leaves `provisioning_status` at `unverified` unless
+the provider detects a failure. Verify the cluster and its nodes in MTN
+Cloud. The receipt cannot establish ownership, supply a kubeconfig or
+authorize upgrades, scaling operations or deletion. Use
+`mtncloud_kubernetes_order` for the separate self-managed product.
+
+If an order fails or times out, inspect Catalog > Inventory and any
+partial resources before retrying. A second submission may incur charges.
+If the receipt is unconfirmed, back up state and reconcile the verified
+inventory ID before applying again.
+
+To stop tracking a receipt, apply `allow_forget = true` separately, then
+remove the resource and its example lifecycle guard. **The service stays
+billable.** Remove the service and its dependencies separately in MTN Cloud.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Use the catalog inventory item ID. Check the original inputs before applying.
+Terraform records them locally on adoption without submitting another order.
+
+{{codefile "shell" .ImportFile }}

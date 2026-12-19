@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
@@ -18,15 +17,12 @@ type messagingOrder struct {
 }
 
 type MessagingModel struct {
-	CatalogOrderModel
+	ReceiptOrderModel
 	AdminOrderInput
 }
 
 type rabbitMQModel struct{ MessagingModel }
 type kafkaModel struct{ MessagingModel }
-
-func (*MessagingModel) vm() *VMOrderModel         { return nil }
-func (*MessagingModel) deleteTarget() types.Int64 { return types.Int64Null() }
 
 const rabbitEnv = "MTN_CLOUD_RABBITMQ_PASSWORD"
 const kafkaEnv = "MTN_CLOUD_KAFKA_PASSWORD"
@@ -48,12 +44,7 @@ func (r *messagingOrder) Metadata(_ context.Context, q resource.MetadataRequest,
 }
 
 func (r *messagingOrder) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
-	a := vmOrderAttributes(r.code)
-	for _, key := range []string{"instance_id", "creation_instance_id", "delete_instance_id"} {
-		delete(a, key)
-	}
-	a["creation_execution_id"] = schema.Int64Attribute{Computed: true, Description: "Workflow ID observed at creation, when available. Imported receipts have no creation evidence."}
-	a["provisioning_status"] = schema.StringAttribute{Computed: true, Description: "Receipt assessment. Pending while waiting for execution, failed on a confirmed rejection, otherwise unverified. Workflow completion cannot establish service readiness."}
+	a := receiptOrderAttributes(r.code)
 	desc := "Preview a billable " + r.label + " catalog order. Inputs are immutable. Terraform tracks only the inventory receipt. Forgetting it leaves infrastructure and charges in place."
 	if r.code == client.KafkaCode {
 		addAdminOrderAttributes(a, kafkaEnv, true)

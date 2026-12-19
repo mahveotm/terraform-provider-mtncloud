@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,16 +39,64 @@ func (c *Client) KubernetesOrder(ctx context.Context, in KubernetesInput) (Catal
 	if in.Workers == 0 && (in.WorkerPlan != "" || in.WorkerDisk != 0) {
 		return empty, fmt.Errorf("omit worker settings for a single node")
 	}
+	return c.catalogVersionOrder(ctx, KubernetesCode, catalogVersion{field: "cni_provider"}, in.CatalogVMInput, in.configure)
+}
+
+func (c *Client) checkClusterName(ctx context.Context, name string) error {
 	clusters, e := c.KubernetesClusters(ctx)
 	if e != nil {
-		return empty, e
+		return e
 	}
 	for _, v := range clusters {
-		if strings.EqualFold(v.Name, in.Name) {
-			return empty, fmt.Errorf("cluster name already visible, inspect inventory before ordering")
+		if strings.EqualFold(v.Name, name) {
+			return fmt.Errorf("cluster name already visible, inspect inventory before ordering")
 		}
 	}
-	return c.catalogVMOrderFor(ctx, KubernetesCode, "cni_provider", in.CatalogVMInput, &in)
+	return nil
+}
+
+func (k KubernetesInput) configure(order *CatalogOrderRequest, _ *Network, choice catalogChoice) error {
+	order.disallowDefaults = []string{"master_floatingip", "worker_floatingip"}
+	values := order.Values
+	for old, next := range map[string]string{"plan": "master_plan", "networks": "master_network", "volumes": "master_volumes", "securitygroups": "master_securitygroups"} {
+		values[next] = values[old]
+		delete(values, old)
+	}
+	values["single_node_cluster"] = k.Workers == 0
+	values["k8s_master_count"] = k.Masters
+	values["k8s_worker_count"] = k.Workers
+	if k.VIP != "" {
+		values["k8s_api_endpoint"] = k.VIP
+	}
+	if k.Workers > 0 {
+		values["worker_securitygroups"] = values["master_securitygroups"]
+		values["worker_network"] = values["master_network"]
+		return choice.workerSizing(values, k.CatalogVMInput, k.WorkerPlan, k.WorkerDisk)
+	}
+	return nil
+}
+
+func (choice catalogChoice) workerSizing(values map[string]any, in CatalogVMInput, plan string, size int64) error {
+	if plan == "" {
+		plan = in.Plan
+	}
+	selected, err := choice("worker_plan", plan)
+	if err != nil {
+		return err
+	}
+	id, err := strconv.ParseInt(selected, 10, 64)
+	if err != nil || id < 1 {
+		return fmt.Errorf("invalid worker plan")
+	}
+	if size == 0 {
+		size = in.RootVolumeSize
+	}
+	if size < 1 {
+		return fmt.Errorf("worker disk size must be positive")
+	}
+	values["worker_plan"] = id
+	values["worker_volumes"] = []catalogDisk{{Name: "root", Root: true, Size: size}}
+	return nil
 }
 
 type Cluster struct {
