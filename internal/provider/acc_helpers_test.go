@@ -1,10 +1,15 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"testing"
 	"time"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
@@ -43,5 +48,32 @@ func sweepClient() (*client.Client, error) {
 		Username:  os.Getenv("MTN_CLOUD_USERNAME"),
 		Password:  os.Getenv("MTN_CLOUD_PASSWORD"),
 		Timeout:   30 * time.Second,
+	})
+}
+
+// accTrack registers an independent post-destroy GET, even when later checks fail.
+// Terraform owns deletion. Never delete by prefix or adopt a pre-existing object.
+func accTrack[T any](t *testing.T, addr string, get func(*client.Client, context.Context, int64) (*T, error)) resource.TestCheckFunc {
+	return resource.TestCheckResourceAttrWith(addr, "id", func(raw string) error {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("invalid acceptance ID")
+		}
+		t.Logf("Acceptance ID: %d", id)
+		t.Cleanup(func() {
+			api, err := sweepClient()
+			if err != nil {
+				t.Error("cannot configure cleanup verification")
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if _, err = get(api, ctx, id); !client.IsNotFound(err) {
+				t.Errorf("deletion not confirmed for ID %d", id)
+				return
+			}
+			t.Logf("Acceptance absent: %d", id)
+		})
+		return nil
 	})
 }

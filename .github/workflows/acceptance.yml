@@ -3,9 +3,18 @@ on:
   workflow_dispatch:
     inputs:
       catalog_only:
-        description: Check catalog forms without creating a monitoring group
+        description: Run only read-only catalog checks, ignoring the suite selection
         type: boolean
         default: true
+      suite:
+        description: Live suite to run
+        type: choice
+        default: monitoring
+        options: [monitoring, compute, security, automation, networking, full]
+      allow_writes:
+        description: Authorize additional disposable test resources beyond monitoring
+        type: boolean
+        default: false
   schedule:
     - cron: '17 4 * * 2'
 
@@ -21,7 +30,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MTN_LIVE_ENABLED == 'true')
     environment: mtn-acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.suite == 'full' && 75 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,15 +43,19 @@ jobs:
         with:
           terraform_wrapper: false
       - run: go mod download && go mod verify
-      - name: Verify catalog contracts and optionally run monitoring lifecycle
+      - name: Run selected live checks
         env:
-          CATALOG_ONLY: ${{ inputs.catalog_only }}
           MTN_CLOUD_TOKEN: ${{ secrets.MTN_CLOUD_TOKEN }}
+          CATALOG_ONLY: ${{ inputs.catalog_only }}
+          SUITE: ${{ inputs.suite || 'monitoring' }}
+          MTN_ACCEPTANCE_WRITES: ${{ inputs.allow_writes && 'yes' || 'no' }}
+          MTN_CLOUD_GROUP: ${{ vars.MTN_ACCEPTANCE_GROUP }}
+          MTN_CLOUD_RESOURCE_POOL: ${{ vars.MTN_ACCEPTANCE_RESOURCE_POOL }}
+          MTN_ACCEPTANCE_INSTANCE_ID: ${{ vars.MTN_ACCEPTANCE_INSTANCE_ID }}
+          MTN_ACCEPTANCE_NETWORK_ID: ${{ vars.MTN_ACCEPTANCE_NETWORK_ID }}
         run: |
-          set -eu
-          test -n "$MTN_CLOUD_TOKEN"
           if [ "$CATALOG_ONLY" = "true" ]; then
             make catalog-check
           else
-            make acceptance
+            python3 scripts/acceptance.py "$SUITE"
           fi

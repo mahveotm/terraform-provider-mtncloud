@@ -6,6 +6,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 // TestAccExecuteScheduleResource covers create, in-place cron update, a name-only
@@ -16,7 +18,10 @@ func TestAccExecuteScheduleResource(t *testing.T) {
 	const addr = "mtncloud_execute_schedule.test"
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
+		PreCheck: func() {
+			testAccPreCheck(t)
+			t.Log("Disposable names:", name, renamed)
+		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
@@ -25,7 +30,7 @@ func TestAccExecuteScheduleResource(t *testing.T) {
 					resource.TestCheckResourceAttr(addr, "name", name),
 					resource.TestCheckResourceAttr(addr, "cron", "0 2 * * *"),
 					resource.TestCheckResourceAttr(addr, "enabled", "true"),
-					resource.TestCheckResourceAttrSet(addr, "id"),
+					accTrack(t, addr, (*client.Client).GetExecuteSchedule),
 				),
 			},
 			{ // change cron in place
