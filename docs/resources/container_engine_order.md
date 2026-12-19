@@ -37,6 +37,12 @@ resource "mtncloud_container_engine_order" "service" {
 }
 ```
 
+## Lifecycle
+
+Order inputs are immutable. Check the [catalog receipt](../data-sources/catalog_order.md) before placing another order. Applying
+`allow_forget = true` permits Terraform to stop tracking the order while the service
+remains billable.
+
 ## Before ordering
 
 Use `mtncloud_catalog_options` with product code `mks` to check `cluster_layout`,

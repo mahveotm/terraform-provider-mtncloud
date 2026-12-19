@@ -32,6 +32,12 @@ resource "mtncloud_job" "adhoc_restart" {
 }
 ```
 
+## Lifecycle
+
+Switching between a task and a workflow replaces the job. Changing the ID within the
+same job type updates it in place. Check the schedule and targets before the next
+run.
+
 ## Testing a scheduled job
 
 The [batch processing example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/scheduled-batch-processing) points a manual

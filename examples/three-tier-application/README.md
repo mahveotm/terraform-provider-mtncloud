@@ -1,5 +1,7 @@
 # Connect three application tiers
 
+[Follow the step-by-step tutorial](../../docs/guides/private-networking.md) for setup, verification and cleanup.
+
 Create three private networks, an internal router and one VM per tier.
 Each VM has a dedicated security group alongside the project default.
 The example provisions the network and compute resources. Supply your own

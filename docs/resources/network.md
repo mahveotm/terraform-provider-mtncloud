@@ -26,6 +26,11 @@ resource "mtncloud_network" "app" {
 }
 ```
 
+## Lifecycle
+
+Changing the group, project or network type replaces the network. Check attached VMs
+and routers before planning the change.
+
 ## Confirming deletion
 
 Terraform waits for MTN to return HTTP 404 for the network. The default
@@ -99,7 +104,7 @@ Optional:
 
 ## Import
 
-Import is supported using the following syntax:
+Use the numeric network ID.
 
 ```shell
 terraform import mtncloud_network.app 99

@@ -2,14 +2,20 @@
 page_title: "mtncloud Provider"
 subcategory: ""
 description: |-
-  The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token, token file or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
+  Manage MTN Cloud VMs, networks, storage and service orders. Start with a read-only inventory plan.
 ---
 
 # mtncloud Provider
 
-The MTN Cloud provider manages MTN Cloud (Morpheus-based) infrastructure: compute instances, networks, security groups, and storage/archive buckets. Configure it with an API token, token file or username/password, and optionally set a default group, resource pool, and tags/labels that resources inherit.
+Use `mahveotm/mtncloud` to inspect existing infrastructure, import resources
+and manage services in MTN Cloud. This is a community provider independent
+of MTN Nigeria.
 
-## Example Usage
+## First plan
+
+Save the example as `main.tf` in an empty directory. It lists the groups
+your account can see. The version constraint selects v0.6.4 or a later
+v0.6 patch.
 
 ```terraform
 terraform {
@@ -21,25 +27,61 @@ terraform {
   }
 }
 
-# Set group/resource_pool once (like AWS's region), plus org-wide tags/labels.
-# Resources inherit these unless they override them.
-provider "mtncloud" {
-  token         = var.mtncloud_token
-  group         = "MTNNG_CLOUD_AZ_1"
-  resource_pool = "my-project"
+provider "mtncloud" {}
 
-  default_labels = ["terraform"]
-  default_tags = {
-    managed_by = "terraform"
-    team       = "platform"
-  }
-}
+data "mtncloud_groups" "visible" {}
 
-variable "mtncloud_token" {
-  type      = string
-  sensitive = true
+output "groups_by_id" {
+  value = { for group in data.mtncloud_groups.visible.groups : group.id => group.name }
 }
 ```
+
+Save one bearer token in a file readable only by your account. Replace
+the example path, then run these commands in the same directory.
+
+```sh
+unset MTN_CLOUD_TOKEN MTN_CLOUD_USERNAME MTN_CLOUD_PASSWORD
+export MTN_CLOUD_TOKEN_FILE=/absolute/path/to/mtn-token
+terraform init
+terraform validate
+terraform plan
+```
+
+Expect a `groups_by_id` output mapping IDs to names and no managed resource
+changes. Check the IDs against your tenant before choosing a project.
+See [authentication options](guides/getting-started) for other sign-in
+methods and [provider arguments](#schema) for default settings.
+
+## Deployment tutorials
+
+Choose one exercise. Each uses its own Terraform state. Start from a
+[repository checkout](https://github.com/mahveotm/terraform-provider-mtncloud)
+and use a test project for billable resources. The first four tutorials
+work with v0.6.4. Production readiness requires the development build.
+
+| Tutorial | Infrastructure | What you will verify |
+|---|---|---|
+| [Connect three private tiers](guides/private-networking) | Three VMs and an internal router | Test allowed and blocked TCP paths |
+| [Balance private HTTP traffic](guides/private-load-balancing) | A load balancer and two existing backends | Check both responses and rehearse a backend outage |
+| [Adopt an existing VM](guides/adoption) | One existing VM | Import settings, change a description and release management |
+| [Restore a backup](guides/backup-recovery) | One standby VM and a private network | Verify recovered orders and measure data loss and downtime |
+| [Review production readiness](guides/production-readiness) | An existing VM and signed recovery records | Block promotion if exposure or recovery checks fail |
+
+## Choose a guide
+
+| Task | Guide |
+|---|---|
+| Adopt a VM without managing its deletion | [Import existing infrastructure](guides/adoption) |
+| Choose a project, network and subnet | [Network discovery](guides/networking) |
+| Work with storage | [Object storage](guides/mos), [block storage](guides/block-storage) or [file share discovery](guides/file-storage) |
+| Check recovery points or roll back a VM | [Backup and recovery](guides/snapshot-recovery) |
+| Resolve an interrupted operation | [Recovery and troubleshooting](guides/recovery) |
+| Check deletion rules and test coverage | [Lifecycle and verification matrix](guides/support) |
+| Evaluate a provider upgrade | [Upgrading from v0.6.4](guides/upgrading) |
+
+The catalog price control, read-only security reviews and VM recovery
+checks described in this documentation are unavailable in v0.6.4.
+Check the provider version in `.terraform.lock.hcl` before using them.
 
 ## Catalog spending controls
 
@@ -220,12 +262,3 @@ store secret values in Terraform state.
 - `token_file` (String) Path to a file containing one bearer token. Re-read once on HTTP 401. May also be set with MTN_CLOUD_TOKEN_FILE.
 - `url` (String) MTN Cloud console URL. May also be set with MTN_CLOUD_URL.
 - `username` (String) MTN Cloud username for password authentication. May also be set with MTN_CLOUD_USERNAME.
-
-## Guides
-
-- [First plan and authentication](guides/getting-started)
-- [Import existing infrastructure](guides/adoption)
-- [Upgrading from v0.6.4](guides/upgrading)
-- [Networking](guides/networking)
-- [Recovery and troubleshooting](guides/recovery)
-- [Lifecycle and verification matrix](guides/support)

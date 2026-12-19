@@ -1,5 +1,7 @@
 # Rehearse a restore on a separate network
 
+[Follow the step-by-step tutorial](../../docs/guides/backup-recovery.md) for setup, verification and cleanup.
+
 For a two-VM exercise with signed application evidence, follow the
 [PostgreSQL recovery verifier walkthrough](postgresql.md). The single-VM
 standby exercise below works independently.

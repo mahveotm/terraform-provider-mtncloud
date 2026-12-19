@@ -15,6 +15,11 @@ description: |-
 {{tffile .ExampleFile }}
 {{- end }}
 
+## Lifecycle
+
+Changing the group, project or network type replaces the network. Check attached VMs
+and routers before planning the change.
+
 ## Confirming deletion
 
 Terraform waits for MTN to return HTTP 404 for the network. The default
@@ -43,7 +48,7 @@ as well as the tier rules since the router connects all three subnets.
 {{ if .HasImport }}
 ## Import
 
-Import is supported using the following syntax:
+Use the numeric network ID.
 
 {{codefile "shell" .ImportFile }}
 {{- end }}

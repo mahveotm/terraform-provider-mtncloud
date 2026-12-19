@@ -36,7 +36,12 @@ func (*publicPools) Metadata(_ context.Context, r datasource.MetadataRequest, o 
 }
 func (*publicPools) Schema(_ context.Context, _ datasource.SchemaRequest, o *datasource.SchemaResponse) {
 	o.Schema = ds.Schema{Description: "Allocation pools for a load balancer network. Verify router connectivity before attaching.", Attributes: map[string]ds.Attribute{
-		"network_id": ds.Int64Attribute{Required: true}, "pools": ds.ListNestedAttribute{Computed: true, NestedObject: ds.NestedAttributeObject{Attributes: map[string]ds.Attribute{"id": ds.StringAttribute{Computed: true}, "name": ds.StringAttribute{Computed: true}}}}}}
+		"network_id": ds.Int64Attribute{Required: true, Description: "Private network ID of the load balancer."},
+		"pools": ds.ListNestedAttribute{Computed: true, Description: "External address pools available for this network.", NestedObject: ds.NestedAttributeObject{Attributes: map[string]ds.Attribute{
+			"id":   ds.StringAttribute{Computed: true, Description: "External pool ID to use as pool_id when allocating a floating IP."},
+			"name": ds.StringAttribute{Computed: true, Description: "Pool name."},
+		}}},
+	}}
 }
 func (r *publicPools) Read(ctx context.Context, q datasource.ReadRequest, o *datasource.ReadResponse) {
 	var m publicPoolData
@@ -145,8 +150,10 @@ func (*sslCertificate) Metadata(_ context.Context, r resource.MetadataRequest, o
 }
 func (*sslCertificate) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
 	o.Schema = schema.Schema{Description: "Upload an internal certificate. Supply a public leaf and optional public chain. The matching private key comes from an environment variable during apply. Renew by changing the leaf. Import requires reapplying the public material.", Attributes: map[string]schema.Attribute{
-		"id":   computedIDAttribute("Inventory ID, distinct from a TLS container reference."),
-		"name": schema.StringAttribute{Required: true}, "domain_name": schema.StringAttribute{Required: true}, "certificate_pem": schema.StringAttribute{Required: true, Description: "Public leaf certificate only."}, "chain_pem": schema.StringAttribute{Optional: true, Description: "Intermediate PEM certificates."}, "private_key_env": schema.StringAttribute{Required: true, Description: "Name of an MTN_CLOUD_TLS_ environment variable containing the private key."}}}
+		"id":              computedIDAttribute("Inventory ID, distinct from a TLS container reference."),
+		"name":            schema.StringAttribute{Required: true, Description: "Certificate name in MTN Cloud."},
+		"domain_name":     schema.StringAttribute{Required: true, Description: "Domain covered by the leaf certificate."},
+		"certificate_pem": schema.StringAttribute{Required: true, Description: "Public leaf certificate only."}, "chain_pem": schema.StringAttribute{Optional: true, Description: "Intermediate PEM certificates."}, "private_key_env": schema.StringAttribute{Required: true, Description: "Name of an MTN_CLOUD_TLS_ environment variable containing the private key."}}}
 }
 func (r *sslCertificate) save(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, d *diag.Diagnostics, id int64) {
 	var m certificateModel
