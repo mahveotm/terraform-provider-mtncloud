@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Select compute, monitoring, security, automation and networking checks
+  independently or run them together with `make acceptance-full`.
+  The [acceptance runner](contributing/acceptance-testing.md) reports
+  progress as JSON Lines and verifies deletion by ID. Writes beyond
+  monitoring require explicit opt-in.
+- Add an [upgrade guide](docs/guides/upgrading.md) for v0.6.4 users.
+  Compatibility checks now cover ephemeral resources, actions, sensitive
+  attributes and storage registration migration to write-only keys.
+- Add six [deployment review examples](README.md#deployment-reviews)
+  for tenant approvals, credential rotation, privileged access, VM
+  exposure, recovery objectives and combined production readiness.
 - Warn when the price of a new catalog order is unknown. Set
   `require_verified_catalog_price = true` to block purchases through all
   ten order resources while verified quotes are unavailable. Existing

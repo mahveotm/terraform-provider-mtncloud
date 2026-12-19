@@ -140,6 +140,7 @@ receipt was visible to confirm its ownership or maintenance contract.
 | Local lifecycle | `make test` | Terraform operations against a simulated API |
 | Compatibility | `make compatibility` | Schema comparison and a state upgrade from a stable tag |
 | Focused live acceptance | `make acceptance` | Read-only catalog checks and one disposable monitoring group |
+| Selected live suites | `make acceptance-full` or `make acceptance-<suite>` | Compute, monitoring, security, automation and networking with JSON Lines results and deletion checks |
 | Broader live acceptance | `make testacc` | Opt-in Terraform tests against the real API |
 
 See [local testing](contributing/testing.md) for CI coverage and
