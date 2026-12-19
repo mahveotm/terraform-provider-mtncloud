@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant users with `mtncloud_access_review`.
 - Reconcile visible MTN activity with approved event IDs using
   `mtncloud_privileged_activity`. MTN does not report historical privileges.
+- Pass user passwords, SSH private keys and passphrases, task passwords
+  and storage registration keys through versioned write-only arguments
+  with Terraform 1.11+. Use ephemeral inputs to keep values out of saved
+  plans. Increase each configured version on updates. Changing a key
+  pair version replaces the key pair.
+- Inspect assigned backup sources with `mtncloud_backup_job.backup_ids`.
+  Scheduled jobs with no assigned sources now produce a warning.
+
+### Fixed
+
+- Keep returned storage access keys out of imported and write-only state.
+  Protect historical state and rotate credentials when migrating.
+- Serialize snapshot operations per VM and check for outstanding restores
+  before creation. Report unsupported snapshot types and missing eligible
+  block storage servers.
+- Retain managed firewall rules during empty or console-only inventory
+  refreshes. Report conflicting settings when MTN synchronizes a rule.
+- Preserve HTTP 429 on HTML gateway responses so status pollers can wait
+  without replaying a provisioning request.
 
 ## [0.6.4] - 2026-12-19
 
