@@ -42,6 +42,7 @@ type Config struct {
 }
 
 type Client struct {
+	mos                 *mosCache
 	recovery            *recoveryGuard
 	powerGate           chan struct{}
 	lbTaskID            *atomic.Int64
@@ -85,6 +86,7 @@ func New(config Config) (*Client, error) {
 	}
 
 	return &Client{
+		mos:                 &mosCache{gate: make(chan struct{}, 1)},
 		recovery:            &recoveryGuard{pending: map[int64]bool{}},
 		powerGate:           make(chan struct{}, 1),
 		lbTaskID:            new(atomic.Int64),
