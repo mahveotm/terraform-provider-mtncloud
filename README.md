@@ -43,7 +43,7 @@ and network ranges.
 ### Existing infrastructure and private services
 
 - Start with the [adoption guide](docs/guides/adoption.md) and
-  [lifecycle matrix](docs/guides/support.md). See [live verification](ACCEPTANCE.md)
+  [lifecycle matrix](docs/guides/support.md). See [acceptance testing](contributing/acceptance-testing.md)
   for the opt-in monitoring and catalog checks.
 
 - [Manage selected settings on an existing VM](docs/resources/instance_settings.md)
@@ -260,6 +260,9 @@ An unrecognized value raises a decoding error. If MTN explicitly reports
 failure, Terraform reports the refusal even when the HTTP status is 200.
 
 ## Local Development
+
+Start with the [contributor guide](CONTRIBUTING.md) for setup, local checks,
+live testing and release instructions.
 
 Building from source requires Go 1.26.12 or later. Run `make examples`
 with Terraform installed to validate the standalone examples against
