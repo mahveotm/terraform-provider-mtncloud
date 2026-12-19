@@ -26,6 +26,20 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 - [Read an existing Cypher secret for one operation](docs/ephemeral-resources/cypher_secret.md)
   and pass it to a [write-only credential](docs/resources/credential.md) using Terraform 1.11+.
 
+### Security reviews
+
+- [Review VM exposure](docs/data-sources/instance_exposure.md) against allowed
+  ingress, egress and public IP policy, including the project default group.
+- [Check separation of duties](docs/data-sources/access_review.md) across
+  visible users and compare them with an independent roster.
+- [Reconcile activity with external approvals](docs/data-sources/privileged_activity.md)
+  over a closed time window. MTN does not report historical actor privileges.
+
+Each example uses a Terraform postcondition to block promotion when evidence
+is incomplete or a policy check fails. The reviews leave infrastructure
+unchanged. Restrict access to plans and state containing IDs, permissions
+and network ranges.
+
 ### Existing infrastructure and private services
 
 - Start with the [adoption guide](docs/guides/adoption.md) and

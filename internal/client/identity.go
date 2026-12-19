@@ -42,7 +42,7 @@ func (cfg *Config) validateIdentity(baseURL string) error {
 }
 
 func (c *Client) guarded() bool {
-	return c.expectedTenantID != 0 || c.allowedPrincipalIDs != nil
+	return c.expectedTenantID != 0 || c.allowedPrincipalIDs != nil || c.session.reviewPrincipal != nil
 }
 
 // VerifyIdentity checks the initial credential during provider configuration.
@@ -125,6 +125,41 @@ func (c *Client) checkIdentity(ctx context.Context) error {
 	if c.session.tenantID != 0 && tenantID != c.session.tenantID {
 		return fmt.Errorf("MTN Cloud tenant changed during authentication renewal")
 	}
+	if principal := c.session.reviewPrincipal; principal != nil {
+		if *principal != 0 && *principal != result.User.ID {
+			return fmt.Errorf("MTN Cloud principal changed during review")
+		}
+		*principal = result.User.ID
+	}
 	c.session.tenantID = tenantID
 	return nil
+}
+
+// Limit a review to one tenant without changing the provider's shared
+// authentication policy. A renewed token must pass the same check on every page.
+func (c *Client) reviewTenant(ctx context.Context, tenantID int64) (*Client, error) {
+	if tenantID <= 0 || c.expectedTenantID != 0 && tenantID != c.expectedTenantID {
+		return nil, fmt.Errorf("review tenant conflicts with the provider tenant")
+	}
+	return c.reviewSession(ctx, tenantID)
+}
+
+// Exposure can use the caller's own tenant when no tenant was specified.
+func (c *Client) reviewSession(ctx context.Context, tenantID int64) (*Client, error) {
+	transport, ok := c.httpClient.Transport.(*http.Transport)
+	if _, err := placementOrigin(c.baseURL); err != nil || !ok || transport.TLSClientConfig != nil && transport.TLSClientConfig.InsecureSkipVerify {
+		return nil, fmt.Errorf("tenant reviews require a verified HTTPS console")
+	}
+	token, err := c.accessToken(ctx, "")
+	if err != nil {
+		return nil, fmt.Errorf("cannot authenticate tenant review")
+	}
+	scoped := *c
+	scoped.expectedTenantID = tenantID
+	scoped.session = &authSession{gate: make(chan struct{}, 1), token: token, reviewPrincipal: new(int64)}
+	if err := scoped.VerifyIdentity(ctx); err != nil {
+		return nil, err
+	}
+	scoped.expectedTenantID = scoped.session.tenantID
+	return &scoped, nil
 }

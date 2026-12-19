@@ -17,6 +17,37 @@ acceptance manually first. Set repository variable `MTN_LIVE_ENABLED` to
 `true` to opt into Tuesday runs at 04:17 UTC. Runs are serialized. The Go
 test has a twelve-minute deadline and the workflow has twenty minutes.
 
+## Security review acceptance
+
+On 2026-12-19, a local provider build ran the three read-only data sources
+against MTN Cloud with Terraform 1.14. The combined data-only apply and
+repeat plan produced stable results for a fixed activity window.
+
+- `mtncloud_instance_exposure` reviewed a disposable G1S1 VM with one
+  private NIC. MTN exposed its default group before provisioning finished,
+  so the review flags an unsettled VM. Once running, all 12 rule IDs
+  matched the API. A restrictive policy flagged ten permits, including
+  IPv4 and IPv6 egress to all addresses. Adding those two flows to the
+  review allowlist reduced the count to eight without changing any rules.
+  Two peer references stayed unresolved. The strict postcondition and
+  a separate wrong-project check both blocked planning.
+  After destroy, Terraform tracked no managed resources. MTN returned
+  HTTP 404 for the VM, private network and root disk, and all three IDs
+  were absent from inventory. A lookup and a refresh of the deleted VM
+  failed, leaving the previous local review state unchanged.
+- `mtncloud_access_review` detected a deliberately selected pair of existing
+  grants. It flagged a missing roster entry and rejected a wrong tenant.
+  The test changed no role or user assignments.
+- `mtncloud_privileged_activity` matched 19 events from four independent API
+  pages by ID, timestamp, actor and outcome. MTN returned compact time
+  offsets and a decreasing remaining count. Events without object evidence
+  kept the review incomplete. Changing approvals updated the reconciliation
+  lists and preserved the digest.
+
+These observations cover the tested principal's visible configuration and
+events. They cannot establish packet reachability, audit retention or the
+privileges held by an actor when an event occurred.
+
 ## Tenant, placement and credential acceptance
 
 The following checks ran separately from `make acceptance` on 2026-12-18

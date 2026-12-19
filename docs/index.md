@@ -121,6 +121,25 @@ The manifest tenant must match any explicit tenant ID.
   cannot detect objects hidden from the principal or prove where data, backups,
   replicas or logs reside. Confirm physical locations with the service operator.
 
+## Read-only security reviews
+
+Use verified HTTPS and a principal scoped to the intended tenant. Each review
+checks the authenticated account and keeps the same principal across token
+renewals. Use Terraform postconditions to require `complete` **and** no findings.
+Protect state and plans containing identifiers, network ranges and grants.
+
+- `mtncloud_instance_exposure` checks all visible attached groups, including the
+  project default, against separate ingress and egress allowlists. An unresolved
+  group reference or an empty rule list prevents a complete result. Test actual
+  network reachability separately.
+- `mtncloud_access_review` checks visible users for incompatible assignments and
+  exact combinations of effective feature grants. Supply `expected_user_ids`
+  from an independent roster to detect hidden or missing users.
+- `mtncloud_privileged_activity` compares visible events in a closed interval
+  with external approvals. Use smaller windows if the review reaches 1,000
+  events or the 20-page limit. The feed does not establish the tenant of each
+  event or the actor's privileges at the time.
+
 ## Credentials without persisted secret values
 
 With Terraform 1.11+, pass an ephemeral `mtncloud_cypher_secret` value directly
