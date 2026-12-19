@@ -22,6 +22,12 @@ func instanceFixture(t *testing.T, status string) (func(string, string, string, 
 	}
 	var mu sync.Mutex
 	var vmGone, vmConfirmed, networkGone, networkConfirmed bool
+	var registrationCreated, registrationRotated bool
+	t.Cleanup(func() {
+		if registrationCreated && !registrationRotated {
+			t.Error("storage migration did not update the registration")
+		}
+	})
 	var networkVisible bool
 	var denyConfirmation bool
 	publicIP := ""
@@ -34,6 +40,28 @@ func instanceFixture(t *testing.T, status string) (func(string, string, string, 
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
+		case "POST /api/storage-buckets", "GET /api/storage-buckets/42", "PUT /api/storage-buckets/42":
+			var body struct {
+				StorageBucket struct {
+					Config struct{ AccessKey, SecretKey string }
+				}
+			}
+			if r.Method != http.MethodGet {
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				key := "fixture"
+				if r.Method == http.MethodPut {
+					key = "rotation"
+					registrationRotated = true
+				} else {
+					registrationCreated = true
+				}
+				if body.StorageBucket.Config.AccessKey != key+"-access" || body.StorageBucket.Config.SecretKey != key+"-secret" {
+					t.Error("unexpected registration keys")
+				}
+			}
+			fmt.Fprint(w, `{"storageBucket":{"id":42,"name":"existing","bucketName":"archive","config":{"accessKey":"fixture-access","endpoint":"https://storage.example.invalid"}}}`)
 		case "GET /api/groups":
 			fmt.Fprint(w, `{"meta":{"total":1},"groups":[{"id":1,"name":"site","cloudIds":[2]}]}`)
 		case "GET /api/instance-types":
