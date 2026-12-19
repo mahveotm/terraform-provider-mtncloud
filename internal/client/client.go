@@ -87,7 +87,7 @@ func New(config Config) (*Client, error) {
 
 	return &Client{
 		mos:                 &mosCache{gate: make(chan struct{}, 1)},
-		recovery:            &recoveryGuard{pending: map[int64]bool{}},
+		recovery:            &recoveryGuard{},
 		powerGate:           make(chan struct{}, 1),
 		lbTaskID:            new(atomic.Int64),
 		lbWrites:            make(chan struct{}, 1),

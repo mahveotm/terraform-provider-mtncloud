@@ -92,15 +92,24 @@ func (c *Client) Snapshots(ctx context.Context, vm int64) ([]InstanceSnapshot, e
 	return rows, nil
 }
 
-type recoveryGuard struct {
+// Each VM serializes snapshot and rollback operations independently.
+// The lock and submission marker are shared by all copies of a client.
+type recoveryGuard struct{ instances sync.Map }
+
+type instanceRecovery struct {
 	sync.Mutex
-	pending map[int64]bool
+	pending bool
+}
+
+func (g *recoveryGuard) instance(vm int64) *instanceRecovery {
+	entry, _ := g.instances.LoadOrStore(vm, &instanceRecovery{})
+	return entry.(*instanceRecovery)
 }
 
 // MTN can acknowledge a rollback before it appears in inventory. Keep the
 // VM protected for this client even when the submission result is ambiguous.
-func (c *Client) recoveryIdle(ctx context.Context, vm int64) error {
-	if c.recovery.pending[vm] {
+func (g *instanceRecovery) idle(ctx context.Context, c *Client, vm int64) error {
+	if g.pending {
 		return fmt.Errorf("recovery already requested, verify completion in MTN")
 	}
 	type restore struct {
@@ -141,6 +150,12 @@ func (c *Client) Snapshot(ctx context.Context, vm, id int64) (*InstanceSnapshot,
 func (c *Client) CreateSnapshot(ctx context.Context, vm int64, name, marker string) (*InstanceSnapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
+	guard := c.recovery.instance(vm)
+	guard.Lock()
+	defer guard.Unlock()
+	if err := guard.idle(ctx, c, vm); err != nil {
+		return nil, err
+	}
 	inst, e := c.GetInstance(ctx, vm)
 	if e != nil || inst.ID != vm || len(inst.Containers) != 1 || inst.multipleServers || (inst.Status != "running" && inst.Status != "stopped") {
 		return nil, fmt.Errorf("a stable single-workload instance is required")
@@ -158,6 +173,9 @@ func (c *Client) CreateSnapshot(ctx context.Context, vm int64, name, marker stri
 	}
 	var r struct{ Success bool }
 	if e = c.put(ctx, fmt.Sprintf("/instances/%d/snapshot", vm), map[string]any{"snapshot": map[string]any{"name": name, "description": marker}}, &r); e != nil || !r.Success {
+		if refusal, ok := e.(*APIError); ok && refusal.StatusCode == 400 && refusal.Body["msg"] == "Instance type does not support snapshots" {
+			return nil, fmt.Errorf("MTN does not support snapshots for the instance type of VM %d. Verify a supported backup method before relying on recovery", vm)
+		}
 		return nil, fmt.Errorf("snapshot request unconfirmed, check instance %d for %s before retrying", vm, marker)
 	}
 	var saved *InstanceSnapshot
@@ -194,9 +212,10 @@ func (c *Client) CreateSnapshot(ctx context.Context, vm int64, name, marker stri
 }
 
 func (c *Client) DeleteSnapshot(ctx context.Context, vm int64, want InstanceSnapshot) error {
-	c.recovery.Lock()
-	defer c.recovery.Unlock()
-	if err := c.recoveryIdle(ctx, vm); err != nil {
+	guard := c.recovery.instance(vm)
+	guard.Lock()
+	defer guard.Unlock()
+	if err := guard.idle(ctx, c, vm); err != nil {
 		return err
 	}
 
@@ -208,7 +227,9 @@ func (c *Client) DeleteSnapshot(ctx context.Context, vm int64, want InstanceSnap
 	if e != nil || (inst.Status != "running" && inst.Status != "stopped") {
 		return fmt.Errorf("cannot confirm stable instance before snapshot removal")
 	}
-	if x.Status != "complete" && x.Status != "available" && x.Status != "failed" && x.Status != "error" {
+	switch strings.ToLower(x.Status) {
+	case "complete", "available", "failed", "error":
+	default:
 		return fmt.Errorf("snapshot not settled")
 	}
 	if x.Name != want.Name || x.Description != want.Description {
@@ -236,9 +257,10 @@ func (c *Client) RevertSnapshot(ctx context.Context, vm, id int64, name string) 
 	if c.PlacementEnforced() {
 		return fmt.Errorf("placement policy blocks snapshot restore because the destination cannot be verified")
 	}
-	c.recovery.Lock()
-	defer c.recovery.Unlock()
-	if err := c.recoveryIdle(ctx, vm); err != nil {
+	guard := c.recovery.instance(vm)
+	guard.Lock()
+	defer guard.Unlock()
+	if err := guard.idle(ctx, c, vm); err != nil {
 		return err
 	}
 
@@ -247,11 +269,11 @@ func (c *Client) RevertSnapshot(ctx context.Context, vm, id int64, name string) 
 		return fmt.Errorf("stop the single-workload instance before recovery")
 	}
 	x, e := c.Snapshot(ctx, vm, id)
-	if e != nil || x == nil || x.Name != name || (x.Status != "complete" && x.Status != "available") {
+	if e != nil || x == nil || x.Name != name || (!strings.EqualFold(x.Status, "complete") && !strings.EqualFold(x.Status, "available")) {
 		return fmt.Errorf("completed snapshot identity not confirmed on this instance")
 	}
 	var r struct{ Success bool }
-	c.recovery.pending[vm] = true
+	guard.pending = true
 	if e = c.put(ctx, fmt.Sprintf("/instances/%d/revert-snapshot/%d", vm, id), nil, &r); e != nil || !r.Success {
 		return fmt.Errorf("restore submission unconfirmed, inspect MTN activity before retrying")
 	}
