@@ -447,18 +447,23 @@ func (c *Client) DeleteCloudRule(ctx context.Context, sg int64, id, external str
 
 // SyncedCloudRule resolves a short ID only after MTN exposes the tagged rule.
 // The native rules collection can stay empty long after traffic is flowing.
-func (g *SecurityGroup) SyncedCloudRule(id, external string, expected SecurityGroupRuleInput) (uuid string, removed bool) {
+func (g *SecurityGroup) SyncedCloudRule(id, external string, expected SecurityGroupRuleInput) (uuid string, removed bool, err error) {
 	if cloudUUID.MatchString(external) {
+		// An empty or console-only inventory is not evidence of cloud deletion.
+		hasCloudRules := false
 		for _, rule := range g.Rules {
+			if cloudUUID.MatchString(rule.ExternalID) {
+				hasCloudRules = true
+			}
 			if rule.ExternalID == external {
-				return external, false
+				return external, false, rule.checkCloudSettings(expected)
 			}
 		}
-		return "", g.CloudGroupID() != "" && g.Rules != nil
+		return "", g.CloudGroupID() != "" && hasCloudRules, nil
 	}
 	parts := cloudIdentity.FindStringSubmatch(id)
 	if len(external) != 8 || parts == nil {
-		return "", false
+		return "", false, nil
 	}
 	tag := fmt.Sprintf("tf-%d-%s", g.ID, parts[2])
 	for _, rule := range g.Rules {
@@ -468,15 +473,63 @@ func (g *SecurityGroup) SyncedCloudRule(id, external string, expected SecurityGr
 		// Native sync often omits the description. Accept a unique prefix only
 		// with matching CIDR, direction, protocol and service port in that case.
 		if uuid != "" {
-			return "", false
+			return "", false, nil
 		}
 		if rule.Name == tag || strings.HasPrefix(rule.Name, tag+" ") || (rule.Name == "" && rule.matchesCloudCIDR(expected)) {
+			if err := rule.checkCloudSettings(expected); err != nil {
+				return "", false, err
+			}
 			uuid = rule.ExternalID
 		} else {
-			return "", false
+			return "", false, nil
 		}
 	}
-	return uuid, false
+	return uuid, false, nil
+}
+
+// MTN can omit fields during synchronization. Only report explicit conflicts.
+func (rule SecurityGroupRule) checkCloudSettings(expected SecurityGroupRuleInput) error {
+	if rule.Direction != "" && rule.Direction != expected.Direction ||
+		rule.Policy != "" && rule.Policy != expected.Policy ||
+		rule.Enabled != nil && !bool(*rule.Enabled) {
+		return fmt.Errorf("synchronized direction, policy or enabled status differs from the managed rule")
+	}
+	protocol := strings.ToLower(rule.Protocol)
+	if protocol == "icmpv6" && expected.Ethertype == "IPv6" {
+		protocol = "icmp"
+	}
+	if protocol != "" && protocol != expected.Protocol {
+		return fmt.Errorf("synchronized protocol differs from the managed rule")
+	}
+	if expected.DestinationPortRange != "" {
+		service := rule.DestinationPortRange
+		if service == "" {
+			service = rule.PortRange
+		}
+		if service != "" && service != expected.DestinationPortRange {
+			return fmt.Errorf("synchronized service port differs from the managed rule")
+		}
+	}
+	kind, remote := expected.remote()
+	observedKind, observed := rule.SourceType, rule.Source
+	if expected.Direction == "egress" {
+		observedKind, observed = rule.DestinationType, rule.Destination
+	}
+	if observedKind != "" && observedKind != kind {
+		return fmt.Errorf("synchronized remote type differs from the managed rule")
+	}
+	switch kind {
+	case "cidr":
+		if prefix, err := netip.ParsePrefix(observed); err == nil && prefix.Masked().String() != remote {
+			return fmt.Errorf("synchronized remote CIDR differs from the managed rule")
+		}
+	case "group":
+		// The native API sometimes returns a display name instead of the cloud ID.
+		if cloudUUID.MatchString(observed) && observed != remote {
+			return fmt.Errorf("synchronized remote group differs from the managed rule")
+		}
+	}
+	return nil
 }
 
 func (rule SecurityGroupRule) matchesCloudCIDR(expected SecurityGroupRuleInput) bool {

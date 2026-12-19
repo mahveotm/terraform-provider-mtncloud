@@ -172,7 +172,7 @@ func TestErrorMappingIncludesStatusCode(t *testing.T) {
 }
 
 func TestGatewayPageCannotConfirmMutationOrDeletion(t *testing.T) {
-	for _, status := range []int{http.StatusBadGateway, http.StatusOK, http.StatusNotFound} {
+	for _, status := range []int{http.StatusBadGateway, http.StatusOK, http.StatusNotFound, http.StatusTooManyRequests} {
 		w := httptest.NewRecorder()
 		w.WriteHeader(status)
 		_, _ = w.WriteString("  <!DOCTYPE html><title>reflected-value</title>")
@@ -181,6 +181,11 @@ func TestGatewayPageCannotConfirmMutationOrDeletion(t *testing.T) {
 		_ = resp.Body.Close()
 		if err == nil || IsNotFound(err) || strings.Contains(err.Error(), "reflected-value") {
 			t.Fatalf("unexpected gateway result for HTTP %d: %v", status, err)
+		}
+		if status == http.StatusTooManyRequests {
+			if api, ok := err.(*APIError); !ok || api.StatusCode != status {
+				t.Fatalf("pollers cannot recognize throttling: %v", err)
+			}
 		}
 	}
 }
