@@ -144,7 +144,7 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 	known := true
 	for key, v := range after {
 		switch key {
-		case "cluster_id", "app_id", "instance_ids", "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
+		case "cluster_id", "cluster_uuid", "initial_node_roles", "app_id", "instance_ids", "id", "catalog_item_id", "order_status", "execution_status", "provisioning_status", "instance_id", "creation_execution_id", "creation_instance_id", "delete_instance_id", "allow_forget":
 			continue
 		}
 		if !v.IsFullyKnown() {
@@ -246,6 +246,8 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	if k, ok := model.(*kubeModel); ok {
 		k.Cluster = types.Int64Null()
+		k.UUID = types.StringNull()
+		k.Roles = types.MapNull(types.StringType)
 	}
 	m.Product = types.Int64Value(order.ProductID)
 	m.Status, m.Execution = types.StringNull(), types.StringNull()
@@ -267,14 +269,18 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	if d.HasError() {
 		return
 	}
-	if _, ok := model.(*kubeModel); ok {
-		item, e := r.client.WaitForCatalogExecution(ctx, id)
+	if k, ok := model.(*kubeModel); ok {
+		item, result, err := r.client.WaitForKubernetes(ctx, id, k.expectation(r.defaults.Group, nil))
 		if item != nil && r.observe(m, item, d) {
-			r.verify(ctx, model, item, d)
+			k.recordDelivery(context.WithoutCancel(ctx), result, d)
 			d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
 		}
-		if e != nil {
-			opError(d, "Confirm", r.label, e)
+		if err != nil {
+			if result.Status == "unverified" && item != nil && result.ClusterID > 0 {
+				d.AddWarning("Check Kubernetes delivery", err.Error())
+			} else {
+				opError(d, "Confirm", r.label, err)
+			}
 		}
 		return
 	}
@@ -338,9 +344,15 @@ func (r *vmOrderResource) observe(m *CatalogOrderModel, item *client.CatalogOrde
 // A no-change plan describes Terraform state, not service health.
 func (r *vmOrderResource) verify(ctx context.Context, model vmOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) {
 	if k, ok := model.(*kubeModel); ok {
-		id, status, e := r.client.KubernetesStatus(ctx, item, k.Cluster.ValueInt64(), k.Name.ValueString(), k.Masters.ValueInt64(), k.Workers.ValueInt64())
-		k.Cluster = int64ValueOrNull(id)
-		k.Provisioning = types.StringValue(status)
+		var roles map[string]string
+		if !k.Roles.IsNull() {
+			d.Append(k.Roles.ElementsAs(ctx, &roles, false)...)
+			if d.HasError() {
+				return
+			}
+		}
+		delivery, e := r.client.VerifyKubernetes(ctx, k.expectation(r.defaults.Group, roles), item)
+		k.recordDelivery(ctx, delivery, d)
 		if e != nil {
 			d.AddWarning("Check Kubernetes delivery", e.Error())
 		}
@@ -430,7 +442,8 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	if k, ok := model.(*kubeModel); ok {
-		k.Cluster = old.(*kubeModel).Cluster
+		prior := old.(*kubeModel)
+		k.Cluster, k.UUID, k.Roles = prior.Cluster, prior.UUID, prior.Roles
 	}
 	m, prior := model.base(), old.base()
 	m.ID, m.Product, m.Status, m.Execution = prior.ID, prior.Product, prior.Status, prior.Execution

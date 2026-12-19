@@ -113,6 +113,25 @@ referenced by an application workflow is ineligible for standalone removal.
 Application discovery is read-only. Any future managed lifecycle must
 independently establish which members were created by the order.
 
+## Kubernetes catalog evidence
+
+The self-managed workflow (`K8S`) and MTN Container Engine (`mks`) have
+different form contracts. Keep the receipt, execution ID, cluster ID,
+cluster UUID and compute server IDs distinct. Self-managed delivery needs
+a structured process link, matching cluster site and cloud and individual
+server placement evidence. Missing server permissions leave placement
+unverified. A worker delta within reported autoscaler bounds cannot prove
+the cause of a change. Never infer ownership of a node from its name.
+
+The December 2026 read-only investigation found three `mks` layout values
+(`single`, `ha3`, `ha5`). Each requires workers, including single-master
+mode. Discover versions through `k8s_version` and submit the option value
+when implementing ordering. A displayed version can omit the package suffix.
+Resolve `plan` and `worker_plan` through the catalog. The same plan names
+can have different compute API IDs. Do not reuse the self-managed CNI,
+virtual IP or master field mapping. No delivered managed cluster or
+receipt was visible to confirm its ownership or maintenance contract.
+
 ## Testing pyramid
 
 | Layer | Where | Runs | Asserts |

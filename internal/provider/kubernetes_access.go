@@ -141,7 +141,7 @@ func (*kubeChange) Metadata(_ context.Context, q action.MetadataRequest, o *acti
 	o.TypeName = q.ProviderTypeName + "_kubernetes_change"
 }
 func (*kubeChange) Schema(_ context.Context, _ action.SchemaRequest, o *action.SchemaResponse) {
-	o.Schema = as.Schema{Description: "Submit a version upgrade or configure one worker autoscaler group. Review costs, workload disruption and backup readiness first.", Attributes: map[string]as.Attribute{
+	o.Schema = as.Schema{Description: "Request a version upgrade or configure one worker autoscaler group. Wait up to 30 minutes for MTN to report the desired configuration on a healthy cluster. Review costs, workload disruption and backup readiness first.", Attributes: map[string]as.Attribute{
 		"cluster_id": as.Int64Attribute{Required: true, Description: "Cluster ID."}, "cluster_uuid": as.StringAttribute{Required: true, Description: "Expected UUID."}, "current_version": as.StringAttribute{Required: true, Description: "Expected service version."},
 		"update_id": as.Int64Attribute{Optional: true, Description: "Offered upgrade ID."}, "target_version": as.StringAttribute{Optional: true, Description: "Exact version for that upgrade."},
 		"worker_group": as.StringAttribute{Optional: true, Description: "Single autoscaler group."}, "min_workers": as.Int64Attribute{Optional: true, Description: "Positive minimum."}, "max_workers": as.Int64Attribute{Optional: true, Description: "Maximum worker count."},
@@ -186,5 +186,5 @@ func (r *kubeChange) Invoke(ctx context.Context, q action.InvokeRequest, o *acti
 		opError(&o.Diagnostics, "Change", "cluster", e)
 		return
 	}
-	o.Diagnostics.AddWarning("Request acknowledged", "Check cluster activity and workload health in MTN before proceeding.")
+
 }
