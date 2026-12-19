@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   layout, version and worker options. Ordering remains limited to the
   self-managed Kubernetes product (`K8S`).
 
+- Check a VM's recovery objectives with `mtncloud_recovery_readiness`.
+  Verify signed external recovery points and restore drills against live
+  VM and disk inventory. This opt-in review makes no changes to VM deletion.
 - Review a VM's visible addresses, firewall and security group rules with
   `mtncloud_instance_exposure`. Include the project default in flow checks.
 - Detect conflicting roles and effective feature grants across visible

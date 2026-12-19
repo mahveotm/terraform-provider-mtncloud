@@ -58,6 +58,9 @@ and network ranges.
 
 ### Backup and storage
 
+- [Check recovery readiness](docs/data-sources/recovery_readiness.md) for a VM
+  using [signed backup and drill records](docs/guides/snapshot-recovery.md#verify-recovery-readiness).
+  Require `ready` before promoting a change.
 - [Schedule backups and recover a stopped VM](docs/guides/snapshot-recovery.md).
   Assign sources separately. The explicit restore action requires Terraform 1.14+.
 - [Manage independent block storage](docs/guides/block-storage.md) on eligible
