@@ -386,6 +386,7 @@ func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewCatalogOrdersDataSource,
 		NewCatalogOrderDataSource,
 		NewAppsDataSource,
+		NewDatabaseServiceDataSource,
 		NewAppDataSource,
 		NewProjectDataSource,
 		NewProjectsDataSource,
