@@ -405,7 +405,12 @@ func (c *Client) ResizeInstance(ctx context.Context, id, planID int64) error {
 }
 
 func (c *Client) DeleteInstance(ctx context.Context, id int64) error {
-	return c.delete(ctx, fmt.Sprintf("/instances/%d", id), map[string]string{"force": "on"})
+	return c.deleteInstance(ctx, id, nil)
+}
+
+func (c *Client) deleteInstance(ctx context.Context, id int64, beforeDelete func() error) error {
+	var out map[string]any
+	return c.doChecked(ctx, http.MethodDelete, fmt.Sprintf("/instances/%d", id), map[string]string{"force": "on"}, nil, &out, beforeDelete)
 }
 
 func (c *Client) WaitForInstanceStatus(ctx context.Context, id int64, target string, interval time.Duration) (*Instance, error) {

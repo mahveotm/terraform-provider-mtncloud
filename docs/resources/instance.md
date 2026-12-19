@@ -106,6 +106,59 @@ Reading the instance and its managed security group membership still requires
 permission. A timeout includes the last observed status. Review the activity in
 MTN Cloud and the next Terraform plan before retrying.
 
+## Recovery protection
+
+Add this optional block inside `mtncloud_instance` to require a verified
+recovery point and restore drill before Terraform can delete the VM,
+including the old VM during replacement. Existing VMs and imports have no
+protection until the block has been applied. Apply it separately before
+planning a replacement.
+
+```hcl
+recovery_protection {
+  backup_id           = 42
+  max_rpo_minutes     = 15
+  max_rto_minutes     = 60
+  max_drill_age_days  = 90
+  evidence_public_key = var.verifier_public_key
+  backup_record_file  = "/run/evidence/backup.jws"
+  drill_record_file   = "/run/evidence/drill.jws"
+}
+```
+
+1. Pin a trusted Ed25519 public key and an external backup series.
+   Keep the signing key outside Terraform. Use a verifier that tests the
+   workload and covers the VM's actual disks. A synthetic test ledger
+   cannot establish recovery of a production database.
+2. For each destructive run, generate a fresh unpredictable challenge
+   in trusted CI, for example with `openssl rand -hex 16`. Give it to
+   the verifier as `review_id`. Set `MTN_CLOUD_RECOVERY_REVIEW_ID` to
+   that same value for plan and apply. Never derive it from the receipts.
+   Use 16 to 128 ASCII letters, digits, underscores or hyphens.
+3. Provide the [signed records](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/guides/snapshot-recovery.md#record-format)
+   at the saved paths on both runners. Use verified HTTPS and a role that
+   can read the VM, its disk inventory and outstanding restores. An unknown
+   restore status, invalid evidence or missed objective blocks deletion.
+
+Terraform saves the policy, public key and paths in VM state. Removing
+the whole resource from configuration still invokes the saved policy.
+Editing or removing just the block requires successful verification under
+the **previous** policy. Keep the old key and evidence source available
+through that change. Protect state, CI configuration and verifier access.
+
+The provider checks destroy plans and replacements it can identify, then
+checks again immediately before each DELETE attempt, including saved plans
+and retries. Terraform can initiate a replacement itself, for example
+with `-replace` or taint. The provider may first see that deletion during
+apply. With `create_before_destroy`, the new VM may already exist when
+the old VM's deletion is blocked. A missing VM or removal already underway
+requires no new delete request.
+
+This guard covers Terraform deletion of this resource only. It cannot stop
+console operations, automatic expiry, state removal or another resource
+that owns the same VM. A failed or incomplete VM can also fail the review.
+Investigate it in MTN Cloud. There is no force override in this block.
+
 ## Confirming deletion
 
 Terraform waits for MTN to return HTTP 404 for the instance before releasing
@@ -194,6 +247,7 @@ server in the console and refresh the instance before retrying.
 - `network_id` (Number) Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.
 - `os_external_network_id` (String) ID of the external (OpenStack) network to attach. Changing it forces a new instance.
 - `power_state` (String) Desired power state (running, stopped or suspended). Omit to leave power unmanaged. Requires wait_for_ready.
+- `recovery_protection` (Block List) Require signed recovery evidence before Terraform deletes or replaces this VM. Set MTN_CLOUD_RECOVERY_REVIEW_ID independently for the destructive run. Changing or removing this block requires a separate apply under the saved policy. (see [below for nested schema](#nestedblock--recovery_protection))
 - `resource_pool` (String) Resource pool name/code. Defaults to the provider's `resource_pool`; if neither is set and the group has exactly one pool, that pool is used. Changing it forces a new instance.
 - `security_group` (String) Primary security group name. Defaults to `default`.
 - `security_groups` (List of String) Additional security group names to attach to the instance.
@@ -227,6 +281,20 @@ Required:
 
 - `name` (String) Unique data disk name other than root.
 - `size_gb` (Number) Disk size in GiB.
+
+
+<a id="nestedblock--recovery_protection"></a>
+### Nested Schema for `recovery_protection`
+
+Required:
+
+- `backup_id` (Number) Stable ID of the external backup series for this VM.
+- `backup_record_file` (String) Path to the signed backup record on the Terraform runner.
+- `drill_record_file` (String) Path to the signed drill record on the Terraform runner.
+- `evidence_public_key` (String) Independently pinned Ed25519 public key, encoded as unpadded base64url.
+- `max_drill_age_days` (Number) Maximum age of the successful restore drill in days.
+- `max_rpo_minutes` (Number) Maximum backup age and observed data loss in minutes.
+- `max_rto_minutes` (Number) Maximum observed restore time in minutes.
 
 
 <a id="nestedblock--timeouts"></a>

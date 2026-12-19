@@ -262,9 +262,13 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 	return c.doChecked(ctx, method, path, query, payload, out, nil)
 }
 
-// check is the typed destination check for writes that add new placements.
-// Run it inside the retry loop, never just when constructing a payload.
+// Run destination and deletion checks inside the retry loop. Deletion
+// protection is independent of placement and runs after placement reads.
 func (c *Client) doChecked(ctx context.Context, method, path string, query map[string]string, payload, out any, check func() error) error {
+	var beforeDelete func() error
+	if method == http.MethodDelete {
+		beforeDelete, check = check, nil
+	}
 	token, err := c.accessToken(ctx, "")
 	if err != nil {
 		// A 404 from the token endpoint cannot confirm a missing resource.
@@ -308,6 +312,13 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 			if err := c.checkPlacementWrite(ctx, method, path, check); err != nil {
 				return err
 			}
+		}
+		if beforeDelete != nil {
+			if err := beforeDelete(); err != nil {
+				return err
+			}
+		}
+		if beforeDelete != nil || c.placementPolicy != nil && method != http.MethodGet {
 			token, err = c.accessToken(ctx, "")
 			if err != nil {
 				return fmt.Errorf("verify MTN Cloud session: %w", err)

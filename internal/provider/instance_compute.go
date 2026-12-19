@@ -24,10 +24,19 @@ type volumeModel struct {
 // Reject unsafe edits before issuing any calls. A resize with an incomplete
 // volume list can discard disks, including disks added outside Terraform.
 func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	var plan, state, config instanceResourceModel
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
 	if req.Plan.Raw.IsNull() {
+		if state.protected() && !client.RemovalPending(state.Status.ValueString()) {
+			r.checkRecovery(ctx, state, &resp.Diagnostics)
+		}
 		return
 	}
-	var plan, state, config instanceResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
@@ -39,10 +48,18 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	if !config.FloatingIPPool.IsNull() && !config.OSExternalNetworkID.IsNull() {
 		resp.Diagnostics.AddError("Conflicting public address options", "Use only one of floating_ip_pool and os_external_network_id.")
 	}
-	if !req.State.Raw.IsNull() {
-		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	}
 	replace := len(resp.RequiresReplace) > 0
+	if !req.State.Raw.IsNull() && (state.protected() || plan.protected()) {
+		replace = replace || plan.replacesInstance(state)
+		changed := !plan.RecoveryProtection.Equal(state.RecoveryProtection)
+		if replace && changed {
+			resp.Diagnostics.AddError("Separate recovery protection changes", "Apply recovery_protection changes separately before replacing this instance.")
+			return
+		}
+		if state.protected() && (changed || replace && !client.RemovalPending(state.Status.ValueString())) {
+			r.checkRecovery(ctx, state, &resp.Diagnostics)
+		}
+	}
 	if !resp.Diagnostics.HasError() && r.client != nil && r.client.PlacementEnforced() {
 		create := req.State.Raw.IsNull()
 		replace = replace || (!create && plan.replacesInstance(state))

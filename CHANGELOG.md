@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add optional `recovery_protection` to `mtncloud_instance`. Verify signed
+  evidence and current recovery status before deleting or replacing a
+  protected VM. Changes to the policy must pass its previous checks.
+
 - Select compute, monitoring, security, automation and networking checks
   independently or run them together with `make acceptance-full`.
   The [acceptance runner](contributing/acceptance-testing.md) reports

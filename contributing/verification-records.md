@@ -4,6 +4,44 @@ These dated observations came from separate exercises in a test tenant.
 The [verification matrix](../docs/guides/support.md) summarizes coverage.
 The [acceptance guide](acceptance-testing.md) lists the repeatable suites.
 
+## 2026-12-19 — VM recovery protection
+
+The pre-protection provider created a disposable G1S1 VM on an isolated
+private network. The development build produced an empty upgrade plan.
+Enabling the block changed only the VM state in place. The next plan was
+empty without a challenge or receipt files. The compute acceptance suite
+confirmed placement on the selected network.
+
+The runner used a temporary Ed25519 key and synthetic backup and drill
+records scoped to the actual tenant, project, VM and disk. This exercised
+the deletion decision. The separate PostgreSQL restore exercise below
+tested application recovery.
+
+Missing or expired evidence, a missing or mismatched challenge, stale
+data, a missed restore objective, incorrect volume coverage, a failed
+application read, a same-VM drill and an altered signature blocked plans.
+Removing the resource or weakening its policy did not bypass verification.
+After saving valid plans, changing the evidence blocked destroy,
+replacement (including `-replace`) and policy removal during apply. The
+original VM and disk remained present. Checks found no token, signing key,
+challenge or raw receipts in the current state or saved plan JSON.
+
+A valid review allowed a destroy-first replacement. The new VM had a
+different ID and root disk, retained the policy and rejected the old VM's
+records. The final build planned a metadata edit without a challenge,
+blocked a saved forced replacement after withdrawal of the drill record
+and blocked a saved destroy after expiry of the backup record.
+
+Fresh records for the replacement allowed teardown. Both VM IDs, both
+disk IDs and the private network ID returned HTTP 404 and disappeared
+from inventory. The test state contained no managed resources.
+
+The live compute, monitoring, security and automation suites passed.
+The full run stopped at networking. MTN reported HTTP 400 for exhausted
+security group quota. No attempt returned a group ID or left a matching
+group in inventory. The other suites confirmed removal by ID of the
+monitoring group, disabled credential and schedule.
+
 ## 2026-12-19 — Acceptance suites, upgrades and deployment reviews
 
 All five suites passed individually and in sequence. The integrated run
