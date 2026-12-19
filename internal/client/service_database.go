@@ -43,23 +43,15 @@ func (c *Client) ManagedDatabaseOrder(ctx context.Context, in CatalogVMInput, en
 	if version == "" || (nodes != 1 && nodes != 3) || len(in.SecurityGroups) == 0 || strings.TrimSpace(password) == "" || strings.TrimSpace(user) == "" {
 		return empty, fmt.Errorf("provide mysql or postgres, a security group, administrator credentials and a node count of 1 or 3")
 	}
-	apps, err := c.ListApps(ctx)
-	if err != nil {
-		return empty, fmt.Errorf("cannot check application name availability")
+	if err := c.checkAppName(ctx, in.Name); err != nil {
+		return empty, err
 	}
-	for _, app := range apps {
-		if strings.EqualFold(app.Name, in.Name) {
-			return empty, fmt.Errorf("application name already in use")
-		}
-	}
-	order, err := c.catalogVMOrder(ctx, ManagedDBCode, version, in)
+	order, err := c.catalogVersionOrder(ctx, ManagedDBCode, catalogVersion{version, "db_engine", engine}, in, nil)
 	if err != nil {
 		return empty, err
 	}
-	v := order.Values
-	v["db_engine"] = engine
-	v["adminUsername"] = user
-	v["adminPassword"] = catalogPassword(password)
-	v["no_nodes"] = nodes
+	order.Values["adminUsername"] = user
+	order.Values["adminPassword"] = catalogPassword(password)
+	order.Values["no_nodes"] = nodes
 	return order, nil
 }

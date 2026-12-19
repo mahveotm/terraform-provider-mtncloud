@@ -23,10 +23,9 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-// VMOrderModel contains only order metadata and placement shared by the
-// standalone VM workflows. Product-specific inputs stay in their own models.
-type VMOrderModel struct {
-	Original     types.Int64  `tfsdk:"creation_instance_id"`
+// CatalogOrderModel holds the immutable receipt and shared placement inputs.
+// Only workflows with a VM verification contract expose instance identities.
+type CatalogOrderModel struct {
 	ID           types.String `tfsdk:"id"`
 	Product      types.Int64  `tfsdk:"catalog_item_id"`
 	Status       types.String `tfsdk:"order_status"`
@@ -39,18 +38,26 @@ type VMOrderModel struct {
 	Network      types.Int64  `tfsdk:"network_id"`
 	Plan         types.String `tfsdk:"plan"`
 	Disk         types.Int64  `tfsdk:"root_volume_size_gb"`
-	VM           types.Int64  `tfsdk:"instance_id"`
-	Receipt      types.Int64  `tfsdk:"creation_execution_id"`
+
+	Receipt types.Int64 `tfsdk:"creation_execution_id"`
 
 	Forget types.Bool `tfsdk:"allow_forget"`
 }
 
-func (m *VMOrderModel) base() *VMOrderModel { return m }
+type VMOrderModel struct {
+	CatalogOrderModel
+	Original types.Int64 `tfsdk:"creation_instance_id"`
+	VM       types.Int64 `tfsdk:"instance_id"`
+}
+
+func (m *CatalogOrderModel) base() *CatalogOrderModel { return m }
+func (m *VMOrderModel) vm() *VMOrderModel             { return m }
 
 type vmOrderModel interface {
 	// Every product must explicitly opt into guarded VM removal or return null.
 	deleteTarget() types.Int64
-	base() *VMOrderModel
+	base() *CatalogOrderModel
+	vm() *VMOrderModel
 	request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error)
 }
 
@@ -155,7 +162,7 @@ func (r *vmOrderResource) checkInputs(old, plan tftypes.Value, d *diag.Diagnosti
 func (r *vmOrderResource) checkForget(model vmOrderModel, d *diag.Diagnostics) {
 	m, target := model.base(), model.deleteTarget()
 	if !target.IsNull() {
-		if m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(target) || target.ValueInt64() <= 0 {
+		if m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || model.vm() == nil || !model.vm().Original.Equal(target) || target.ValueInt64() <= 0 {
 			d.AddError("Unsafe VM deletion", "Use a verified creation receipt and disable allow_forget.")
 			return
 		}
@@ -242,7 +249,11 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	m.Product = types.Int64Value(order.ProductID)
 	m.Status, m.Execution = types.StringNull(), types.StringNull()
-	m.VM, m.Receipt, m.Original = types.Int64Null(), types.Int64Null(), types.Int64Null()
+	m.Receipt = types.Int64Null()
+	vm := model.vm()
+	if vm != nil {
+		vm.VM, vm.Original = types.Int64Null(), types.Int64Null()
+	}
 	m.Provisioning = types.StringValue("unverified")
 	m.ID = types.StringValue(unknownVMOrder)
 	if id > 0 {
@@ -267,6 +278,20 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 		}
 		return
 	}
+	if vm == nil {
+		item, status, err := r.client.WaitForCatalogReceipt(ctx, id)
+		if item != nil && r.observe(m, item, d) {
+			m.Provisioning = types.StringValue(status)
+			if item.Execution != nil && item.Execution.ID != nil && *item.Execution.ID > 0 {
+				m.Receipt = types.Int64Value(*item.Execution.ID)
+			}
+			d.Append(resp.State.Set(context.WithoutCancel(ctx), model)...)
+		}
+		if err != nil {
+			opError(d, "Confirm", r.label+" Order", err)
+		}
+		return
+	}
 	if db, ok := model.(*managedDBModel); ok {
 		want := db.expectation()
 		want.OrderID = id
@@ -283,9 +308,9 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	item, result := r.client.WaitForCatalogVM(ctx, id, m.Name.ValueString(), m.Network.ValueInt64())
 	m.Provisioning = types.StringValue(result.Status)
 	if result.InstanceID > 0 {
-		m.VM = types.Int64Value(result.InstanceID)
+		vm.VM = types.Int64Value(result.InstanceID)
 		if result.Owned {
-			m.Original = m.VM
+			vm.Original = vm.VM
 			m.Receipt = types.Int64Value(*item.Execution.ID)
 		}
 	}
@@ -297,7 +322,7 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 }
 
-func (r *vmOrderResource) observe(m *VMOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) bool {
+func (r *vmOrderResource) observe(m *CatalogOrderModel, item *client.CatalogOrder, d *diag.Diagnostics) bool {
 	if item.Type.ID != m.Product.ValueInt64() || (item.Type.Code != "" && item.Type.Code != r.code) {
 		d.AddError("Unverified "+r.label+" order", fmt.Sprintf("Inventory item %d does not confirm the expected "+r.label+" product. Check Catalog > Inventory.", item.ID))
 		return false
@@ -338,10 +363,23 @@ func (r *vmOrderResource) verify(ctx context.Context, model vmOrderModel, item *
 		return
 	}
 	m := model.base()
+	vm := model.vm()
+	if vm == nil {
+		if !m.Receipt.IsNull() && (item.Execution == nil || item.Execution.ID == nil || *item.Execution.ID != m.Receipt.ValueInt64()) {
+			d.AddError("Unverified "+r.label+" execution", "The original workflow link is missing or changed. Check Catalog > Inventory before retrying.")
+			return
+		}
+		status, err := r.client.VerifyCatalogReceipt(ctx, item)
+		m.Provisioning = types.StringValue(status)
+		if err != nil {
+			d.AddWarning(r.label+" order "+status, err.Error())
+		}
+		return
+	}
 	result := r.client.VerifyCatalogVM(ctx, item, m.Name.ValueString(), m.Network.ValueInt64())
-	m.VM = types.Int64Null()
+	vm.VM = types.Int64Null()
 	if result.InstanceID > 0 {
-		m.VM = types.Int64Value(result.InstanceID)
+		vm.VM = types.Int64Value(result.InstanceID)
 	}
 	m.Provisioning = types.StringValue(result.Status)
 	if result.Issue != nil {
@@ -401,10 +439,12 @@ func (r *vmOrderResource) Update(ctx context.Context, req resource.UpdateRequest
 		original := old.(*managedDBModel)
 		db.App, db.Members = original.App, original.Members
 	}
-	m.Original = prior.Original
-	m.VM, m.Receipt = prior.VM, prior.Receipt
+	m.Receipt = prior.Receipt
+	if vm := model.vm(); vm != nil {
+		vm.Original, vm.VM = old.vm().Original, old.vm().VM
+	}
 	target := model.deleteTarget()
-	if !target.IsNull() && (m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || !m.Original.Equal(target) || target.ValueInt64() != m.VM.ValueInt64()) {
+	if !target.IsNull() && (m.Forget.ValueBool() || m.Receipt.ValueInt64() <= 0 || model.vm() == nil || !model.vm().Original.Equal(target) || target.ValueInt64() != model.vm().VM.ValueInt64()) {
 		d.AddError("Unsafe VM deletion", "Confirm the running instance_id from a verified creation and disable allow_forget.")
 		return
 	}
@@ -463,7 +503,7 @@ func (r *vmOrderResource) ImportState(ctx context.Context, req resource.ImportSt
 	}
 	model := r.newModel()
 	m := model.base()
-	*m = VMOrderModel{ID: types.StringValue(strconv.FormatInt(id, 10)), Product: types.Int64Value(product.ID), Forget: types.BoolValue(false)}
+	*m = CatalogOrderModel{ID: types.StringValue(strconv.FormatInt(id, 10)), Product: types.Int64Value(product.ID), Forget: types.BoolValue(false)}
 	if r.observe(m, item, d) {
 		r.verify(ctx, model, item, d)
 		d.Append(resp.State.Set(ctx, model)...)

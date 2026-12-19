@@ -9,7 +9,7 @@ import (
 )
 
 // CatalogVMInput covers the placement and sizing widgets shared by
-// single-VM catalog forms. Catalog and compute plan IDs can differ.
+// catalog workflows. Catalog and compute plan IDs can differ.
 type CatalogVMInput struct {
 	Group, ResourcePool, Name, Plan, Version string
 	CloudID, NetworkID, RootVolumeSize       int64
@@ -32,6 +32,14 @@ func (c *Client) catalogVMOrder(ctx context.Context, code, versionKey string, in
 	return c.catalogVMOrderFor(ctx, code, versionKey, in, nil)
 }
 func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string, in CatalogVMInput, k *KubernetesInput) (CatalogOrderRequest, error) {
+	return c.catalogVersionOrder(ctx, code, catalogVersion{field: versionKey}, in, k)
+}
+
+// Some forms condition the version on a separate engine selector.
+// Only a product adapter can supply these non-secret option dependencies.
+type catalogVersion struct{ field, engineKey, engine string }
+
+func (c *Client) catalogVersionOrder(ctx context.Context, code string, version catalogVersion, in CatalogVMInput, k *KubernetesInput) (CatalogOrderRequest, error) {
 	var empty CatalogOrderRequest
 	if in.NetworkID <= 0 || in.RootVolumeSize <= 0 || in.CloudID < 0 {
 		return empty, fmt.Errorf("the catalog order requires a positive network ID and root disk size in GiB, and a positive cloud ID if specified")
@@ -87,8 +95,9 @@ func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string,
 		query := map[string]string{
 			"group-vpn": groupID, "cloud": cloudID, "resourcepool": poolCode, "config.customOptions.resourcepool": poolCode,
 		}
-		if code == ManagedDBCode && key == versionKey {
-			query["db_engine"] = map[string]string{"mysqlVersion": "mysql", "pgVersion": "postgres"}[versionKey]
+		if key == version.field && version.engineKey != "" {
+			query[version.engineKey] = version.engine
+			query["config.customOptions."+version.engineKey] = version.engine
 		}
 		opts, err := c.readCatalogOptions(ctx, item.ID, f, query)
 		if err != nil {
@@ -123,7 +132,7 @@ func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string,
 	if err != nil || planID <= 0 {
 		return empty, fmt.Errorf("the catalog plan has no valid numeric catalog ID")
 	}
-	version, err := choice(versionKey, in.Version)
+	resolved, err := choice(version.field, in.Version)
 	if err != nil {
 		return empty, err
 	}
@@ -136,9 +145,12 @@ func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string,
 	}
 	values := map[string]any{
 		"group-vpn": groupID, "cloud": cloudID, "resourcepool": poolCode,
-		"name": in.Name, "plan": planID, versionKey: version,
+		"name": in.Name, "plan": planID, version.field: resolved,
 		"volumes":  volumes,
 		"networks": []catalogNIC{{Primary: true, Network: map[string]string{"id": fmt.Sprintf("network-%d", net.ID)}}},
+	}
+	if version.engineKey != "" {
+		values[version.engineKey] = version.engine
 	}
 	if len(in.SecurityGroups) > 0 {
 		ids, err := c.ResolveInstanceGroups(ctx, cloud, poolCode, in.SecurityGroups)
@@ -183,7 +195,7 @@ func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string,
 		}
 		return CatalogOrderRequest{Code: code, ProductID: item.ID, Values: values, disallowDefaults: []string{"master_floatingip", "worker_floatingip"}}, nil
 	}
-	return CatalogOrderRequest{Code: code, ProductID: item.ID, Values: values, disallowDefaults: []string{"floatingip"}}, nil
+	return CatalogOrderRequest{Code: code, ProductID: item.ID, version: version, Values: values, disallowDefaults: []string{"floatingip"}}, nil
 }
 
 // A same-name VM is grounds to stop and investigate, never proof of ownership.
@@ -199,6 +211,41 @@ func (c *Client) checkOrderName(ctx context.Context, name string, project int64)
 		pool := vm.Config.ResourcePoolID
 		if pool == nil || fmt.Sprint(pool) == "" || NormalizeResourcePoolID(fmt.Sprint(pool)) == fmt.Sprintf("pool-%d", project) {
 			return fmt.Errorf("an instance with this name is visible in the project or has unknown placement. Check Catalog > Inventory before submitting another order")
+		}
+	}
+	return nil
+}
+
+func (c *Client) checkAppName(ctx context.Context, name string) error {
+	apps, err := c.ListApps(ctx)
+	if err != nil {
+		return fmt.Errorf("cannot check application name availability")
+	}
+	for _, app := range apps {
+		if strings.EqualFold(app.Name, name) {
+			return fmt.Errorf("application name already in use")
+		}
+	}
+	return nil
+}
+
+// Recheck selectors at submission. MTN can declare the engine only in a
+// visibility condition, even when version choices need it in their query.
+func (v catalogVersion) checkSelectors(fields map[string]orderField) error {
+	if v.field == "" {
+		return nil
+	}
+	version := fields[v.field]
+	if version.Type != "select" {
+		return fmt.Errorf("expected a version selector for %q", v.field)
+	}
+	if v.engineKey != "" {
+		if fields[v.engineKey].Type != "select" {
+			return fmt.Errorf("expected an engine selector for %q", v.engineKey)
+		}
+		if version.DependsOnCode == "" {
+			version.DependsOnCode = v.engineKey
+			fields[v.field] = version
 		}
 	}
 	return nil

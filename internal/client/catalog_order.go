@@ -17,6 +17,8 @@ type CatalogOrderRequest struct {
 	ProductID        int64 // Optional binding to the product whose form the adapter resolved.
 	InstanceID       int64
 	Values           map[string]any
+	version          catalogVersion
+	lockedNumbers    map[string]int64
 	disallowDefaults []string // Never inherit these settings from the live form.
 }
 
@@ -73,7 +75,7 @@ func (c *Client) prepareCatalogOrder(ctx context.Context, req CatalogOrderReques
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("cannot verify form for catalog item %q", req.Code)
 	}
-	values, err := c.validateCatalogForm(ctx, item.ID, fields, req.Values)
+	values, err := c.validateCatalogForm(ctx, item.ID, fields, req)
 	if err != nil {
 		return nil, fmt.Errorf("catalog item %q: %w", req.Code, err)
 	}
@@ -192,4 +194,29 @@ func (c *Client) waitCatalog(ctx context.Context, id int64, ready catalogReady) 
 func (c *Client) WaitForCatalogExecution(ctx context.Context, id int64) (*CatalogOrder, error) {
 	check, err := c.waitCatalog(ctx, id, nil)
 	return check.item, err
+}
+
+// A completed workflow is still unverified until product-specific evidence
+// establishes delivery. Receipt-only workflows never confer VM ownership.
+func receiptStatus(item *CatalogOrder, evidence catalogEvidence) (string, error) {
+	if evidence.failure != nil {
+		return "failed", evidence.failure
+	}
+	if item.Execution == nil || !catalogComplete(item.Execution.Status) {
+		return "pending", nil
+	}
+	return "unverified", nil
+}
+
+func (c *Client) WaitForCatalogReceipt(ctx context.Context, id int64) (*CatalogOrder, string, error) {
+	check, err := c.waitCatalog(ctx, id, nil)
+	if err != nil && check.evidence.failure == nil {
+		return check.item, "unverified", err
+	}
+	status, issue := receiptStatus(check.item, check.evidence)
+	return check.item, status, issue
+}
+
+func (c *Client) VerifyCatalogReceipt(ctx context.Context, item *CatalogOrder) (string, error) {
+	return receiptStatus(item, c.inspectCatalog(ctx, item, true))
 }

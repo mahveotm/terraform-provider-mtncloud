@@ -3,8 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"os"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -22,11 +20,7 @@ type serviceDatabase struct{ vmOrderResource }
 
 type ServiceDBInput struct {
 	VMOrderModel
-	Version types.String `tfsdk:"version"`
-	User    types.String `tfsdk:"admin_username"`
-	Secret  types.String `tfsdk:"admin_password_wo"`
-	Env     types.String `tfsdk:"admin_password_env"`
-	Groups  types.Set    `tfsdk:"security_groups"`
+	AdminOrderInput
 }
 
 type mongoModel struct {
@@ -46,7 +40,7 @@ type managedDBModel struct {
 // Imports cannot recover form inputs. Preserve typed null collections so
 // Terraform can decode the receipt before adopting the configuration.
 func newServiceDBInput() ServiceDBInput {
-	return ServiceDBInput{Groups: types.SetNull(types.StringType)}
+	return ServiceDBInput{AdminOrderInput: newAdminOrderInput()}
 }
 
 func (m *mongoModel) deleteTarget() types.Int64 { return m.Delete }
@@ -82,12 +76,7 @@ func dbEnv(managed bool) string {
 func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
 	a := vmOrderAttributes(r.code)
 	managed := r.code == client.ManagedDBCode
-	env := dbEnv(managed)
-	a["version"] = schema.StringAttribute{Required: true, Description: "Exact catalog version label or value for this engine."}
-	a["admin_username"] = schema.StringAttribute{Required: true, Description: "Administrator login."}
-	a["admin_password_wo"] = orderPasswordAttribute("admin_password_env")
-	a["admin_password_env"] = schema.StringAttribute{Optional: true, Description: "Runner variable containing the creation password. Defaults to " + env + ".", Validators: []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^"+env+"(_[A-Z0-9_]+)?$"), "use "+env+" or a suffixed variant")}}
-	a["security_groups"] = schema.SetAttribute{Optional: !managed, Required: managed, ElementType: types.StringType, Validators: []validator.Set{setvalidator.SizeAtLeast(1)}, Description: "Additional project security groups. The project default remains attached."}
+	addAdminOrderAttributes(a, dbEnv(managed), managed)
 	desc := "Preview a billable standalone MongoDB order with authentication and TLS required. Inputs are immutable. Destroy requires explicit retention or a confirmed original VM ID. Back up before enabling deletion."
 	if managed {
 		delete(a, "delete_instance_id")
@@ -107,23 +96,8 @@ func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o 
 	o.Schema = schema.Schema{Description: desc, Attributes: a}
 }
 
-func (m *ServiceDBInput) values(ctx context.Context, group, password string, managed bool) (client.CatalogVMInput, string, error) {
-	in := client.CatalogVMInput{Group: group, ResourcePool: m.Pool.ValueString(), Name: m.Name.ValueString(), Plan: m.Plan.ValueString(), Version: m.Version.ValueString(), CloudID: m.Cloud.ValueInt64(), NetworkID: m.Network.ValueInt64(), RootVolumeSize: m.Disk.ValueInt64()}
-	if !m.Groups.IsNull() && m.Groups.ElementsAs(ctx, &in.SecurityGroups, false).HasError() {
-		return in, "", fmt.Errorf("invalid security groups")
-	}
-	if password == "" {
-		env := firstNonEmpty(m.Env.ValueString(), dbEnv(managed))
-		password = os.Getenv(env)
-		if password == "" {
-			return in, "", fmt.Errorf("set %s or provide admin_password_wo", env)
-		}
-	}
-	return in, password, nil
-}
-
 func (m *mongoModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
-	in, secret, err := m.values(ctx, group, password, false)
+	in, secret, err := m.values(ctx, m.base(), group, password, dbEnv(false))
 	if err != nil {
 		return client.CatalogOrderRequest{}, err
 	}
@@ -135,7 +109,7 @@ func (m *mongoModel) request(ctx context.Context, c *client.Client, group, passw
 }
 
 func (m *managedDBModel) request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error) {
-	in, secret, err := m.values(ctx, group, password, true)
+	in, secret, err := m.values(ctx, m.base(), group, password, dbEnv(true))
 	if err != nil {
 		return client.CatalogOrderRequest{}, err
 	}

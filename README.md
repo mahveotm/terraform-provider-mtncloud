@@ -50,6 +50,13 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ### Service catalog
 
+- [RabbitMQ](docs/resources/rabbitmq_order.md) and
+  [Kafka](docs/resources/kafka_order.md) are billable order previews.
+  Both track inventory receipts only. Check service readiness separately
+  and remove infrastructure through MTN Cloud. RabbitMQ supports one node.
+  Kafka requires a security group and at least 100 GB of root storage.
+  MTN adds a 60 GB data disk.
+
 - [MongoDB](docs/resources/mongodb_order.md) requires authentication, TLS
   and explicit client prefixes. [Managed databases](docs/resources/managed_database_order.md)
   track MySQL or PostgreSQL application membership. Forgetting an application

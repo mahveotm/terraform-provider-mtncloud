@@ -26,6 +26,14 @@ func TestMongoDBOrderWithMockAPI(t *testing.T) {
 	testVMOrder(t, false, orderFixture{"mongodb", "MongoDBINST01", "mongodbVersion", "8.0", "8.0"})
 }
 
+func TestRabbitMQOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, false, orderFixture{"rabbitmq", "MQS001", "rabbitmqVersion", "4.3.2", "4.3.2"})
+}
+
+func TestKafkaOrderWithMockAPI(t *testing.T) {
+	testVMOrder(t, false, orderFixture{"kafka", "kaf01", "kafkaVersion", "4.3.1 (Recommended)", "4.3.1"})
+}
+
 func TestMySQLOrderWithMockAPI(t *testing.T) {
 	testVMOrder(t, false, orderFixture{"mysql", "MySQLINST01", "mysqlVersion", "8.4 LTS", "8.4"})
 }
@@ -51,7 +59,13 @@ func TestWriteOnlyOrderWithMockAPI(t *testing.T) {
 func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 	kind := "mtncloud_" + product.name + "_order"
 	managed, mongo := product.name == "managed_database", product.name == "mongodb"
-	database := product.name != "boost_cache" && !managed && !mongo
+	rabbit, kafka := product.name == "rabbitmq", product.name == "kafka"
+	messaging := rabbit || kafka
+	disk := 20
+	if kafka {
+		disk = 100
+	}
+	database := product.name != "boost_cache" && !managed && !mongo && !messaging
 	removeVM := database || mongo
 	versionDependency := ""
 	fields := `{"fieldName":"adminUsername","type":"text"},{"fieldName":"adminPassword","type":"password","required":true}`
@@ -60,7 +74,7 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
  admin_password_env = "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"`
 	envKey, env := "admin_password_env", "MTN_CLOUD_BOOST_CACHE_PASSWORD_TEST"
 	ignore := []string{"valkey_version", "admin_username"}
-	if managed || mongo {
+	if managed || mongo || messaging {
 		env = "MTN_CLOUD_" + strings.ToUpper(product.name) + "_PASSWORD_TEST"
 		args = fmt.Sprintf(`version = %q
  admin_username = "dbadmin"
@@ -75,7 +89,10 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
  node_count = 1`
 			fields += `,{"id":13,"fieldName":"db_engine","type":"select"},{"fieldName":"no_nodes","type":"number"}`
 			ignore = append(ignore, "engine", "node_count")
-		} else {
+		} else if rabbit {
+			versionDependency = `,"visibleOnCode":"msg_engine:rabbit","requireOnCode":"msg_engine:rabbit"`
+			fields += `,{"id":13,"fieldName":"msg_engine","type":"select"},{"fieldName":"no_nodes","type":"number","required":true,"isLocked":true,"defaultValue":"1","minVal":1,"maxVal":3}`
+		} else if mongo {
 			args += `
  allowed_cidrs = ["10.0.0.0/24"]`
 			fields += `,{"fieldName":"enableAuth","type":"checkbox"},{"fieldName":"requireSSL","type":"checkbox"},{"fieldName":"initReplicaSet","type":"checkbox"},{"fieldName":"autoSecurityUpdates","type":"checkbox"},{"fieldName":"hostCIDRs","type":"textarea"},{"id":13,"fieldName":"mongoUserRole","type":"select"}`
@@ -107,6 +124,7 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
 	t.Setenv(env, secret)
 	var posts atomic.Int32
+	var changedNodes atomic.Bool
 	var removed atomic.Bool
 	mysql := product.name == "mysql"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +148,10 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 		case "GET /api/catalog-item-types":
 			fmt.Fprintf(w, `{"catalogItemTypes":[{"id":8,"name":"Service","code":%q,"enabled":true,"context":"appliance","type":"workflow"}]}`, product.code)
 		case "GET /api/catalog/types/8":
+			formFields := fields
+			if changedNodes.Load() {
+				formFields = strings.Replace(fields, `"defaultValue":"1"`, `"defaultValue":"3"`, 1)
+			}
 			fmt.Fprintf(w, `{"catalogItemType":{"id":8,"optionTypes":[
  {"fieldName":"group-vpn","type":"group"},{"fieldName":"cloud","type":"cloud"},
  {"fieldName":"resourcepool","type":"resourcePool"},{"fieldName":"name","type":"text"},
@@ -137,7 +159,7 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
  {"id":12,"fieldName":%q,"type":"select","noBlank":true%s},
  {"fieldName":"volumes","type":"diskManager"},{"fieldName":"networks","type":"networkManager"},
  %s
- ]}}`, product.versionKey, versionDependency, fields)
+ ]}}`, product.versionKey, versionDependency, formFields)
 		case "GET /api/options/zoneSecurityGroup":
 			fmt.Fprint(w, `{"data":[{"id":2,"name":"app"},{"id":1,"name":"default"}]}`)
 		case "GET /api/options/list":
@@ -146,10 +168,12 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 				fmt.Fprint(w, `{"data":[{"name":"small","value":5}]}`)
 			} else if q.Get("optionTypeId") == "13" && managed {
 				fmt.Fprint(w, `{"data":[{"name":"PostgreSQL","value":"postgres"}]}`)
+			} else if q.Get("optionTypeId") == "13" && rabbit {
+				fmt.Fprint(w, `{"data":[{"name":"RabbitMQ","value":"rabbit"}]}`)
 			} else if q.Get("optionTypeId") == "13" && mongo {
 				fmt.Fprint(w, `{"data":[{"name":"Reader","value":"read"}]}`)
 			} else if q.Get("optionTypeId") == "12" {
-				if managed && q.Get("db_engine") != "postgres" {
+				if (managed && q.Get("db_engine") != "postgres") || (rabbit && q.Get("msg_engine") != "rabbit") {
 					t.Error("missing version dependency")
 				}
 				fmt.Fprintf(w, `{"data":[{"name":%q,"value":%q}]}`, product.label, product.value)
@@ -162,6 +186,8 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 				Order struct {
 					Items []struct {
 						Config struct {
+							MessageEngine                                                string `json:"msg_engine"`
+							RabbitMQVersion, KafkaVersion                                string
 							Engine                                                       string `json:"db_engine"`
 							Nodes                                                        int    `json:"no_nodes"`
 							MongoDBVersion, EnableAuth, InitReplicaSet                   string
@@ -203,6 +229,12 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 			} else if cfg.AdminPassword != secret || len(cfg.Volumes) != 1 {
 				t.Error("unexpected cache order payload")
 			}
+			if rabbit && (cfg.MessageEngine != "rabbit" || cfg.RabbitMQVersion != product.value || cfg.Nodes != 1) {
+				t.Error("incorrect RabbitMQ engine, version or locked node count")
+			}
+			if kafka && (cfg.KafkaVersion != product.value || len(cfg.SecurityGroups) != 2 || cfg.Nodes != 0) {
+				t.Error("incorrect Kafka options")
+			}
 			if managed && (cfg.Engine != "postgres" || cfg.PgVersion != "17" || cfg.Nodes != 1 || len(cfg.SecurityGroups) != 2) {
 				t.Error("incorrect managed application order")
 			}
@@ -210,7 +242,7 @@ func testVMOrder(t *testing.T, writeOnly bool, product orderFixture) {
 				t.Error("unsafe MongoDB settings")
 			}
 			if cfg.Plan != 5 || cfg.ResourcePool != "pool-6" ||
-				len(cfg.Volumes) == 0 || !cfg.Volumes[0].RootVolume || cfg.Volumes[0].Size != 20 ||
+				len(cfg.Volumes) == 0 || !cfg.Volumes[0].RootVolume || cfg.Volumes[0].Size != disk ||
 				len(cfg.Networks) != 1 || !cfg.Networks[0].PrimaryInterface || cfg.Networks[0].Network.ID != "network-10" {
 				t.Error("unexpected VM order payload")
 			}
@@ -252,11 +284,11 @@ resource %q "test" {
  cloud_id = 2
  network_id = 10
  plan = "small"
- root_volume_size_gb = 20
+ root_volume_size_gb = %d
  %s
  allow_forget = false
 }
-`, server.URL, kind, args)
+`, server.URL, kind, disk, args)
 	tc := resource.TestCase{ProtoV6ProviderFactories: testAccProtoV6ProviderFactories}
 	var steps []resource.TestStep
 	if writeOnly {
@@ -283,19 +315,31 @@ resource %q "test" {
 	if database && !mysql {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1), PlanOnly: true, ExpectError: regexp.MustCompile("delete_instance_id cannot be set at creation")})
 	}
+	if rabbit {
+		changedNodes.Store(true)
+		steps = append(steps, resource.TestStep{Config: config, PlanOnly: true, ExpectError: regexp.MustCompile("locked to 1")})
+	}
+	if kafka {
+		steps = append(steps, resource.TestStep{Config: strings.Replace(config, "root_volume_size_gb = 100", "root_volume_size_gb = 99", 1), PlanOnly: true, ExpectError: regexp.MustCompile("at least 100")})
+	}
+	status := "running"
 	identity := resource.TestCheckResourceAttr(addr, "instance_id", "93")
 	if managed {
 		identity = resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(addr, "app_id", "94"), resource.TestCheckResourceAttr(addr, "instance_ids.0", "93"), resource.TestCheckNoResourceAttr(addr, "instance_id"))
+	}
+	if messaging {
+		status = "unverified"
+		identity = resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(addr, "creation_execution_id", "92"), resource.TestCheckNoResourceAttr(addr, "instance_id"))
 	}
 	checkSource := resource.TestCheckResourceAttr(addr, envKey, env)
 	if writeOnly {
 		checkSource = resource.TestCheckNoResourceAttr(addr, "database_password_wo")
 	}
 	steps = append(steps, []resource.TestStep{
-		{Config: config, Check: resource.ComposeTestCheckFunc(
+		{Config: config, PreConfig: func() { changedNodes.Store(false) }, Check: resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(addr, "id", "91"), identity,
 			resource.TestCheckResourceAttr(addr, "execution_status", "success"),
-			resource.TestCheckResourceAttr(addr, "provisioning_status", "running"),
+			resource.TestCheckResourceAttr(addr, "provisioning_status", status),
 			checkSource,
 			resource.TestCheckNoResourceAttr(addr, "database_password"),
 		)},
@@ -303,6 +347,10 @@ resource %q "test" {
 		{ResourceName: addr, ImportState: true, ImportStateId: "91", ImportStateVerify: true, ImportStateVerifyIgnore: append(ignore, "creation_instance_id", "creation_execution_id", "name", "group", "resource_pool", "cloud_id", "network_id", "plan", "root_volume_size_gb", envKey, "allow_forget")},
 		{Config: strings.Replace(config, "allow_forget = false", "allow_forget = true", 1)},
 	}...)
+	if messaging {
+		pos := len(steps) - 1
+		steps = append(steps[:pos], resource.TestStep{Config: config, Destroy: true, PlanOnly: true, ExpectError: regexp.MustCompile("order protected")}, steps[pos])
+	}
 	if removeVM {
 		steps[len(steps)-1].Config = strings.Replace(config, "allow_forget = false", "delete_instance_id = 93", 1)
 	}

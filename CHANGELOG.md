@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `mtncloud_rabbitmq_order` and `mtncloud_kafka_order` as billable,
+  order-only previews. Both validate catalog choices and placement, support
+  write-only administrator passwords and import by inventory item ID.
+  Terraform tracks the receipt only. Forgetting it leaves the service running
+  and billable.
+- Check that RabbitMQ is locked to one node. Kafka requires an explicit
+  security group and at least 100 GB of root storage. MTN adds a separate
+  60 GB data disk.
+
+A live RabbitMQ pilot confirmed failed receipt import and refresh after a
+price-policy rejection. Successful provisioning, authenticated connectivity
+and infrastructure removal remain unverified for both previews.
+
 ## [0.6.3] - 2026-12-19
 
 ### Added
