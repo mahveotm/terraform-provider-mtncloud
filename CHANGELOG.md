@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Run a synthetic PostgreSQL application restore with the standalone
+  `mtncloud-recovery-verifier` CLI. Verify a private target and sign the
+  backup and drill records consumed by `mtncloud_recovery_readiness`.
+  Existing configurations and VM lifecycle behavior are unchanged.
 - Track the first observed workflow execution, cluster UUID and verified
   server roles for self-managed Kubernetes orders. Report worker changes
   consistent with autoscaler bounds separately from unexpected membership
