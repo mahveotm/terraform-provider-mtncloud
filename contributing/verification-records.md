@@ -5,6 +5,26 @@ The [verification matrix](../docs/guides/support.md) summarizes coverage.
 The [focused acceptance check](acceptance-testing.md) covers catalog forms
 and a monitoring group only.
 
+## 2026-12-19 — Catalog contracts and file storage
+
+The independent `make catalog-check` passed for all ten order products.
+The check used HTTPS GET requests restricted to catalog listing and
+detail paths. The monitoring lifecycle was not run.
+
+Separate GET requests found both file storage workflows enabled. Neither
+product appeared in the 40 visible inventory receipts. A local Terraform
+plan containing only the [discovery examples](../docs/guides/file-storage.md)
+used a GET-only build. All ten requests returned HTTP 200. NFS exposed
+eight named fields and SMB exposed ten. For both products, the three
+client update choices matched direct API reads with and without the
+checkbox dependencies. No export was ordered, mounted, updated or deleted.
+
+The tenant's pricing and policy reads previously returned HTTP 403.
+Budget inventory and available plans could be read, but neither supplied
+an order quote or effective spending allowance. The provider's opt-in
+price requirement is a local safeguard. Its behavior was tested with
+simulated requests.
+
 ## 2026-12-19 — Recovery readiness
 
 On 2026-12-19 the test role could read the MTN backup, job, result and

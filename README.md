@@ -68,6 +68,19 @@ and network ranges.
 
 ### Service catalog
 
+New catalog orders warn when MTN cannot provide a verified price. Set
+[`require_verified_catalog_price`](docs/index.md#catalog-spending-controls)
+to true to block all ten order resources from making new purchases while
+quotes are unavailable. Run [`make catalog-check`](contributing/acceptance-testing.md)
+for a GET-only check of the ten forms. See the [per-product evidence](docs/guides/support.md#catalog-orders).
+
+- [Self-managed Kubernetes](docs/resources/kubernetes_order.md) and
+  [MTN Container Engine](docs/resources/container_engine_order.md) use separate
+  forms. Container Engine tracks the receipt only. Verify cluster readiness,
+  access and cleanup separately.
+- [NFS and SMB discovery](docs/guides/file-storage.md) reads file share
+  options. Omitting client IPs would allow all clients according to MTN.
+
 - [RabbitMQ](docs/resources/rabbitmq_order.md) and
   [Kafka](docs/resources/kafka_order.md) are billable order previews.
   Both track inventory receipts only. Check service readiness separately

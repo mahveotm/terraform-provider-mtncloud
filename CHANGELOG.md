@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Warn when the price of a new catalog order is unknown. Set
+  `require_verified_catalog_price = true` to block purchases through all
+  ten order resources while verified quotes are unavailable. Existing
+  receipts remain readable and importable. Price policy errors report
+  recognized overages without exposing submitted credentials.
+- Run `make catalog-check` to verify all ten catalog forms using HTTPS GET
+  requests without creating a monitoring group. Manual acceptance runs
+  in GitHub Actions now default to this read-only check.
+- Document [NFS and SMB discovery](docs/guides/file-storage.md), including
+  quota defaults, client access options and SMB password rotation risks.
+  MTN allows all client IPs when the list is empty. Share creation,
+  updates and deletion remain unsupported.
 - Track the first observed workflow execution, cluster UUID and verified
   server roles for self-managed Kubernetes orders. Report worker changes
   consistent with autoscaler bounds separately from unexpected membership

@@ -1,6 +1,11 @@
 name: Live acceptance
 on:
   workflow_dispatch:
+    inputs:
+      catalog_only:
+        description: Check catalog forms without creating a monitoring group
+        type: boolean
+        default: true
   schedule:
     - cron: '17 4 * * 2'
 
@@ -29,10 +34,15 @@ jobs:
         with:
           terraform_wrapper: false
       - run: go mod download && go mod verify
-      - name: Verify catalog contracts and monitoring lifecycle
+      - name: Verify catalog contracts and optionally run monitoring lifecycle
         env:
+          CATALOG_ONLY: ${{ inputs.catalog_only }}
           MTN_CLOUD_TOKEN: ${{ secrets.MTN_CLOUD_TOKEN }}
         run: |
           set -eu
           test -n "$MTN_CLOUD_TOKEN"
-          make acceptance
+          if [ "$CATALOG_ONLY" = "true" ]; then
+            make catalog-check
+          else
+            make acceptance
+          fi

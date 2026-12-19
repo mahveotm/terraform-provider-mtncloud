@@ -17,6 +17,19 @@ func pricePolicyMessage(text string) string {
 	return ""
 }
 
+// Read only the policy field. MTN can echo credential-bearing order
+// inputs in sibling error fields.
+func policyRefusal(fields map[string]any) string {
+	policy, _ := fields["policyErrorMessage"].(string)
+	if message := pricePolicyMessage(policy); message != "" {
+		return message
+	}
+	if strings.Contains(strings.ToLower(policy), "price policy") {
+		return "MTN rejected the request under a price policy. Check for partial resources and review the spending limit before retrying."
+	}
+	return ""
+}
+
 type APIError struct {
 	StatusCode int
 	Message    string

@@ -109,6 +109,10 @@ func (c *Client) SubmitCatalogOrder(ctx context.Context, req CatalogOrderRequest
 		// MTN can echo submitted fields in its error body.
 		var api *APIError
 		if errors.As(err, &api) && api.StatusCode >= 400 && api.StatusCode < 500 && api.StatusCode != http.StatusRequestTimeout {
+			fields, _ := api.Body["errors"].(map[string]any)
+			if message := policyRefusal(fields); message != "" {
+				return 0, fmt.Errorf("catalog order rejected (HTTP %d). %s", api.StatusCode, message)
+			}
 			return 0, fmt.Errorf("catalog order rejected (%s). Check Catalog > Inventory before retrying", optionalReadIssue(err))
 		}
 		return 0, fmt.Errorf("%w (%s). Check Catalog > Inventory before retrying", ErrCatalogOutcomeUnknown, optionalReadIssue(err))
