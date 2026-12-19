@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -42,6 +43,8 @@ type Config struct {
 }
 
 type Client struct {
+	clusterChanges      *sync.Map
+	singleAttempt       bool
 	mos                 *mosCache
 	recovery            *recoveryGuard
 	powerGate           chan struct{}
@@ -86,6 +89,7 @@ func New(config Config) (*Client, error) {
 	}
 
 	return &Client{
+		clusterChanges:      new(sync.Map),
 		mos:                 &mosCache{gate: make(chan struct{}, 1)},
 		recovery:            &recoveryGuard{},
 		powerGate:           make(chan struct{}, 1),
@@ -338,7 +342,7 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 			return err
 		}
 
-		if resp.StatusCode == http.StatusUnauthorized && !renewed && (c.username != "" || c.tokenFile != "") {
+		if !c.singleAttempt && resp.StatusCode == http.StatusUnauthorized && !renewed && (c.username != "" || c.tokenFile != "") {
 			renewed = true
 			_ = resp.Body.Close()
 			previous := token
@@ -353,7 +357,7 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 			retryAfter = 0
 			continue
 		}
-		if attempt < c.maxRetries && shouldRetry(method, resp.StatusCode) {
+		if !c.singleAttempt && attempt < c.maxRetries && shouldRetry(method, resp.StatusCode) {
 			retryAfter = c.retryDelayHint(resp)
 			_ = resp.Body.Close()
 			continue

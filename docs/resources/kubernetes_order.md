@@ -56,13 +56,15 @@ resource "mtncloud_kubernetes_order" "web" {
 
 - `catalog_item_id` (Number) Product ID resolved from K8S.
 - `cluster_id` (Number) Cluster ID verified through structured execution metadata, if available.
-- `creation_execution_id` (Number) Reserved for VM orders. Always null.
+- `cluster_uuid` (String) UUID pinned to the workflow-linked cluster. A changed UUID requires investigation.
+- `creation_execution_id` (Number) First workflow execution observed for this receipt, including on import. A changed link cannot replace it.
 - `creation_instance_id` (Number) Reserved for VM orders. Always null.
 - `execution_status` (String) Raw MTN workflow status. A successful workflow can contain a rejected request.
 - `id` (String) Catalog inventory item ID, distinct from the product ID.
+- `initial_node_roles` (Map of String) Original server IDs and roles at first verified placement. Scaling and drift preserve this baseline.
 - `instance_id` (Number) Reserved for VM orders. Always null.
 - `order_status` (String) Inventory status. ORDERED alone does not indicate completion.
-- `provisioning_status` (String) Running requires a verified cluster link and matching node count. Check workload readiness separately.
+- `provisioning_status` (String) Running requires a healthy cluster, verified placement and matching roles. Scaled indicates a worker change consistent with autoscaler bounds. Drifted indicates unexpected topology. Missing evidence leaves delivery unverified. Check workloads separately.
 
 ## Import
 

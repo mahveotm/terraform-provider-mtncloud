@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Track the first observed workflow execution, cluster UUID and verified
+  server roles for self-managed Kubernetes orders. Report worker changes
+  consistent with autoscaler bounds separately from unexpected membership
+  changes. Preserve the original evidence when placement cannot be verified.
+- Document read-only discovery of MTN Container Engine (`mks`), including
+  layout, version and worker options. Ordering remains limited to the
+  self-managed Kubernetes product (`K8S`).
+
 - Review a VM's visible addresses, firewall and security group rules with
   `mtncloud_instance_exposure`. Include the project default in flow checks.
 - Detect conflicting roles and effective feature grants across visible
@@ -24,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Scheduled jobs with no assigned sources now produce a warning.
 
 ### Fixed
+
+- Check for already satisfied Kubernetes upgrades and autoscaler changes.
+  Submit each change at most once per invocation and wait up to 30 minutes
+  for the same healthy cluster to report the requested settings. Check MTN
+  activity before retrying an interrupted operation.
 
 - Keep returned storage access keys out of imported and write-only state.
   Protect historical state and rotate credentials when migrating.

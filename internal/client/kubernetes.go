@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 )
 
 const KubernetesCode = "K8S"
@@ -53,7 +54,8 @@ type Cluster struct {
 	ID                                 int64
 	UUID, Name, Status, ServiceVersion string
 	Type, Site, Zone                   ObjectRef
-	Managed                            bool
+	Managed                            Flag
+	AutoScalerEnabled                  *Flag
 	Servers                            []struct {
 		ID                int64
 		ComputeServerType struct{ NodeType string }
@@ -84,47 +86,6 @@ func (c *Client) Cluster(ctx context.Context, id int64) (*Cluster, error) {
 		return nil, fmt.Errorf("cannot verify Kubernetes cluster identity")
 	}
 	return k, nil
-}
-func (c *Client) KubernetesStatus(ctx context.Context, item *CatalogOrder, prior int64, name string, masters, workers int64) (int64, string, error) {
-	evidence := c.inspectCatalog(ctx, item, true)
-	if evidence.failure != nil {
-		return prior, "failed", evidence.failure
-	}
-	if item.Execution == nil || !catalogComplete(item.Execution.Status) {
-		return prior, "pending", nil
-	}
-	id := evidence.processCluster
-	if id <= 0 || prior > 0 && prior != id {
-		return prior, "unverified", fmt.Errorf("no consistent workflow cluster ID. Inspect MTN inventory before changing the order")
-	}
-	k, e := c.Cluster(ctx, id)
-	if e != nil || name != "" && k.Name != name {
-		return prior, "unverified", fmt.Errorf("cluster identity could not be verified")
-	}
-	if k.Status != "ok" || !k.matchesTopology(masters, workers) {
-		return id, "unverified", fmt.Errorf("check cluster status and node count in MTN")
-	}
-	return id, "running", nil
-}
-
-func (k *Cluster) matchesTopology(masters, workers int64) bool {
-	seen := map[int64]bool{}
-	var control, data int64
-	for _, node := range k.Servers {
-		if node.ID <= 0 || seen[node.ID] {
-			return false
-		}
-		seen[node.ID] = true
-		switch node.ComputeServerType.NodeType {
-		case "kube-master":
-			control++
-		case "kube-worker":
-			data++
-		default:
-			return false
-		}
-	}
-	return control > 0 && (masters == 0 || control == masters && data == workers)
 }
 
 type ClusterUpdate struct {
@@ -157,12 +118,26 @@ type ClusterChange struct {
 }
 
 func (c *Client) ChangeCluster(ctx context.Context, in ClusterChange) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+	// An overlapping operation must not issue a second write on stale inventory.
+	if _, busy := c.clusterChanges.LoadOrStore(in.ID, struct{}{}); busy {
+		return fmt.Errorf("another maintenance request for cluster %d is in progress", in.ID)
+	}
+	defer c.clusterChanges.Delete(in.ID)
 	k, e := c.Cluster(ctx, in.ID)
-	if e != nil || in.UUID != k.UUID || k.Status != "ok" || !k.Managed || in.Current == "" || k.ServiceVersion != in.Current {
+	if e != nil || in.UUID != k.UUID || k.Status != "ok" || !bool(k.Managed) || in.Current == "" {
 		return fmt.Errorf("verify the healthy managed cluster UUID and current version")
 	}
 	var payload map[string]any
 	op := "execute-update"
+	var groupID int64
+	if in.UpdateID > 0 && in.Target != "" && in.Current != in.Target && k.ServiceVersion == in.Target {
+		return nil
+	}
+	if k.ServiceVersion != in.Current {
+		return fmt.Errorf("current cluster version changed, refresh before maintenance")
+	}
 	if in.UpdateID != 0 {
 		rows, e := c.ClusterUpdates(ctx, in.ID)
 		if e != nil || in.UpdateID < 1 || in.Target == "" || in.Current == in.Target || !slices.ContainsFunc(rows, func(x ClusterUpdate) bool { return x.ID == in.UpdateID && x.UpdateVersion == in.Target }) {
@@ -180,13 +155,59 @@ func (c *Client) ChangeCluster(ctx context.Context, in ClusterChange) error {
 			if existing.Name != in.Group || existing.ID <= 0 {
 				return fmt.Errorf("autoscaler group identity mismatch")
 			}
+			groupID = existing.ID
+			if k.scalerMatches(in, groupID) {
+				return nil
+			}
 			group["id"] = existing.ID
 		}
 		payload = map[string]any{"cluster": map[string]any{"autoScalerEnabled": true, "autoScalerGroups": []any{group}}}
 	}
-	var reply struct{ Success bool }
-	if e = c.post(ctx, fmt.Sprintf("/clusters/%d/%s", k.ID, op), payload, &reply); e != nil || !reply.Success {
-		return fmt.Errorf("operation unconfirmed, inspect cluster activity before retrying")
+	// Never replay maintenance writes after throttling or renewal. The normal
+	// client still handles authentication and read retries while polling.
+	once := *c
+	once.singleAttempt = true
+	var reply struct{ Success Flag }
+	if e = once.post(ctx, fmt.Sprintf("/clusters/%d/%s", k.ID, op), payload, &reply); e != nil || !bool(reply.Success) {
+		return fmt.Errorf("cluster %d maintenance unconfirmed. Inspect cluster activity and refresh before retrying", in.ID)
 	}
-	return nil
+	return c.waitClusterChange(ctx, in, groupID)
+}
+
+func (k *Cluster) scalerMatches(in ClusterChange, id int64) bool {
+	if !formFlag(k.AutoScalerEnabled) || len(k.AutoScalerGroups) != 1 {
+		return false
+	}
+	g := k.AutoScalerGroups[0]
+	return g.ID > 0 && (id == 0 || g.ID == id) && g.Name == in.Group && g.MinNodes == in.Min && g.MaxNodes == in.Max
+}
+
+func (c *Client) waitClusterChange(ctx context.Context, in ClusterChange, groupID int64) error {
+	for {
+		k, err := c.Cluster(ctx, in.ID)
+		if err != nil || k.UUID != in.UUID || !bool(k.Managed) || failedStatus(k.Status) || RemovalPending(k.Status) {
+			return fmt.Errorf("cannot verify cluster %d after maintenance submission. Inspect cluster activity before retrying", in.ID)
+		}
+		if k.Status == "ok" {
+			if in.UpdateID > 0 && k.ServiceVersion == in.Target {
+				return nil
+			}
+			if k.ServiceVersion != in.Current {
+				return fmt.Errorf("unexpected version on cluster %d after submission. Check MTN before retrying", in.ID)
+			}
+			if in.UpdateID == 0 {
+				if k.scalerMatches(in, groupID) {
+					return nil
+				}
+				if len(k.AutoScalerGroups) > 1 || len(k.AutoScalerGroups) == 1 && (k.AutoScalerGroups[0].Name != in.Group || groupID > 0 && k.AutoScalerGroups[0].ID != groupID) {
+					return fmt.Errorf("autoscaler identity changed on cluster %d. Check MTN before retrying", in.ID)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("cluster %d maintenance was submitted but completion is unknown. Inspect activity before retrying: %w", in.ID, ctx.Err())
+		case <-time.After(10 * time.Second):
+		}
+	}
 }
