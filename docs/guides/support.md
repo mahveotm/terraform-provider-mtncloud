@@ -5,13 +5,15 @@ description: "Understand deletion authority and verification limits."
 
 # Lifecycle and verification matrix
 
-48 of 50 resources document import. Load balancer floating IP allocations
+49 of 51 resources document import. Load balancer floating IP allocations
 and backend member groups require creation through this provider. Read the individual schema for
 replacement rules. The observations below describe release testing in one
 tenant and may differ with other permissions or service plans.
 
 | Resource family | Terraform ownership | Evidence and limits |
 |---|---|---|
+| Kubernetes | Protected order, cluster reads, ephemeral access and explicit maintenance | Live plans and failed receipt import verified. Price policy blocked delivery. Cluster access and changes simulated. |
+| Database service | Read-only private member and snapshot inventory | Failed delivery checked live. Successful discovery simulated. Requires matching server and network details on single-interface VMs. Verify login and backup consistency separately. |
 | Backup jobs | Schedule and retention | Live create, update, import and delete verified. Assign sources separately. |
 | VM snapshots | Recovery point and explicit restore action | Inventory checked live. Creation and rollback submission simulated. |
 | Block storage | Independent disk and HVM attachment | Discovery checked live. Write lifecycle simulated. Requires eligible storage servers. |

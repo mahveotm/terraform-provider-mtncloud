@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-19
+
 ### Added
 
+- Order single-node and highly available Kubernetes clusters with
+  `mtncloud_kubernetes_order`. Inspect clusters and node roles with
+  `mtncloud_kubernetes_clusters` and `mtncloud_kubernetes_cluster`.
+  Read ephemeral kubeconfig over verified HTTPS and explicitly invoke
+  `mtncloud_kubernetes_change` for autoscaler changes or offered upgrades
+  with Terraform 1.14 or later. Forgetting a receipt leaves the cluster running.
+- Discover private database members with `mtncloud_database_service`.
+  Pin the original execution, application and members, and optionally
+  count available VM snapshots. Verify database login and recovery
+  consistency separately.
 - Opt in to tenant and principal checks at authentication and renewal.
   Pin a placement policy for instance, network and storage registration
   checks and review visible inventory with `mtncloud_placement_review`.
@@ -546,7 +558,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.5.0...v0.6.0
