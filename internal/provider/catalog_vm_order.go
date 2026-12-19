@@ -192,6 +192,17 @@ func (r *vmOrderResource) checkForget(model vmOrderModel, d *diag.Diagnostics) {
 	d.AddWarning(r.label+" retained", "Only Terraform tracking will be removed. Delete the service separately in MTN Cloud to stop billing.")
 }
 
+// Check at both plan and create, even when order inputs are deferred.
+// Neither project plan choices nor account budgets establish a quote.
+func (r *vmOrderResource) checkCatalogPrice(d *diag.Diagnostics) {
+	const detail = "The provider cannot verify the order price or remaining spending allowance. Check the service price and applicable price policy with MTN before ordering."
+	if r.defaults != nil && r.defaults.RequireVerifiedCatalogPrice {
+		d.AddError(r.label+" order blocked by require_verified_catalog_price", detail)
+		return
+	}
+	d.AddWarning(r.label+" order price unknown", detail+" Applying may incur charges.")
+}
+
 func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	d := &resp.Diagnostics
 	model := r.newModel()
@@ -201,6 +212,12 @@ func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 			r.checkForget(model, d)
 		}
 		return
+	}
+	if req.State.Raw.IsNull() {
+		r.checkCatalogPrice(d)
+		if d.HasError() {
+			return
+		}
 	}
 	if !r.checkInputs(req.State.Raw, req.Plan.Raw, d) || !req.State.Raw.IsNull() {
 		return
@@ -233,6 +250,10 @@ func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest
 	model := r.newModel()
 	m := model.base()
 	d := &resp.Diagnostics
+	r.checkCatalogPrice(d)
+	if d.HasError() {
+		return
+	}
 	d.Append(req.Plan.Get(ctx, model)...)
 	if d.HasError() {
 		return

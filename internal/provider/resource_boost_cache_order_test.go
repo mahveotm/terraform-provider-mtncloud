@@ -303,6 +303,10 @@ resource %q "test" {
 		}
 		t.Setenv("MTN_CLOUD_MYSQL_PASSWORD_MISSING", "")
 	}
+	if product.name == "boost_cache" {
+		guarded := strings.Replace(config, " url =", " require_verified_catalog_price = true\n url =", 1)
+		steps = append(steps, resource.TestStep{Config: guarded, PlanOnly: true, ExpectError: regexp.MustCompile("blocked by require_verified_catalog_price")})
+	}
 	if product.name == "postgresql" && !writeOnly {
 		steps = append(steps, resource.TestStep{Config: strings.Replace(config, env, "MTN_CLOUD_MYSQL_PASSWORD_TEST", 1), PlanOnly: true, ExpectError: regexp.MustCompile("use MTN_CLOUD_POSTGRESQL_PASSWORD")})
 	}

@@ -5,7 +5,7 @@ description: "Understand deletion authority and verification limits."
 
 # Lifecycle and verification matrix
 
-53 of 55 resources document import. Load balancer floating IP allocations
+54 of 56 resources document import. Load balancer floating IP allocations
 and backend member groups require creation through this provider. Check each
 resource schema for replacement rules.
 
@@ -17,11 +17,12 @@ and network access can change the results in another tenant.
 ## Automated live check
 
 The [acceptance guide](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/acceptance-testing.md)
-explains how to run `make acceptance`. A passing run verifies only these operations.
+explains how to run `make catalog-check` for HTTPS GET requests only.
+`make acceptance` also creates and removes a monitoring group.
 
 | Area | Verified live | Outside this check |
 |---|---|---|
-| Catalog forms | Required plan, version or engine, network and volume fields on eight products | Order submission, delivery, connectivity and pricing |
+| Catalog forms | Enabled appliance workflows and selected placement and product field names on ten products | Dynamic values, order submission, delivery, connectivity and pricing |
 | Monitoring groups | Create one empty group, update its threshold, rename in place, import, destroy and check both names are absent | Monitoring a workload or delivering an alert |
 
 ## Separate live exercises
@@ -38,13 +39,41 @@ describe the test conditions and cleanup for these checks.
 | Privileged activity | Reconciled 19 events across four API pages for a fixed window. | Missing object evidence leaves the review incomplete. Historical privileges and audit retention remain unverified. |
 | Cypher and credentials | Rotated four credential types in place. Checked plans, state, backups, logs and diagnostics for synthetic values. | A loopback application used a test helper. Native application integration remains unverified. |
 
+## Catalog orders
+
+All ten previews support inventory receipt import. A successful workflow
+does not prove service readiness. A failed receipt can still appear as
+`ORDERED`. Check `provisioning_status` and inspect any partial resources.
+See [catalog spending controls](../index.md#catalog-spending-controls).
+
+| Product | What Terraform can verify | Live evidence beyond the form check |
+|---|---|---|
+| Boost Cache | Linked VM | Failed receipt after price policy rejection |
+| MySQL | Linked VM | Live plan and failed receipt |
+| PostgreSQL | Linked VM | Live plan and workflow rejection detected |
+| MariaDB | Linked VM | Live plan and workflow rejection detected |
+| MongoDB | Linked VM | Live plan. Authenticated access unverified |
+| Managed MySQL or PostgreSQL | Linked application and member drift | Single-node plans for both engines. Delivery simulated |
+| RabbitMQ | Receipt and workflow | Live plan. Broker access unverified |
+| Kafka | Receipt and workflow | Live plan. Broker access unverified |
+| Self-managed Kubernetes | Linked cluster ID, UUID, placement and initial node roles | Live plan and failed receipt import. Price policy blocked delivery |
+| MTN Container Engine | Receipt and workflow | Live plan and failed receipt import. Price policy blocked delivery |
+
+For the first five products, permanent VM deletion requires a separate
+`delete_instance_id` opt-in and original creation evidence. Import cannot
+grant this authority. Verified removal has been simulated. No row establishes
+authenticated service access. For all ten, `allow_forget` releases tracking
+and leaves any infrastructure billable. Cluster access and maintenance
+are separate operations and were tested with simulated responses.
+
+[File storage discovery](file-storage.md) covers NFS and SMB form metadata
+only. Neither product has a managed share resource.
+
 ## Resource lifecycle and limits
 
 | Resource family | Terraform ownership | Evidence and limits |
 |---|---|---|
 | MTN Object Storage | Direct buckets and dedicated object keys | Public lifecycle and import verified. Private endpoint requires internal DNS and routing. Reserve each managed key for a single writer. |
-| Self-managed Kubernetes | Protected order, cluster reads, ephemeral access and explicit maintenance | Live plans and failed receipt import verified. Price policy blocked delivery. Cluster access and changes simulated. |
-| MTN Container Engine | Read-only catalog discovery | Layout, version and worker options observed live. Managed cluster ordering and maintenance remain unsupported. |
 | Database service | Read-only private member and snapshot inventory | Failed delivery checked live. Successful discovery simulated. Requires matching server and network details on single-interface VMs. Verify login and backup consistency separately. |
 | Backup jobs | Schedule and retention | Live create, update, empty scheduled job warning, import and delete verified. Assign sources separately. |
 | VM snapshots | Recovery point and explicit restore action | Inventory and unsupported OpenStack snapshot refusal checked live. Successful creation and rollback submission simulated. |
@@ -55,9 +84,6 @@ describe the test conditions and cleanup for these checks.
 | Power schedules | Schedule and instance assignment | Automatic stop and start verified live on a disposable VM. |
 | Security group rules | Managed firewall entries | Live TCP and ICMP probes confirmed blocking, allowance and revocation. IPv4 and IPv6 UDP rule lifecycle verified. UDP delivery and IPv6 packet enforcement remain unverified. |
 | Private load balancer | Separate parent and component resources | Live provisioning, clean plan and deletion verified. TCP health checks tracked firewall changes on one backend. Price policy prevented a second backend for failover. |
-| MySQL and Boost Cache | Protected order with optional confirmed VM deletion | Failed receipts checked live. Successful delivery and removal tested with a simulated API. |
-| PostgreSQL, MariaDB and MongoDB | Protected order with optional confirmed standalone VM deletion | Verify database access separately. MongoDB planning checked live. |
-| Managed MySQL and PostgreSQL | Application receipt and membership checks | Plans checked live. Delivery simulated. Forgetting leaves the application billable. |
 | Public load balancing | Allocated IP, listener and policies | Live public IP, HTTPS passthrough configuration and HTTP redirect checked. Certificate upload blocked by the gateway. TLS termination tested locally. |
 | Backend groups | Instance or cluster role in one pool | Instance membership verified live. Cluster membership tested with a simulated API. |
 | Environment, task, workflow and security group | Managed object | Representative imports verified against live IDs. |

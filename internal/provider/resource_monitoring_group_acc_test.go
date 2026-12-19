@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -29,27 +28,6 @@ func TestAccMonitoringGroupResource(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
-			if os.Getenv("MTN_CHECK_CATALOG") == "1" {
-				for code, version := range map[string]string{"MySQLINST01": "mysqlVersion", "Valkey01": "valkeyVersion", "PoSQLINST01": "pgVersion", "MariaDB2378": "mariadbVersion", "MongoDBINST01": "mongodbVersion", "MDBS001": "db_engine", "MQS001": "rabbitmqVersion", "kaf01": "kafkaVersion"} {
-					product, err := api.CatalogItemBy(ctx, 0, code, "")
-					if err != nil {
-						t.Fatalf("cannot resolve catalog product %s", code)
-					}
-					fields, err := api.CatalogFields(ctx, product.ID)
-					if err != nil {
-						t.Fatalf("cannot read catalog product %s", code)
-					}
-					counts := map[string]int{}
-					for _, field := range fields {
-						counts[field.FieldName]++
-					}
-					for _, key := range []string{"plan", version, "networks", "volumes"} {
-						if counts[key] != 1 {
-							t.Fatalf("catalog contract changed for %s field %s", code, key)
-						}
-					}
-				}
-			}
 			verify := func(ctx context.Context) {
 				rows, err := api.ListMonitoringGroups(ctx)
 				if err != nil {

@@ -41,6 +41,30 @@ variable "mtncloud_token" {
 }
 ```
 
+## Catalog spending controls
+
+A successful plan checks form inputs. It cannot confirm a price or the
+remaining allowance under MTN's price policy. The provider warns before a
+new `*_order` purchase. To prevent purchases without a verified quote,
+configure the provider used by those resources.
+
+```terraform
+provider "mtncloud" {
+  require_verified_catalog_price = true
+}
+```
+
+No supported quote is currently available. Setting this option to true
+therefore blocks **all new orders through the ten catalog order resources**.
+It defaults to false. You can still inspect products, import and refresh
+receipts, or manage existing orders. This option does not limit spending on
+other resources or disable deletion. Keep placement and access controls
+in place.
+
+An amount above a price policy limit is the overage. It cannot establish
+the total price or available balance. Check Catalog > Inventory and look
+for partial resources before retrying a rejected order.
+
 ## Tenant and placement controls
 
 These settings are optional. For identity checks alone, set `expected_tenant_id`
@@ -189,6 +213,7 @@ store secret values in Terraform state.
 - `placement_policy_file` (String) Path to the approved JSON placement policy on the Terraform runner. Restricts the console, tenant and permitted placements. Requires verified HTTPS and placement_policy_sha256.
 - `placement_policy_sha256` (String) Trusted SHA-256 digest of the exact placement policy file bytes, as 64 hexadecimal characters. Supply this independently of the file.
 - `project` (String) Alias for resource_pool. Configure only one.
+- `require_verified_catalog_price` (Boolean) Block new `*_order` resources unless the provider can verify the order price. No supported quote is currently available, so true blocks all such purchases. Defaults to false. Existing receipts, discovery and other resource types are unaffected.
 - `resource_pool` (String) Default resource pool name/code used by instances that omit `resource_pool`. May also be set with MTN_CLOUD_RESOURCE_POOL.
 - `timeout` (Number) HTTP request timeout in seconds. May also be set with MTN_CLOUD_TIMEOUT.
 - `token` (String, Sensitive) MTN Cloud API token. May also be set with MTN_CLOUD_TOKEN.

@@ -24,7 +24,12 @@ func TestCatalogOrderValidationAndSubmission(t *testing.T) {
  {"fieldName":"enabled","type":"checkbox","defaultValue":true}
  ]}]}}}`)
 		case "POST /api/catalog/orders":
-			if posts.Add(1) == 2 {
+			switch posts.Add(1) {
+			case 3:
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"errors":{"policyErrorMessage":"exceed price policy limits by NGN123.45","password":"secret-test"}}`)
+				return
+			case 2:
 				fmt.Fprint(w, `{"order":{"items":[]}}`)
 				return
 			}
@@ -78,6 +83,9 @@ func TestCatalogOrderValidationAndSubmission(t *testing.T) {
 	}
 	if _, err := c.SubmitCatalogOrder(t.Context(), req); !errors.Is(err, ErrCatalogOutcomeUnknown) || posts.Load() != 2 {
 		t.Fatalf("missing receipt should stop without replay: %v", err)
+	}
+	if _, err := c.SubmitCatalogOrder(t.Context(), req); err == nil || !strings.Contains(err.Error(), "NGN 123.45 over the limit") || strings.Contains(err.Error(), "secret-test") {
+		t.Fatalf("unexpected policy refusal: %v", err)
 	}
 }
 

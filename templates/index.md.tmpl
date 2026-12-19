@@ -15,6 +15,30 @@ description: |-
 {{tffile .ExampleFile }}
 {{- end }}
 
+## Catalog spending controls
+
+A successful plan checks form inputs. It cannot confirm a price or the
+remaining allowance under MTN's price policy. The provider warns before a
+new `*_order` purchase. To prevent purchases without a verified quote,
+configure the provider used by those resources.
+
+```terraform
+provider "mtncloud" {
+  require_verified_catalog_price = true
+}
+```
+
+No supported quote is currently available. Setting this option to true
+therefore blocks **all new orders through the ten catalog order resources**.
+It defaults to false. You can still inspect products, import and refresh
+receipts, or manage existing orders. This option does not limit spending on
+other resources or disable deletion. Keep placement and access controls
+in place.
+
+An amount above a price policy limit is the overage. It cannot establish
+the total price or available balance. Check Catalog > Inventory and look
+for partial resources before retrying a rejected order.
+
 ## Tenant and placement controls
 
 These settings are optional. For identity checks alone, set `expected_tenant_id`

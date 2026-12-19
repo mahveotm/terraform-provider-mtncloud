@@ -77,7 +77,10 @@ compatibility:
 	go build -mod=readonly -o "$$work/current/$(BINARY)" .; \
 	COMPAT_DIR="$$work" go test -count=1 -v -run '^TestProviderCompatibility$$' ./internal/provider
 
-# One disposable monitoring group, no catalog submissions or broad sweepers.
-.PHONY: acceptance
-acceptance:
+.PHONY: catalog-check acceptance
+catalog-check:
+	TF_ACC= MTN_CHECK_CATALOG=1 go test -count=1 -timeout 3m -run '^TestLiveCatalogContracts$$' ./internal/client
+
+# One disposable monitoring group after the read-only checks pass.
+acceptance: catalog-check
 	python3 scripts/acceptance.py

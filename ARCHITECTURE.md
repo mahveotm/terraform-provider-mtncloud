@@ -177,3 +177,18 @@ provider, installing a local binary and generating documentation. See the
 No subproviders, no schema code generation, and no generic CRUD scaffold. They suit
 a multi-service, 100+-resource provider (see the sibling `terraform-provider-hpe`),
 not this one.
+
+## File storage discovery
+
+The [NFS and SMB investigation](docs/guides/file-storage.md) covers only
+discovery. Both forms combine creation, updates and deletion under one
+product code. A future adapter should keep those operations mutually
+exclusive, reject implicit unrestricted access, and avoid applying the
+quota default during unrelated changes. A matching name or successful
+workflow cannot authorize a destructive operation.
+
+Treat SMB password rotation as an explicit, write-only operation with
+a potentially wider impact than one export. The live password pattern
+uses lookaheads that Go's regexp engine cannot compile. Implement the
+observed requirements as typed checks before supporting this operation.
+Never remove shared validation or send secrets to option endpoints.

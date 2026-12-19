@@ -30,6 +30,8 @@ type mtnCloudProvider struct {
 }
 
 type providerModel struct {
+	RequireVerifiedCatalogPrice types.Bool `tfsdk:"require_verified_catalog_price"`
+
 	CloudID               types.Int64  `tfsdk:"cloud_id"`
 	Project               types.String `tfsdk:"project"`
 	URL                   types.String `tfsdk:"url"`
@@ -54,6 +56,8 @@ type providerModel struct {
 // the API client plus provider-level defaults that resources inherit when their
 // own attribute is unset (resource values always win).
 type mtnCloudProviderData struct {
+	RequireVerifiedCatalogPrice bool
+
 	CloudID          int64
 	Client           *client.Client
 	Group            string
@@ -81,6 +85,10 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 			"Configure it with an API token, token file or username/password, and optionally set a " +
 			"default group, resource pool, and tags/labels that resources inherit.",
 		Attributes: map[string]pschema.Attribute{
+			"require_verified_catalog_price": pschema.BoolAttribute{
+				Optional:    true,
+				Description: "Block new `*_order` resources unless the provider can verify the order price. No supported quote is currently available, so true blocks all such purchases. Defaults to false. Existing receipts, discovery and other resource types are unaffected.",
+			},
 			"url": pschema.StringAttribute{
 				Optional:    true,
 				Description: "MTN Cloud console URL. May also be set with MTN_CLOUD_URL.",
@@ -213,6 +221,10 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
+	if config.RequireVerifiedCatalogPrice.IsUnknown() {
+		resp.Diagnostics.AddError("Unknown catalog price requirement", "Resolve require_verified_catalog_price before configuring the provider.")
+		return
+	}
 	url := valueOrEnv(config.URL, "MTN_CLOUD_URL", client.DefaultURL)
 	tokenFile := valueOrEnv(config.TokenFile, "MTN_CLOUD_TOKEN_FILE", "")
 	token := valueOrEnv(config.Token, "MTN_CLOUD_TOKEN", "")
@@ -274,7 +286,10 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 		}
 	}
 
-	data := &mtnCloudProviderData{CloudID: config.CloudID.ValueInt64(),
+	data := &mtnCloudProviderData{
+		RequireVerifiedCatalogPrice: config.RequireVerifiedCatalogPrice.ValueBool(),
+
+		CloudID:          config.CloudID.ValueInt64(),
 		Client:           apiClient,
 		Group:            valueOrEnv(config.Group, "MTN_CLOUD_GROUP", ""),
 		ResourcePool:     firstNonEmpty(config.Project.ValueString(), valueOrEnv(config.ResourcePool, "MTN_CLOUD_RESOURCE_POOL", "")),
