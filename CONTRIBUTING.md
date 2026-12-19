@@ -1,84 +1,25 @@
-# Contributing
+# Contributing to mahveotm/mtncloud
 
-Thanks for contributing to `terraform-provider-mtncloud`.
+Start with the [architecture](ARCHITECTURE.md) to see how the Terraform
+schema, provider and MTN client fit together. Run commands from the
+repository root.
 
-## Before you start
+| I want to… | Guide |
+|---|---|
+| Build the provider or change a resource | [Development](contributing/development.md) |
+| Run local checks and reproduce CI | [Testing](contributing/testing.md) |
+| Choose a fixture or add a regression test | [Writing tests](contributing/writing-tests.md) |
+| Test against MTN Cloud or clean up an interrupted run | [Acceptance testing](contributing/acceptance-testing.md) |
+| Review live coverage and known limits | [Verification matrix](docs/guides/support.md) and [dated records](contributing/verification-records.md) |
+| Prepare and verify a release | [Releasing](contributing/releasing.md) |
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md). It defines the layering (provider →
-client → API), the shared helpers you must reuse, and the conventions every
-resource follows. PRs that re-implement boilerplate already in `configure.go`,
-`conversions.go`, `diagnostics.go`, or `client/query.go` will be asked to use them.
+## Before opening a pull request
 
-## Adding a resource or data source
-
-Follow the **"Adding a resource — checklist"** in ARCHITECTURE.md. In short:
-
-1. Client method(s) in `internal/client/<area>.go` using the `query.go` generics.
-2. `resource_<x>.go` embedding `resourceBase`; `data_source_<x>.go` embedding
-   `dataSourceBase`.
-3. Register the `New*` constructors in `internal/provider/provider.go`.
-4. Add `examples/` `.tf`, then `make docs`.
-5. Add a client unit test, an `*_acc_test.go` (model it on
-   `resource_credential_acc_test.go`), and a sweeper entry in `sweep_test.go`.
-
-## Local workflow
-
-```sh
-make check      # build + vet + golangci-lint + unit tests + gofmt — must pass
-make compatibility  # compare schemas and upgrade local state from the latest stable tag
-make docs       # regenerate docs/ from schema + examples (CI fails if stale)
-make testacc    # acceptance tests — needs MTN_CLOUD_TOKEN (tokens expire ~hourly)
-make install-local   # install the provider for manual terraform testing
-```
-
-## CI and releases
-
-Run these checks from the repository root with ShellCheck and Zizmor 1.33.1
-on your path. Leave `TF_ACC` unset. These checks need no cloud credentials.
-
-```sh
-go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-zizmor --offline .github/workflows
-shellcheck examples/automated-provisioning/prepare.sh examples/scheduled-batch-processing/summary.sh
-goreleaser check
-```
-
-The Go vulnerability scan runs on pull requests, pushes to main and Mondays
-at 05:23 UTC. A release tag must be a `v` followed by a semantic version,
-such as `v1.2.3` or `v1.2.3-rc.1`. The release workflow runs the full CI
-suite on the tagged commit before the publishing job can access signing
-secrets. Only that job has permission to write repository contents.
-
-### Schema and upgrade checks
-
-Run `make compatibility` with Terraform on your path and a full Git history
-including release tags. CI runs this check on PRs, pushes to main and before
-signing. It builds the highest stable `vMAJOR.MINOR.PATCH` tag reachable from
-HEAD and the checkout from source. A release run excludes its own tag.
-
-- **Schema** compares Terraform's JSON schemas for provider configuration,
-  resources and data sources, including nested fields. It reports removals,
-  incompatible types or nesting, tighter item limits, newly required inputs,
-  lost configurability, write-only changes and schema version decreases.
-- **Upgrade** applies the tagged build to a local mock VM and network. The
-  checkout must refresh that same state and produce an empty plan. Terraform
-  uses temporary plugin overrides and local state with no cloud credentials.
-
-Schema JSON cannot describe every validator or replacement rule. The upgrade
-test covers the shared VM and network fixture. For an intentional break,
-review the affected paths and document the migration before changing the
-compatibility expectations.
-
-## Conventions that reviewers check
-
-- New resources reuse the shared seams (`resourceBase`, `parseID`,
-  `handleReadError`, `opError`, the client generics).
-- Write-only secret fields are `Sensitive` and never read back from the API.
-- Optional+Computed fields use `mergeAPI*` to avoid perpetual diffs.
-- Immutable fields use `RequiresReplace()` and say so in their description.
-- `docs/` is regenerated and committed; `make check` is green.
-
-## Commit & PR
-
-- Keep PRs focused; one resource (or one concern) per PR where practical.
-- CI must be green: build, vet, lint, unit tests, gofmt, and the docs-drift check.
+- Keep the change focused. Explain the failure or use case and any impact on
+  existing configurations, state, import or replacement.
+- Run the [local checks](contributing/testing.md) with `TF_ACC` unset.
+  Include regenerated documentation when a schema, example or template changes.
+- Report what you verified locally and what you observed live. Identify
+  skipped checks and explain any limits. Confirm cleanup for live tests.
+- Review the diff for credentials, state, plans and raw tenant data.
+  Keep those files out of commits and pull request logs.

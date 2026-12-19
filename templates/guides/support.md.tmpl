@@ -6,14 +6,45 @@ description: "Understand deletion authority and verification limits."
 # Lifecycle and verification matrix
 
 53 of 55 resources document import. Load balancer floating IP allocations
-and backend member groups require creation through this provider. Read the individual schema for
-replacement rules. The observations below describe release testing in one
-tenant and may differ with other permissions or service plans.
+and backend member groups require creation through this provider. Check each
+resource schema for replacement rules.
+
+**Live** means the operation was observed in a test tenant. **Simulated**
+means the provider was exercised against a local fixture. **Unverified**
+identifies an outcome that still needs confirmation. Permissions, quotas
+and network access can change the results in another tenant.
+
+## Automated live check
+
+The [acceptance guide](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/acceptance-testing.md)
+explains how to run `make acceptance`. A passing run verifies only these operations.
+
+| Area | Verified live | Outside this check |
+|---|---|---|
+| Catalog forms | Required plan, version or engine, network and volume fields on eight products | Order submission, delivery, connectivity and pricing |
+| Monitoring groups | Create one empty group, update its threshold, rename in place, import, destroy and check both names are absent | Monitoring a workload or delivering an alert |
+
+## Separate live exercises
+
+The [dated verification records](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/verification-records.md)
+describe the test conditions and cleanup for these checks.
+
+| Area | Verified live | Limits |
+|---|---|---|
+| Recovery readiness | An initial build checked signed synthetic evidence against a live VM. The final build rejected a missing VM. | The final positive case used a simulated API. Populated backup results and application recovery remain unverified. |
+| Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
+| Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
+| Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |
+| Privileged activity | Reconciled 19 events across four API pages for a fixed window. | Missing object evidence leaves the review incomplete. Historical privileges and audit retention remain unverified. |
+| Cypher and credentials | Rotated four credential types in place. Checked plans, state, backups, logs and diagnostics for synthetic values. | A loopback application used a test helper. Native application integration remains unverified. |
+
+## Resource lifecycle and limits
 
 | Resource family | Terraform ownership | Evidence and limits |
 |---|---|---|
 | MTN Object Storage | Direct buckets and dedicated object keys | Public lifecycle and import verified. Private endpoint requires internal DNS and routing. Reserve each managed key for a single writer. |
-| Kubernetes | Protected order, cluster reads, ephemeral access and explicit maintenance | Live plans and failed receipt import verified. Price policy blocked delivery. Cluster access and changes simulated. |
+| Self-managed Kubernetes | Protected order, cluster reads, ephemeral access and explicit maintenance | Live plans and failed receipt import verified. Price policy blocked delivery. Cluster access and changes simulated. |
+| MTN Container Engine | Read-only catalog discovery | Layout, version and worker options observed live. Managed cluster ordering and maintenance remain unsupported. |
 | Database service | Read-only private member and snapshot inventory | Failed delivery checked live. Successful discovery simulated. Requires matching server and network details on single-interface VMs. Verify login and backup consistency separately. |
 | Backup jobs | Schedule and retention | Live create, update, empty scheduled job warning, import and delete verified. Assign sources separately. |
 | VM snapshots | Recovery point and explicit restore action | Inventory and unsupported OpenStack snapshot refusal checked live. Successful creation and rollback submission simulated. |
@@ -34,5 +65,5 @@ tenant and may differ with other permissions or service plans.
 | User and task passwords | Versioned write-only inputs | Saved plans, state and imports checked live. New user password accepted and old password rejected. Guest logins and remote task execution remain unverified. |
 | S3 storage registrations | Registration credentials | Live import and plan omitted both keys. Rotation and migration tested against a simulated API. |
 
-For current implementation evidence, see the repository tests and the
+For changes between releases, see the
 [release history](https://github.com/mahveotm/terraform-provider-mtncloud/releases).
