@@ -81,6 +81,11 @@ compatibility:
 catalog-check:
 	TF_ACC= MTN_CHECK_CATALOG=1 go test -count=1 -timeout 3m -run '^TestLiveCatalogContracts$$' ./internal/client
 
-# One disposable monitoring group after the read-only checks pass.
-acceptance: catalog-check
-	python3 scripts/acceptance.py
+acceptance:
+	@python3 scripts/acceptance.py
+
+# Only explicitly listed suites may run. No arbitrary test selectors.
+LIVE_SUITES = monitoring security automation networking compute full
+.PHONY: $(addprefix acceptance-,$(LIVE_SUITES))
+$(addprefix acceptance-,$(LIVE_SUITES)): acceptance-%:
+	@python3 scripts/acceptance.py $*

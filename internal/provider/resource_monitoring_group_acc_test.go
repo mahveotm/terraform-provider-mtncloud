@@ -8,6 +8,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 // TestAccMonitoringGroupResource covers create, in-place min_happy update, a
@@ -21,7 +23,7 @@ func TestAccMonitoringGroupResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t)
-			t.Logf("Disposable groups: %s %s", name, renamed)
+			t.Logf("Disposable names: %s %s", name, renamed)
 			api, err := sweepClient()
 			if err != nil {
 				t.Fatal("cannot configure acceptance client")
@@ -57,7 +59,7 @@ func TestAccMonitoringGroupResource(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "name", name),
 					resource.TestCheckResourceAttr(addr, "min_happy", "1"),
-					resource.TestCheckResourceAttrSet(addr, "id"),
+					accTrack(t, addr, (*client.Client).GetMonitoringGroup),
 				),
 			},
 			{ // change min_happy in place

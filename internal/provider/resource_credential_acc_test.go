@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+
+	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
 // TestAccCredentialResource is the reference acceptance test every CRUD resource
@@ -18,7 +20,10 @@ func TestAccCredentialResource(t *testing.T) {
 	const addr = "mtncloud_credential.test"
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
+		PreCheck: func() {
+			testAccPreCheck(t)
+			t.Log("Disposable names:", name)
+		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{ // create
@@ -27,8 +32,9 @@ func TestAccCredentialResource(t *testing.T) {
 					resource.TestCheckResourceAttr(addr, "name", name),
 					resource.TestCheckResourceAttr(addr, "type", "username-password"),
 					resource.TestCheckResourceAttr(addr, "username", "acc-user"),
+					resource.TestCheckResourceAttr(addr, "enabled", "false"),
 					resource.TestCheckResourceAttr(addr, "description", "first"),
-					resource.TestCheckResourceAttrSet(addr, "id"),
+					accTrack(t, addr, (*client.Client).GetCredential),
 				),
 			},
 			{ // update description in place (no replacement)
@@ -51,6 +57,7 @@ resource "mtncloud_credential" "test" {
   type        = "username-password"
   name        = %q
   description = %q
+  enabled     = false
   username    = "acc-user"
   password    = %q
 }
