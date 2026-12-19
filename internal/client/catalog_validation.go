@@ -147,7 +147,8 @@ func fieldDefault(f orderField) any {
 	return nil
 }
 
-func (c *Client) validateCatalogForm(ctx context.Context, id int64, fields []orderField, input map[string]any) (map[string]any, error) {
+func (c *Client) validateCatalogForm(ctx context.Context, id int64, fields []orderField, req CatalogOrderRequest) (map[string]any, error) {
+	input := req.Values
 	values := make(map[string]any, len(fields))
 	byName := make(map[string]orderField, len(fields))
 	for _, f := range fields {
@@ -156,6 +157,9 @@ func (c *Client) validateCatalogForm(ctx context.Context, id int64, fields []ord
 			return nil, fmt.Errorf("duplicate field %q", k)
 		}
 		byName[k] = f
+	}
+	if err := req.version.checkSelectors(byName); err != nil {
+		return nil, err
 	}
 	for _, k := range slices.Sorted(maps.Keys(input)) {
 		f, ok := byName[k]
@@ -224,9 +228,17 @@ func (c *Client) validateCatalogForm(ctx context.Context, id int64, fields []ord
 			continue
 		}
 		if f.Type == "select" || f.Type == "radio" {
-			if err := c.validateChoice(ctx, id, f, byName, values); err != nil {
+			if err := c.validateChoice(ctx, id, byName[k], byName, values); err != nil {
 				return nil, fmt.Errorf("field %q: %w", k, err)
 			}
+		}
+	}
+	// Check normalized defaults after resolving visibility. Never override a
+	// locked field or silently accept a new topology.
+	for key, want := range req.lockedNumbers {
+		f := byName[key]
+		if f.Type != "number" || !formFlag(f.IsLocked) || values[key] != want {
+			return nil, fmt.Errorf("expected %q to be locked to %d", key, want)
 		}
 	}
 	return values, nil

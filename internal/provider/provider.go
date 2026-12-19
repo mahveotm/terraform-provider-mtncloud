@@ -312,6 +312,8 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewMySQLOrderResource,
 		NewMongoOrderResource,
 		NewManagedDatabaseOrderResource,
+		NewRabbitMQOrderResource,
+		NewKafkaOrderResource,
 		NewPostgreSQLOrderResource,
 		NewMariaDBOrderResource,
 		NewSecurityGroupResource,

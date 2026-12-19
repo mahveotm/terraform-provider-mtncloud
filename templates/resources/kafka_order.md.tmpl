@@ -1,0 +1,51 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Service Catalog"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{tffile .ExampleFile }}
+
+## Before ordering
+
+Use `mtncloud_catalog_options` for product `kaf01`, field `kafkaVersion`.
+MTN recommends G4S8. Select a project security group for private clients.
+The catalog specifies at least 100 GB plus a 60 GB data disk added by MTN.
+The example therefore requests at least 160 GB in total. Verify charges
+and storage requirements before ordering.
+
+Supply the administrator password through the runner environment or a
+Terraform 1.11+ ephemeral variable passed to `admin_password_wo`.
+Changing the password source does not rotate credentials.
+
+## Delivery and recovery
+
+Terraform submits one order and waits for the workflow. A successful
+workflow leaves `provisioning_status` at `unverified` unless the provider
+detects a failure. Check authenticated client access separately. The
+receipt establishes no ownership of VMs, disks or applications.
+
+If an order fails or times out, inspect Catalog > Inventory and any
+partial resources before retrying. A second submission may incur charges.
+If the receipt is unconfirmed, back up state and reconcile the verified
+inventory ID before applying again.
+
+To stop tracking a receipt, apply `allow_forget = true` separately, then
+remove the resource and its example lifecycle guard. **The service stays
+billable.** Remove the service and its dependencies separately in MTN Cloud.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Use the catalog inventory item ID. Check the original inputs before applying.
+Terraform records them locally on adoption without submitting another order.
+
+{{codefile "shell" .ImportFile }}

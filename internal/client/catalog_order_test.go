@@ -149,7 +149,7 @@ func TestCatalogCompletedRejection(t *testing.T) {
 		case "GET /api/catalog/items/71":
 			fmt.Fprint(w, `{"item":{"id":71,"type":{"id":8},"status":"ORDERED","execution":{"id":72,"status":"success"}}}`)
 		case "GET /api/job-executions/72":
-			if reads.Add(1) > 3 {
+			if reads.Add(1) > 4 {
 				http.Error(w, "secret", http.StatusForbidden)
 				return
 			}
@@ -170,6 +170,9 @@ func TestCatalogCompletedRejection(t *testing.T) {
 		if got.Status != "failed" || got.Issue == nil || !strings.Contains(got.Issue.Error(), "execution 72, event 73") || !strings.Contains(got.Issue.Error(), "NGN 1,234.56") || strings.Contains(got.Issue.Error(), "secret") {
 			t.Fatalf("unsafe or incorrect result: %+v", got)
 		}
+	}
+	if receipt, status, err := c.WaitForCatalogReceipt(t.Context(), 71); receipt == nil || status != "failed" || err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("receipt rejection: %s %v", status, err)
 	}
 	want := CatalogAppExpectation{AppReference: AppReference{OrderID: 71}, ProductID: 8, Code: ManagedDBCode}
 	if _, app, err := c.WaitForCatalogApp(t.Context(), want); err == nil || app.Delivery != "failed" || strings.Contains(err.Error(), "secret") {
