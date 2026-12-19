@@ -39,8 +39,9 @@ describe the test conditions and cleanup for these checks.
 | Area | Verified live | Limits |
 |---|---|---|
 | [Upgrade from v0.6.4](upgrading.md) | Empty plans for a VM, imported settings, schedules, assignment, credential, security group and rule, private load balancer, pool and listener. Credential migration preserved the ID. | Pending rule synchronization limited drift checks. Storage key migration used a simulated API. |
-| Recovery readiness | Verified signed synthetic records against a live VM and its disk. Rejected mismatched disks and a missed recovery time objective. | Populated native backup results and actual application recovery remain unverified. |
+| Recovery readiness | Verified signed synthetic records against a live VM and its disk. Rejected mismatched disks and a missed recovery time objective. | This review used synthetic evidence. The separate restore drill is described below. |
 | Production readiness | Exposure and combined checks blocked promotion on unexpected permits and unresolved references even when recovery evidence passed. | A clean promotion used simulated data. |
+| PostgreSQL restore drill | The verifier restored a synthetic PostgreSQL ledger between two private MTN VMs and signed matching records. Terraform rejected a missing source. | Positive review of verifier output used a simulated MTN API. Native backup results, whole-VM recovery and site failover remain unverified. |
 | Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
 | Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
 | Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |

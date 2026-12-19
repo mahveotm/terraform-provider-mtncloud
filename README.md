@@ -89,6 +89,8 @@ and network ranges.
 
 ### Backup and storage
 
+- [Verify a PostgreSQL application restore](examples/disaster-recovery-drill/postgresql.md)
+  on two disposable private VMs with the separate recovery verifier CLI.
 - [Check recovery readiness](docs/data-sources/recovery_readiness.md) for a VM
   using [signed backup and drill records](docs/guides/snapshot-recovery.md#verify-recovery-readiness).
   Require `ready` before promoting a change.
