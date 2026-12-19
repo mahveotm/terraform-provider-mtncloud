@@ -429,6 +429,11 @@ func decodeResponse(resp *http.Response, out any) error {
 	// Keep reflected request data out of diagnostics.
 	trimmed := bytes.TrimSpace(bodyBytes)
 	if bytes.HasPrefix(trimmed, []byte("<")) {
+		// The gateway also throttles with HTML. Preserve the status for
+		// read pollers without retaining the potentially sensitive page.
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return &APIError{StatusCode: resp.StatusCode, Message: "MTN Cloud gateway rate limit reached"}
+		}
 		return fmt.Errorf("cannot confirm MTN Cloud response (HTTP %d): received markup instead of an API response; refresh before retrying", resp.StatusCode)
 	}
 

@@ -50,7 +50,12 @@ it so import and removal can identify the rule. Create, import and destroy
 produce catalog inventory records. Refresh reads the group without submitting
 orders. Until MTN synchronizes the cloud rule, Terraform warns and retains
 the last state. It cannot detect a missing rule during this interval.
-Destroy checks a fresh cloud inventory before removal and verifies absence.
+An empty inventory or one containing only console rules also retains state.
+Refresh stops for review if a synchronized rule conflicts with the managed
+protocol, service port, direction, policy or remote. MTN can omit fields or
+report only a remote group's display name. Refresh cannot verify the group
+UUID from a name alone. Destroy checks a fresh cloud inventory before
+removal and verifies absence.
 
 MTN may temporarily return no project or group choices during concurrent
 catalog operations. Run imports sequentially. If a request times out, check

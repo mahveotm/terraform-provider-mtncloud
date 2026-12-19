@@ -242,7 +242,11 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 		if handleReadError(ctx, err, "Security Group", &resp.State, &resp.Diagnostics) {
 			return
 		}
-		uuid, removed := group.SyncedCloudRule(state.ID.ValueString(), state.CloudID.ValueString(), ruleInput(state))
+		uuid, removed, err := group.SyncedCloudRule(state.ID.ValueString(), state.CloudID.ValueString(), ruleInput(state))
+		if err != nil {
+			resp.Diagnostics.AddError("Cloud security group rule mismatch", err.Error()+". Inspect the Security Groups workflow inventory before replacing or importing this rule.")
+			return
+		}
 		if removed {
 			resp.State.RemoveResource(ctx)
 			return

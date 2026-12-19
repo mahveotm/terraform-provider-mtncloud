@@ -1,6 +1,9 @@
 package client
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestManagedCloudRule(t *testing.T) {
 	const tag = "tf-42-0123456789abcdef01234567"
@@ -50,11 +53,22 @@ func TestCloudRuleSyncWithoutDescription(t *testing.T) {
 	native := SecurityGroupRule{ExternalID: uuid, Direction: "ingress", Protocol: "udp", PortRange: "53", SourceType: "cidr", Source: "203.0.113.1/32"}
 	g := SecurityGroup{ID: 42, Rules: []SecurityGroupRule{native}}
 	in := SecurityGroupRuleInput{Direction: "ingress", Protocol: "udp", DestinationPortRange: "53", SourceType: "cidr", Source: "203.0.113.1/32"}
-	if got, _ := g.SyncedCloudRule(id, uuid[:8], in); got != uuid {
+	if got, _, err := g.SyncedCloudRule(id, uuid[:8], in); got != uuid || err != nil {
 		t.Fatal("did not recognize synchronized UDP rule")
 	}
 	g.Rules[0].PortRange = "54"
-	if got, removed := g.SyncedCloudRule(id, uuid[:8], in); got != "" || removed {
+	if got, removed, _ := g.SyncedCloudRule(id, uuid[:8], in); got != "" || removed {
 		t.Fatal("accepted unrelated rule with same prefix")
+	}
+
+	if _, _, err := g.SyncedCloudRule(id, uuid, in); err == nil {
+		t.Fatal("accepted a changed UDP port after synchronization")
+	}
+	g.Rules = []SecurityGroupRule{}
+	if err := json.Unmarshal([]byte(`{"locations":[{"externalId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","status":"available"}]}`), &g); err != nil {
+		t.Fatal(err)
+	}
+	if _, removed, _ := g.SyncedCloudRule(id, uuid, in); removed {
+		t.Fatal("treated an empty native inventory as proof of deletion")
 	}
 }
