@@ -75,6 +75,7 @@ type instanceResourceModel struct {
 	LayoutID             types.Int64    `tfsdk:"layout_id"`
 	PlanID               types.Int64    `tfsdk:"plan_id"`
 	ResourcePoolID       types.String   `tfsdk:"resource_pool_id"`
+	RecoveryProtection   types.List     `tfsdk:"recovery_protection"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
@@ -177,6 +178,7 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 			"resource_pool_id": rschema.StringAttribute{Computed: true, Description: "Resolved resource pool ID (e.g. `pool-123`)."},
 		},
 		Blocks: map[string]rschema.Block{
+			"recovery_protection": recoveryProtectionBlock(),
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create: true,
 				Read:   true,
@@ -328,6 +330,14 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
+	// An in-place edit must not bypass protection by first dropping or
+	// weakening the saved policy, even when applying a previously saved plan.
+	if state.protected() && !state.RecoveryProtection.Equal(plan.RecoveryProtection) {
+		r.checkRecovery(ctx, state, &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
 	ctx = r.client.WithPlacement(ctx, state.GroupID.ValueInt64(), state.CloudID.ValueInt64(), state.ResourcePoolID.ValueString())
 	id, ok := parseID(state.ID, "Instance", &resp.Diagnostics)
 	if !ok {
@@ -463,7 +473,17 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 	if !ok {
 		return
 	}
-	if err := r.client.DeleteInstanceAndWait(ctx, id); err != nil {
+	var err error
+	if !state.protected() {
+		err = r.client.DeleteInstanceAndWait(ctx, id)
+	} else {
+		policy := state.recoveryPolicy(ctx, id, &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		err = r.client.DeleteProtectedInstanceAndWait(ctx, policy, state.ResourcePoolID.ValueString())
+	}
+	if err != nil {
 		opError(&resp.Diagnostics, "Delete", "Instance", err)
 	}
 }

@@ -26,8 +26,12 @@ type deletionCheck struct {
 }
 
 func (c *Client) DeleteInstanceAndWait(ctx context.Context, id int64) error {
+	return c.deleteInstanceAndWait(ctx, id, nil)
+}
+
+func (c *Client) deleteInstanceAndWait(ctx context.Context, id int64, beforeDelete func() error) error {
 	return deleteAndWait(ctx, "instance", id, func() error {
-		return c.DeleteInstance(ctx, id)
+		return c.deleteInstance(ctx, id, beforeDelete)
 	}, func() (deletionCheck, error) {
 		// Removal may already have detached the network or cleared scope.
 		// checkPlacementWrite re-reads and verifies the target before DELETE.
