@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Review a VM's visible addresses, firewall and security group rules with
+  `mtncloud_instance_exposure`. Include the project default in flow checks.
+- Detect conflicting roles and effective feature grants across visible
+  tenant users with `mtncloud_access_review`.
+- Reconcile visible MTN activity with approved event IDs using
+  `mtncloud_privileged_activity`. MTN does not report historical privileges.
+
 ## [0.6.4] - 2026-12-19
 
 ### Added

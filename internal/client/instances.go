@@ -187,8 +187,11 @@ func (c *Client) ProvisionInstance(ctx context.Context, input CreateInstanceInpu
 }
 
 type instanceInterface struct {
-	Network idRef `json:"network"`
-	Primary *Flag `json:"primaryInterface"`
+	// Only the exposure review interprets these nullable server NIC fields.
+	// Malformed optional evidence must not prevent a legacy VM refresh.
+	IPAddress, IPv6Address, PublicIPAddress, PublicIPv6Address json.RawMessage
+	Network                                                    idRef `json:"network"`
+	Primary                                                    *Flag `json:"primaryInterface"`
 }
 
 type InstanceDetail struct {
@@ -218,16 +221,20 @@ func (c *Client) getInstance(ctx context.Context, id int64) (*Instance, error) {
 	if err := c.get(ctx, fmt.Sprintf("/instances/%d", id), nil, &response); err != nil {
 		return nil, err
 	}
-	vm := &response.Detail.Instance
+	return response.Detail.checkedInstance(id, c.PlacementEnforced())
+}
+
+func (detail *InstanceDetail) checkedInstance(id int64, verifyInterfaces bool) (*Instance, error) {
+	vm := &detail.Instance
 	if vm.ID != id || id <= 0 {
 		return nil, fmt.Errorf("expected instance %d, got ID %d", id, vm.ID)
 	}
-	instance := response.Detail.Normalize()
-	if c.PlacementEnforced() {
+	instance := detail.Normalize()
+	if verifyInterfaces {
 		// Normalize can drop a sparse secondary card or replace the primary
 		// with a server observation. Check both views against the final ID set.
 		observed := append([]int64{instance.NetworkID}, instance.AdditionalNetworkIDs...)
-		for _, cards := range [][]instanceInterface{response.Detail.Interfaces, instance.server.Interfaces} {
+		for _, cards := range [][]instanceInterface{detail.Interfaces, instance.server.Interfaces} {
 			if len(cards) == 0 {
 				continue
 			}

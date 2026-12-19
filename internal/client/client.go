@@ -117,6 +117,8 @@ type authSession struct {
 	token    string
 	verified bool
 	tenantID int64
+	// Only a private review session pins the first verified principal.
+	reviewPrincipal *int64
 }
 
 // Concurrent requests share one login. Refresh only the rejected credential,
