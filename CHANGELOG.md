@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-19
+
 ### Added
 
+- Verify signed storage owner discovery with `mtncloud_mos_access`.
+  Pin an HTTPS endpoint and use a matching Cypher credential group or
+  supply the access and secret keys through the runner environment.
+- Create and import `mtncloud_mos_bucket` resources. Require ownership
+  and an empty bucket for deletion. Wait for inventory to converge.
+- Manage and import dedicated files up to 16 MiB with `mtncloud_mos_object`.
+  Verify SHA-256 on upload and refresh. Stop on external changes and require
+  explicit exclusive writer confirmation for content updates and deletion.
 - Add `mtncloud_rabbitmq_order` and `mtncloud_kafka_order` as billable,
   order-only previews. Both validate catalog choices and placement, support
   write-only administrator passwords and import by inventory item ID.
@@ -21,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 A live RabbitMQ pilot confirmed failed receipt import and refresh after a
 price-policy rejection. Successful provisioning, authenticated connectivity
 and infrastructure removal remain unverified for both previews.
+
+### Verification
+
+- Verified public MOS access, creation, import, update, drift protection,
+  non-empty bucket refusal and cleanup live. The private endpoint requires
+  internal DNS and remains unverified. The tested gateway accepted stale
+  If-Match headers. Serialize all writes to managed keys.
 
 ## [0.6.3] - 2026-12-19
 
@@ -573,7 +590,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.0...v0.6.1
