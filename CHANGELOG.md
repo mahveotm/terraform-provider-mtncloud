@@ -13,9 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server roles for self-managed Kubernetes orders. Report worker changes
   consistent with autoscaler bounds separately from unexpected membership
   changes. Preserve the original evidence when placement cannot be verified.
-- Document read-only discovery of MTN Container Engine (`mks`), including
-  layout, version and worker options. Ordering remains limited to the
-  self-managed Kubernetes product (`K8S`).
+- Add `mtncloud_container_engine_order` as an order-only preview for MTN
+  Container Engine (`mks`). Validate control-plane layout, Kubernetes
+  version, worker sizing, network ranges and optional autoscaling against
+  the project and catalog. Track and import the order receipt, including
+  failed orders. The live pilot confirmed failure reporting and import
+  after a price policy rejection. Cluster readiness and authenticated
+  access remain unverified. Forgetting a receipt leaves any provisioned
+  infrastructure and charges in place.
 
 - Check a VM's recovery objectives with `mtncloud_recovery_readiness`.
   Verify signed external recovery points and restore drills against live

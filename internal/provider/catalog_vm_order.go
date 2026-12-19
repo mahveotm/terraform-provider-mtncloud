@@ -44,6 +44,12 @@ type CatalogOrderModel struct {
 	Forget types.Bool `tfsdk:"allow_forget"`
 }
 
+// ReceiptOrderModel tracks workflows without verified infrastructure ownership.
+type ReceiptOrderModel struct{ CatalogOrderModel }
+
+func (*ReceiptOrderModel) vm() *VMOrderModel         { return nil }
+func (*ReceiptOrderModel) deleteTarget() types.Int64 { return types.Int64Null() }
+
 type VMOrderModel struct {
 	CatalogOrderModel
 	Original types.Int64 `tfsdk:"creation_instance_id"`
@@ -89,6 +95,16 @@ func vmOrderAttributes(code string) map[string]schema.Attribute {
 		"delete_instance_id":    schema.Int64Attribute{Optional: true, Validators: positive, Description: "Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget."},
 		"allow_forget":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Set true in a separate apply before removing the order from state. Does not delete the service or stop billing."},
 	}
+}
+
+func receiptOrderAttributes(code string) map[string]schema.Attribute {
+	a := vmOrderAttributes(code)
+	for _, key := range []string{"instance_id", "creation_instance_id", "delete_instance_id"} {
+		delete(a, key)
+	}
+	a["creation_execution_id"] = schema.Int64Attribute{Computed: true, Description: "Workflow ID observed at creation, when available. Imported receipts have no creation evidence."}
+	a["provisioning_status"] = schema.StringAttribute{Computed: true, Description: "Receipt assessment. Pending while waiting for execution, failed on a confirmed rejection, otherwise unverified. Workflow completion cannot establish service readiness."}
+	return a
 }
 
 func orderPasswordAttribute(env string) schema.StringAttribute {

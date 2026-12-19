@@ -43,8 +43,7 @@ func (*kubeResource) Schema(_ context.Context, _ resource.SchemaRequest, o *reso
 	delete(a, "delete_instance_id")
 	a["control_plane_count"] = schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.OneOf(1, 3)}, Description: "One control plane or three with an existing VIP."}
 	a["worker_count"] = schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}, Description: "Initial worker count. Zero selects single-node mode."}
-	a["worker_plan"] = schema.StringAttribute{Optional: true, Description: "Worker plan. Defaults to the control-plane plan."}
-	a["worker_root_volume_size_gb"] = schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Worker root disk GiB. Defaults to the control-plane disk size."}
+	addWorkerSizing(a)
 	a["api_virtual_ip"] = schema.StringAttribute{Optional: true, Description: "Reserved virtual IP in this subnet for the three-node control plane."}
 	a["cni_provider"] = schema.StringAttribute{Required: true, Description: "Live network plugin choice, such as Flannel or Calico."}
 	a["security_groups"] = schema.SetAttribute{Required: true, ElementType: types.StringType, Validators: []validator.Set{setvalidator.SizeAtLeast(1)}, Description: "Project security groups shared by the nodes."}
@@ -87,4 +86,9 @@ func (m *kubeModel) recordDelivery(ctx context.Context, result client.Kubernetes
 			m.Roles = roles
 		}
 	}
+}
+
+func addWorkerSizing(a map[string]schema.Attribute) {
+	a["worker_plan"] = schema.StringAttribute{Optional: true, Description: "Worker plan. Defaults to the control-plane plan."}
+	a["worker_root_volume_size_gb"] = schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Worker root disk GiB. Defaults to the control-plane disk size."}
 }

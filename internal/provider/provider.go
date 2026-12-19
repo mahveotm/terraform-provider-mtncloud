@@ -337,6 +337,7 @@ func (p *mtnCloudProvider) Resources(_ context.Context) []func() resource.Resour
 		NewPowerScheduleResource,
 		NewBackupJobResource,
 		NewKubeResource,
+		NewContainerEngineOrderResource,
 		NewSnapshotResource,
 		NewVolumeResource,
 		NewAttachmentResource,

@@ -29,17 +29,17 @@ type catalogNIC struct {
 }
 
 func (c *Client) catalogVMOrder(ctx context.Context, code, versionKey string, in CatalogVMInput) (CatalogOrderRequest, error) {
-	return c.catalogVMOrderFor(ctx, code, versionKey, in, nil)
+	return c.catalogVersionOrder(ctx, code, catalogVersion{field: versionKey}, in, nil)
 }
-func (c *Client) catalogVMOrderFor(ctx context.Context, code, versionKey string, in CatalogVMInput, k *KubernetesInput) (CatalogOrderRequest, error) {
-	return c.catalogVersionOrder(ctx, code, catalogVersion{field: versionKey}, in, k)
-}
+
+type catalogChoice func(key, selector string) (string, error)
+type clusterForm func(*CatalogOrderRequest, *Network, catalogChoice) error
 
 // Some forms condition the version on a separate engine selector.
 // Only a product adapter can supply these non-secret option dependencies.
 type catalogVersion struct{ field, engineKey, engine string }
 
-func (c *Client) catalogVersionOrder(ctx context.Context, code string, version catalogVersion, in CatalogVMInput, k *KubernetesInput) (CatalogOrderRequest, error) {
+func (c *Client) catalogVersionOrder(ctx context.Context, code string, version catalogVersion, in CatalogVMInput, configure clusterForm) (CatalogOrderRequest, error) {
 	var empty CatalogOrderRequest
 	if in.NetworkID <= 0 || in.RootVolumeSize <= 0 || in.CloudID < 0 {
 		return empty, fmt.Errorf("the catalog order requires a positive network ID and root disk size in GiB, and a positive cloud ID if specified")
@@ -47,6 +47,11 @@ func (c *Client) catalogVersionOrder(ctx context.Context, code string, version c
 	for _, v := range []string{in.ResourcePool, in.Name, in.Plan, in.Version} {
 		if strings.TrimSpace(v) == "" {
 			return empty, fmt.Errorf("the catalog order requires a project, name, plan, and version")
+		}
+	}
+	if configure != nil {
+		if err := c.checkClusterName(ctx, in.Name); err != nil {
+			return empty, err
 		}
 	}
 	group, cloud, pool, err := c.catalogPlacement(ctx, CatalogScope{Group: in.Group, CloudID: in.CloudID, ResourcePool: in.ResourcePool})
@@ -109,7 +114,7 @@ func (c *Client) catalogVersionOrder(ctx context.Context, code string, version c
 				if value != "" && value != opt.Value {
 					return "", fmt.Errorf("ambiguous catalog %s, use a unique option value", key)
 				}
-				if k != nil && key == "master_plan" && strings.HasPrefix(opt.Name, "G1S") {
+				if code == KubernetesCode && key == "master_plan" && strings.HasPrefix(opt.Name, "G1S") {
 					return "", fmt.Errorf("control plane requires at least G2S2")
 				}
 				value = opt.Value
@@ -121,7 +126,7 @@ func (c *Client) catalogVersionOrder(ctx context.Context, code string, version c
 		return value, nil
 	}
 	planKey := "plan"
-	if k != nil {
+	if code == KubernetesCode {
 		planKey = "master_plan"
 	}
 	plan, err := choice(planKey, in.Plan)
@@ -153,49 +158,19 @@ func (c *Client) catalogVersionOrder(ctx context.Context, code string, version c
 		values[version.engineKey] = version.engine
 	}
 	if len(in.SecurityGroups) > 0 {
-		ids, err := c.ResolveInstanceGroups(ctx, cloud, poolCode, in.SecurityGroups)
+		groups, err := c.catalogGroups(ctx, cloud, poolCode, in.SecurityGroups)
 		if err != nil {
 			return empty, err
 		}
-		slices.Sort(ids)
-		values["securitygroups"] = idObjects(slices.Compact(ids))
+		values["securitygroups"] = groups
 	}
-	if k != nil {
-		for old, next := range map[string]string{"plan": "master_plan", "networks": "master_network", "volumes": "master_volumes", "securitygroups": "master_securitygroups"} {
-			values[next] = values[old]
-			delete(values, old)
+	order := CatalogOrderRequest{Code: code, ProductID: item.ID, version: version, Values: values, disallowDefaults: []string{"floatingip"}}
+	if configure != nil {
+		if err := configure(&order, net, choice); err != nil {
+			return empty, err
 		}
-		values["single_node_cluster"] = k.Workers == 0
-		values["k8s_master_count"] = k.Masters
-		values["k8s_worker_count"] = k.Workers
-		if k.VIP != "" {
-			values["k8s_api_endpoint"] = k.VIP
-		}
-		if k.Workers > 0 {
-			wp := k.WorkerPlan
-			if wp == "" {
-				wp = in.Plan
-			}
-			selected, e := choice("worker_plan", wp)
-			if e != nil {
-				return empty, e
-			}
-			wid, e := strconv.ParseInt(selected, 10, 64)
-			if e != nil || wid < 1 {
-				return empty, fmt.Errorf("invalid worker plan")
-			}
-			size := k.WorkerDisk
-			if size == 0 {
-				size = in.RootVolumeSize
-			}
-			values["worker_plan"] = wid
-			values["worker_volumes"] = []catalogDisk{{Name: "root", Root: true, Size: size}}
-			values["worker_securitygroups"] = values["master_securitygroups"]
-			values["worker_network"] = values["master_network"]
-		}
-		return CatalogOrderRequest{Code: code, ProductID: item.ID, Values: values, disallowDefaults: []string{"master_floatingip", "worker_floatingip"}}, nil
 	}
-	return CatalogOrderRequest{Code: code, ProductID: item.ID, version: version, Values: values, disallowDefaults: []string{"floatingip"}}, nil
+	return order, nil
 }
 
 // A same-name VM is grounds to stop and investigate, never proof of ownership.
@@ -249,4 +224,13 @@ func (v catalogVersion) checkSelectors(fields map[string]orderField) error {
 		}
 	}
 	return nil
+}
+
+func (c *Client) catalogGroups(ctx context.Context, cloud int64, pool string, names []string) ([]map[string]any, error) {
+	ids, err := c.ResolveInstanceGroups(ctx, cloud, pool, names)
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(ids)
+	return idObjects(slices.Compact(ids)), nil
 }
