@@ -24,6 +24,11 @@ It never submits a backup, runs a restore or intercepts VM deletion. Review
 again when evidence changes or expires. Applying a saved plan can reuse a
 previous result.
 
+To enforce these checks at deletion time, apply the optional
+[`recovery_protection` block](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/resources/instance.md#recovery-protection)
+on the managed VM. It checks the saved policy again before submitting a
+delete, including when applying a replacement from a saved plan.
+
 The supported evidence source is `signed_external`. An independent verifier
 checks the backup tool's current recovery point and a recent isolated restore
 drill. It signs two receipts for the same protected VM and backup series.

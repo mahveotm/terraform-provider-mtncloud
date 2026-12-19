@@ -124,10 +124,26 @@ func (v recoveryInventory) covers(ids []int64) bool {
 	return true
 }
 
+func (p RecoveryReadinessPolicy) verifyRecords(backup *backupRecord, drill *drillRecord) (string, error) {
+	bHash, err := verifyRecoveryRecord(p.BackupRecordFile, p.EvidencePublicKey, backupRecordType, backup)
+	if err != nil {
+		return "", fmt.Errorf("backup evidence: %w", err)
+	}
+	dHash, err := verifyRecoveryRecord(p.DrillRecordFile, p.EvidencePublicKey, drillRecordType, drill)
+	if err != nil {
+		return "", fmt.Errorf("drill evidence: %w", err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(bHash+"."+dHash))), nil
+}
+
 // ReviewRecoveryReadiness verifies external evidence without initiating a
 // backup or restore. MTN returned empty results and restores during the
 // pilot. Neither a job assignment nor a completion time proves data freshness.
 func (c *Client) ReviewRecoveryReadiness(ctx context.Context, p RecoveryReadinessPolicy) (*RecoveryReadiness, error) {
+	return c.reviewRecoveryReadiness(ctx, p, 0, nil)
+}
+
+func (c *Client) reviewRecoveryReadiness(ctx context.Context, p RecoveryReadinessPolicy, project int64, held *instanceRecovery) (*RecoveryReadiness, error) {
 	if p.InstanceID <= 0 || p.BackupID <= 0 || !recoveryReviewID.MatchString(p.ReviewID) ||
 		p.MaxRPOMinutes < 1 || p.MaxRPOMinutes > 5256000 || p.MaxRTOMinutes < 1 || p.MaxRTOMinutes > 5256000 ||
 		p.MaxDrillAgeDays < 1 || p.MaxDrillAgeDays > 3650 {
@@ -135,22 +151,24 @@ func (c *Client) ReviewRecoveryReadiness(ctx context.Context, p RecoveryReadines
 	}
 	var backup backupRecord
 	var drill drillRecord
-	bHash, err := verifyRecoveryRecord(p.BackupRecordFile, p.EvidencePublicKey, backupRecordType, &backup)
+	digest, err := p.verifyRecords(&backup, &drill)
 	if err != nil {
-		return nil, fmt.Errorf("backup evidence: %w", err)
-	}
-	dHash, err := verifyRecoveryRecord(p.DrillRecordFile, p.EvidencePublicKey, drillRecordType, &drill)
-	if err != nil {
-		return nil, fmt.Errorf("drill evidence: %w", err)
+		return nil, err
 	}
 	origin, err := placementOrigin(c.baseURL)
 	if err != nil || !backup.matches(origin, p) || !drill.matches(origin, p) ||
-		backup.TenantID != drill.TenantID || backup.ProjectID != drill.ProjectID || !slices.Equal(backup.VolumeIDs, drill.VolumeIDs) {
+		backup.TenantID != drill.TenantID || backup.ProjectID != drill.ProjectID || project != 0 && backup.ProjectID != project ||
+		!slices.Equal(backup.VolumeIDs, drill.VolumeIDs) {
 		return nil, fmt.Errorf("recovery evidence does not match the requested review or source")
 	}
-	scoped, err := c.reviewTenant(ctx, backup.TenantID)
-	if err != nil {
-		return nil, err
+	scoped := c
+	if held == nil {
+		scoped, err = c.reviewTenant(ctx, backup.TenantID)
+		if err != nil {
+			return nil, err
+		}
+	} else if c.session.reviewPrincipal == nil || c.expectedTenantID != backup.TenantID {
+		return nil, fmt.Errorf("recovery evidence does not match the deletion session")
 	}
 	var disks recoveryInventory
 	vm, err := scoped.reviewInstance(ctx, p.InstanceID, backup.ProjectID, &disks)
@@ -169,11 +187,13 @@ func (c *Client) ReviewRecoveryReadiness(ctx context.Context, p RecoveryReadines
 	// Reuse the per-VM rollback guard. Never wait behind a long mutation
 	// or mistake a locally submitted restore for an idle instance.
 	guard := scoped.recovery.instance(p.InstanceID)
-	if !guard.TryLock() {
+	if held != guard && !guard.TryLock() {
 		r.Unresolved = append(r.Unresolved, "recovery_in_progress")
 	} else {
 		err = guard.idle(ctx, scoped, p.InstanceID)
-		guard.Unlock()
+		if held != guard {
+			guard.Unlock()
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -182,11 +202,22 @@ func (c *Client) ReviewRecoveryReadiness(ctx context.Context, p RecoveryReadines
 		}
 	}
 
-	// Evaluate after the last API read so a retry cannot extend validity.
+	// Protection must also notice a receipt withdrawn or changed while
+	// the console was responding, including during rate-limit delays.
+	if project != 0 {
+		current, err := p.verifyRecords(&backupRecord{}, &drillRecord{})
+		if err != nil {
+			return nil, err
+		}
+		if current != digest {
+			return nil, fmt.Errorf("recovery evidence changed during verification")
+		}
+	}
+	// Evaluate after the last read so a retry cannot extend validity.
 	if err := r.evaluate(p, backup, drill, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	r.EvidenceSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(bHash+"."+dHash)))
+	r.EvidenceSHA256 = digest
 	return r, nil
 }
 

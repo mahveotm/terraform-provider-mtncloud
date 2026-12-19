@@ -27,6 +27,8 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 - Check [private VM exposure](examples/vm-exposure-review) and
   [recovery objectives](examples/recovery-readiness) separately or
   [require both before promotion](examples/production-readiness).
+- [Protect a VM against deletion or replacement](docs/resources/instance.md#recovery-protection)
+  by requiring current, signed recovery records.
 
 #### Validate review examples before release
 
