@@ -252,8 +252,23 @@ mkdir -p "$project/.agents/skills"
 cp -R skills/mtncloud-terraform "$project/.agents/skills/"
 ```
 
-For other agents that support skills, copy the entire `mtncloud-terraform`
-directory into their skills location. Try this prompt in the target project.
+For [Claude Code](https://code.claude.com/docs/en/sub-agents) or
+[Cursor](https://cursor.com/docs/context/subagents), install the skill and
+its project subagent from the repository root. Set `app` to `claude` or `cursor`.
+
+```sh
+project=/path/to/terraform-project
+app=claude
+mkdir -p "$project/.$app/skills" "$project/.$app/agents"
+cp -R skills/mtncloud-terraform "$project/.$app/skills/"
+cp "skills/mtncloud-terraform/agents/$app.md" "$project/.$app/agents/mtncloud-terraform.md"
+```
+
+In a new session, ask Claude Code or Cursor to use the `mtncloud-terraform`
+subagent. For other assistants that support skills, copy the entire
+`mtncloud-terraform` directory into their skills location.
+
+Try this prompt in Codex.
 
 > Use $mtncloud-terraform to review my VM configuration. Check the installed
 > provider version, project, network and firewall rules. Flag any replacement
