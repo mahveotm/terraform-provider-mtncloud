@@ -19,6 +19,37 @@ Community Terraform provider for [MTN Cloud](https://console.cloud.mtn.ng).
 
 ## Examples by task
 
+### Deployment reviews
+
+- [Pin tenant and project approvals](examples/secure-tenant-baseline) and
+  [rotate a credential](examples/credential-rotation).
+- [Review access and reconcile activity](examples/privileged-access-review).
+- Check [private VM exposure](examples/vm-exposure-review) and
+  [recovery objectives](examples/recovery-readiness) separately or
+  [require both before promotion](examples/production-readiness).
+
+#### Validate review examples before release
+
+The VM, activity and recovery checks need the development checkout until
+v0.7.0 is published. Run `make examples` from the repository root to
+validate the standalone modules locally without credentials. To run a
+read-only plan, prepare the private inputs in the selected example's
+README and use a temporary CLI override. Skip `terraform init` with this
+override. Keep the override scoped to the test shell.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  go build -o "$work/terraform-provider-mtncloud" .
+  export TF_CLI_CONFIG_FILE="$work/dev.tfrc"
+  printf 'provider_installation {\n  dev_overrides {\n    "mahveotm/mtncloud" = "%s"\n  }\n}\n' "$work" > "$TF_CLI_CONFIG_FILE"
+  terraform -chdir=examples/vm-exposure-review validate
+  terraform -chdir=examples/vm-exposure-review plan -input=false -var-file=/secure/review.tfvars
+)
+```
+
 ### Tenant, placement and credential controls
 
 - [Restrict the authenticated tenant and placements](docs/index.md#tenant-and-placement-controls)
