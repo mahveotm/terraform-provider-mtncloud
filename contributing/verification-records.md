@@ -1,23 +1,11 @@
-# Live acceptance
+# Live verification records
 
-Run `make acceptance` with Python 3, Terraform, Go and a dedicated test tenant.
-Set either `MTN_CLOUD_TOKEN_FILE` or `MTN_CLOUD_TOKEN`. Use a short-lived
-credential with catalog read and monitoring group permissions. The command
-checks required field names for eight products without submitting orders.
-It then runs one existing Terraform acceptance test. This creates one
-empty monitoring group, changes its threshold, renames it, checks import,
-destroys it and checks the inventory for both names. It creates no VMs,
-disks or addresses. This bounds resource use but cannot establish pricing.
+These dated observations came from separate exercises in a test tenant.
+The [verification matrix](../docs/guides/support.md) summarizes coverage.
+The [focused acceptance check](acceptance-testing.md) covers catalog forms
+and a monitoring group only.
 
-The GitHub workflow runs only on main. Configure the `mtn-acceptance`
-environment with main-only deployment protection and its own
-`MTN_CLOUD_TOKEN` secret. Do not reuse production credentials. Restrict
-manual deployments with required reviewers as appropriate. Run Live
-acceptance manually first. Set repository variable `MTN_LIVE_ENABLED` to
-`true` to opt into Tuesday runs at 04:17 UTC. Runs are serialized. The Go
-test has a twelve-minute deadline and the workflow has twenty minutes.
-
-## Security review acceptance
+## 2026-12-19 — Security reviews
 
 On 2026-12-19, a local provider build ran the three read-only data sources
 against MTN Cloud with Terraform 1.14. The combined data-only apply and
@@ -48,7 +36,7 @@ These observations cover the tested principal's visible configuration and
 events. They cannot establish packet reachability, audit retention or the
 privileges held by an actor when an event occurred.
 
-## Tenant, placement and credential acceptance
+## 2026-12-18 — Tenant, placement and credentials
 
 The following checks ran separately from `make acceptance` on 2026-12-18
 with Terraform 1.14.0 and a local provider build against MTN Cloud.
@@ -118,15 +106,3 @@ Both rotations kept the credential ID, produced empty follow-up plans and
 left no test passwords in the checked plans, outputs, state or backups.
 The server exited. The credential and controls disappeared from inventory
 and reads of all three Cypher paths returned 404.
-
-## Interrupted run
-
-The runner prints both generated names before creation and suppresses
-raw test output. A forced stop may prevent Terraform cleanup. Look up
-both exact names in Monitoring, verify the group ID, creation time and
-empty membership against this run, then remove only the confirmed test
-group. Verify both names are absent. Never sweep a tenant by prefix.
-If names never printed, check credentials and catalog permissions, then
-verify the six product forms against the provider. Run the focused test
-locally with verbose output only in a protected environment. Treat its
-output as sensitive.

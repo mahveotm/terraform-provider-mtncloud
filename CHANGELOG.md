@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inspect assigned backup sources with `mtncloud_backup_job.backup_ids`.
   Scheduled jobs with no assigned sources now produce a warning.
 
+### Changed
+
+- Reorganize the [contributor guides](CONTRIBUTING.md) and move live test
+  instructions to [Acceptance testing](contributing/acceptance-testing.md).
+  The [verification matrix](docs/guides/support.md) now distinguishes the
+  automated check from separate live exercises, simulations and unverified
+  behavior.
+
 ### Fixed
 
 - Check for already satisfied Kubernetes upgrades and autoscaler changes.
