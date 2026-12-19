@@ -1,5 +1,6 @@
 # Compiled provider binary
 terraform-provider-mtncloud
+/mtncloud-recovery-verifier
 dist/
 
 # Go build & test artifacts
@@ -37,6 +38,13 @@ debug.env
 .env
 *.pem
 *.key
+
+# Local recovery verifier output
+database.dump
+capture.jws
+backup.jws
+drill.jws
+__pycache__/
 
 # Editor / IDE
 .idea/

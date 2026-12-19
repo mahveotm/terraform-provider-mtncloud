@@ -33,6 +33,12 @@ IDs and limits in a trusted runner. Generate a fresh unpredictable
 Reuse it only within that review. The provider checks equality and expiry.
 The runner is responsible for preventing reuse of a previous challenge.
 
+The optional [PostgreSQL walkthrough](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/examples/disaster-recovery-drill/postgresql.md)
+uses the standalone `mtncloud-recovery-verifier` CLI on a trusted runner.
+It captures and restores a synthetic ledger between disposable VMs. Only
+the sample application is covered. Keep its test key separate from any
+production approver.
+
 ### Record format
 
 Supply two UTF-8 files of at most 64 KiB each in

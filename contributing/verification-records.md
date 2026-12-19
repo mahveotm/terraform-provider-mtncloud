@@ -5,6 +5,45 @@ The [verification matrix](../docs/guides/support.md) summarizes coverage.
 The [focused acceptance check](acceptance-testing.md) covers catalog forms
 and a monitoring group only.
 
+## 2026-12-19 — PostgreSQL application recovery
+
+The standalone verifier captured four synthetic transfers (eight postings)
+from PostgreSQL 16 on a private G1S1 VM. The runner kept the custom-format
+archive and signed capture outside MTN. MTN rejected simultaneous VMs under
+the test tenant's price policy. The source VM, disk, network and router were
+removed before the target VM was provisioned. The second VM used a different
+disk, network and router in the same project.
+
+MTN returned HTTP 403 for an inline task. This run used a temporary
+instance-targeted adapter with MTN URL tasks, pinned to reviewed commits
+on a temporary public branch. The scripts contained only test logic and
+synthetic data. The runner kept credentials and signing material private.
+Do not publish customer data or real archives. The
+[reusable adapter](../examples/disaster-recovery-drill/adapter.py) uses
+private SSH. Its transport was simulated during local testing.
+
+Both PostgreSQL servers reported loopback-only listening. On the target,
+`pg_restore` loaded a fresh database and the HTTP application verified
+the transfers, balances, timestamp and ledger digest. The verifier measured
+14.79 seconds from the latest transaction to capture sealing and 843.39
+seconds from sealing to the validated response, including provisioning and
+task cleanup. Terraform rounds these observations up to 1 and 15 minutes.
+These are single-run observations for a small test ledger.
+
+Terraform verified the signatures and refused the deleted source with HTTP
+404. A modified signature failed before inventory lookup. A positive review
+used two real local PostgreSQL 16.16 clusters and a simulated MTN HTTPS API.
+Separate local application checks rejected a missing transaction and a
+one-kobo discrepancy. The exercise covered logical application recovery.
+Native backup results, whole-machine recovery and site failover remain
+unverified.
+
+Both Terraform states ended with zero managed resources. MTN returned
+HTTP 404 for both VMs, root disks, routers and networks. Their IDs were
+absent from inventory. All four private tasks and four execution jobs
+were removed and verified by ID. The temporary branch was deleted and
+its remote ref was absent. Published Git objects may remain accessible.
+
 ## 2026-12-19 — Recovery readiness
 
 On 2026-12-19 the test role could read the MTN backup, job, result and
