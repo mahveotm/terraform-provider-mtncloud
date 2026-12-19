@@ -22,6 +22,11 @@ type keyPairResource struct {
 }
 
 type keyPairResourceModel struct {
+	PrivateKeyWO        types.String `tfsdk:"private_key_wo"`
+	PrivateKeyWOVersion types.Int64  `tfsdk:"private_key_wo_version"`
+	PassphraseWO        types.String `tfsdk:"passphrase_wo"`
+	PassphraseWOVersion types.Int64  `tfsdk:"passphrase_wo_version"`
+
 	ID         types.String `tfsdk:"id"`
 	Name       types.String `tfsdk:"name"`
 	PublicKey  types.String `tfsdk:"public_key"`
@@ -40,8 +45,13 @@ func (r *keyPairResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *keyPairResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource.",
+		Description: "Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
+			"private_key_wo":         writeOnlySecret("private_key"),
+			"private_key_wo_version": immutableVersion("private_key"),
+			"passphrase_wo":          writeOnlySecret("passphrase"),
+			"passphrase_wo_version":  immutableVersion("passphrase"),
+
 			"id":         computedIDAttribute("Numeric identifier of the key pair."),
 			"name":       rschema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Name of the key pair. Changing it forces a new key pair."},
 			"public_key": rschema.StringAttribute{Required: true, PlanModifiers: replace, Description: "The public key material. Changing it forces a new key pair."},
@@ -49,13 +59,13 @@ func (r *keyPairResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:      true,
 				Sensitive:     true,
 				PlanModifiers: replace,
-				Description:   "The private key material. Write-only; the API stores only a hash and never returns it. Changing it forces a new key pair.",
+				Description:   "The private key material. Stored in state. The API stores only a hash and never returns it. Changing it forces a new key pair.",
 			},
 			"passphrase": rschema.StringAttribute{
 				Optional:      true,
 				Sensitive:     true,
 				PlanModifiers: replace,
-				Description:   "Passphrase protecting the private key. Write-only. Changing it forces a new key pair.",
+				Description:   "Passphrase protecting the private key. Stored in state. Changing it forces a new key pair.",
 			},
 		},
 	}
@@ -67,14 +77,19 @@ func (r *keyPairResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	kp, err := r.client.CreateKeyPair(ctx, client.KeyPairInput{
+	input := client.KeyPairInput{
 		Name:       plan.Name.ValueString(),
 		PublicKey:  plan.PublicKey.ValueString(),
 		PrivateKey: plan.PrivateKey.ValueString(),
 		Passphrase: plan.Passphrase.ValueString(),
-	})
+	}
+	transient := keyPairSecrets.resolve(ctx, req.Config, &req.Plan, nil, &resp.Diagnostics, map[string]*string{"private_key": &input.PrivateKey, "passphrase": &input.Passphrase})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	kp, err := r.client.CreateKeyPair(ctx, input)
 	if err != nil {
-		opError(&resp.Diagnostics, "Create", "Key Pair", err)
+		secretWriteError(&resp.Diagnostics, transient, "Create", "Key Pair", err)
 		return
 	}
 	// Keep private_key/passphrase as configured; the API never returns them.
@@ -129,4 +144,10 @@ func (r *keyPairResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 func (r *keyPairResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, pathRootID(), req, resp)
+}
+
+var keyPairSecrets = secretFields{{"private_key", false}, {"passphrase", false}}
+
+func (r *keyPairResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	keyPairSecrets.resolve(ctx, req.Config, nil, nil, &resp.Diagnostics, nil)
 }

@@ -25,6 +25,11 @@ type storageBucketResource struct {
 }
 
 type storageBucketResourceModel struct {
+	AccessKeyWO        types.String `tfsdk:"access_key_wo"`
+	AccessKeyWOVersion types.Int64  `tfsdk:"access_key_wo_version"`
+	SecretKeyWO        types.String `tfsdk:"secret_key_wo"`
+	SecretKeyWOVersion types.Int64  `tfsdk:"secret_key_wo_version"`
+
 	ID                        types.String `tfsdk:"id"`
 	Name                      types.String `tfsdk:"name"`
 	BucketName                types.String `tfsdk:"bucket_name"`
@@ -52,13 +57,18 @@ func (r *storageBucketResource) Metadata(_ context.Context, req resource.Metadat
 
 func (r *storageBucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud S3-compatible storage bucket.",
+		Description: "Manages an MTN Cloud S3-compatible storage bucket." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
+			"access_key_wo":         writeOnlySecret("access_key"),
+			"access_key_wo_version": secretVersion("access_key"),
+			"secret_key_wo":         writeOnlySecret("secret_key"),
+			"secret_key_wo_version": secretVersion("secret_key"),
+
 			"id":          computedIDAttribute("Numeric identifier of the storage bucket."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Unique storage bucket name in MTN Cloud."},
 			"bucket_name": rschema.StringAttribute{Required: true, Description: "Backing S3 bucket name."},
-			"access_key":  rschema.StringAttribute{Required: true, Sensitive: true, Description: "S3 access key."},
-			"secret_key":  rschema.StringAttribute{Required: true, Sensitive: true, Description: "S3 secret key. The API never returns it, so changes here are applied but drift cannot be detected."},
+			"access_key":  rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Legacy S3 access key stored in state."},
+			"secret_key":  rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Legacy S3 secret key stored in state. Changes are applied, but drift cannot be detected."},
 			"endpoint":    rschema.StringAttribute{Required: true, Description: "S3-compatible endpoint URL."},
 			"storage_server": rschema.Int64Attribute{
 				Optional:    true,
@@ -96,9 +106,14 @@ func (r *storageBucketResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	bucket, err := r.client.CreateStorageBucket(ctx, storageBucketInput(plan))
+	input := storageBucketInput(plan)
+	transient := storageBucketSecrets.resolve(ctx, req.Config, &req.Plan, nil, &resp.Diagnostics, map[string]*string{"access_key": &input.AccessKey, "secret_key": &input.SecretKey})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	bucket, err := r.client.CreateStorageBucket(ctx, input)
 	if err != nil {
-		opError(&resp.Diagnostics, "Create", "Storage Bucket", err)
+		secretWriteError(&resp.Diagnostics, transient, "Create", "Storage Bucket", err)
 		return
 	}
 	if r.client.PlacementEnforced() {
@@ -162,9 +177,14 @@ func (r *storageBucketResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	ctx = r.client.WithStorageOrigin(ctx, state.Endpoint.ValueString())
-	bucket, err := r.client.UpdateStorageBucket(ctx, id, storageBucketInput(plan))
+	input := storageBucketInput(plan)
+	transient := storageBucketSecrets.resolve(ctx, req.Config, &req.Plan, &req.State, &resp.Diagnostics, map[string]*string{"access_key": &input.AccessKey, "secret_key": &input.SecretKey})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	bucket, err := r.client.UpdateStorageBucket(ctx, id, input)
 	if err != nil {
-		opError(&resp.Diagnostics, "Update", "Storage Bucket", err)
+		secretWriteError(&resp.Diagnostics, transient, "Update", "Storage Bucket", err)
 		return
 	}
 	if r.client.PlacementEnforced() {
@@ -217,16 +237,16 @@ func storageBucketInput(plan storageBucketResourceModel) client.StorageBucketInp
 	}
 }
 
-// setStorageBucketState maps observed values back to state. The API never
-// returns the secret key, and create_bucket/storage_server are write-only
-// directives, so those are preserved from the prior model value.
+// Preserve the secret key and creation directives from the prior model.
+// Only refresh a legacy access key already managed in state. Import and
+// write-only configurations must never adopt a key returned by the API.
 func setStorageBucketState(data *storageBucketResourceModel, bucket *client.StorageBucket) {
 	data.ID = types.StringValue(strconv.FormatInt(bucket.ID, 10))
 	data.Name = types.StringValue(bucket.Name)
 	if bucket.BucketName != "" {
 		data.BucketName = types.StringValue(bucket.BucketName)
 	}
-	if accessKey := configString(bucket.Config, "accessKey"); accessKey != "" {
+	if accessKey := configString(bucket.Config, "accessKey"); accessKey != "" && !data.AccessKey.IsNull() && data.AccessKeyWOVersion.IsNull() {
 		data.AccessKey = types.StringValue(accessKey)
 	}
 	if endpoint := configString(bucket.Config, "endpoint"); endpoint != "" {
@@ -269,4 +289,10 @@ func anyToInt64(value any) types.Int64 {
 		}
 	}
 	return types.Int64Null()
+}
+
+var storageBucketSecrets = secretFields{{"access_key", true}, {"secret_key", true}}
+
+func (r *storageBucketResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	storageBucketSecrets.resolve(ctx, req.Config, nil, nil, &resp.Diagnostics, nil)
 }

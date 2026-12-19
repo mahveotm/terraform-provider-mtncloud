@@ -12,12 +12,22 @@ description: |-
 {{ if .HasExample -}}
 ## Example Usage
 
+This example requires Terraform 1.11 or newer. Supply the ephemeral values
+at plan and apply. Increase `s3_key_version` for every update, including
+metadata changes, because MTN receives both keys on each write. Changing
+only the ephemeral values does not trigger an update.
+
 {{tffile .ExampleFile }}
 {{- end }}
 
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport }}
 ## Import
+
+Import reads the registration without storing either key. Configure both
+keys before the next apply. Use `create_bucket = false` when registering
+an existing bucket. Removing the registration leaves the backing bucket
+and its objects in place.
 
 Import is supported using the following syntax:
 

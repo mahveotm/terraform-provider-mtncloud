@@ -33,6 +33,7 @@ func containsStr(list []string, want string) bool {
 // type requires are checked present. This gives per-type resources' strictness
 // without separate resources (the AWS ConflictsWith/CustomizeDiff approach).
 func (r *taskResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	taskSecrets.resolve(ctx, req.Config, nil, nil, &resp.Diagnostics, nil)
 	var cfg taskResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
 	if resp.Diagnostics.HasError() || !attrSet(cfg.Type) {
@@ -61,6 +62,7 @@ func (r *taskResource) ValidateConfig(ctx context.Context, req resource.Validate
 		{"port", cfg.Port, remoteTypes},
 		{"username", cfg.Username, remoteTypes},
 		{"password", cfg.Password, remoteTypes},
+		{"password_wo", cfg.PasswordWO, remoteTypes},
 		{"python_binary", cfg.PythonBinary, []string{"python"}},
 		{"python_args", cfg.PythonArgs, []string{"python"}},
 		{"python_additional_packages", cfg.PythonAdditionalPackages, []string{"python"}},

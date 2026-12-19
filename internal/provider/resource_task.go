@@ -26,6 +26,9 @@ type taskResource struct {
 }
 
 type taskResourceModel struct {
+	PasswordWO        types.String `tfsdk:"password_wo"`
+	PasswordWOVersion types.Int64  `tfsdk:"password_wo_version"`
+
 	ID                types.String `tfsdk:"id"`
 	Name              types.String `tfsdk:"name"`
 	Code              types.String `tfsdk:"code"`
@@ -90,11 +93,14 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		Description: "Manages an MTN Cloud automation task (script, playbook, email, restart, " +
 			"write-attributes, or nested-workflow). " +
 			"The `type` selects which fields apply; fields for other types are rejected at plan time. " +
-			"Remote-exec `password` is write-only and never returned by the API. " +
+			"Remote-exec `password` is never returned by the API. " +
 			"Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline " +
 			"script `content` containing shell commands (HTTP 403 \"Blocked By WAF\"); if so, source the " +
-			"script from a repository or URL (`source_type = repository`/`url`), or have the WAF allow these payloads.",
+			"script from a repository or URL (`source_type = repository`/`url`), or have the WAF allow these payloads." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
+			"password_wo":         writeOnlySecret("password"),
+			"password_wo_version": secretVersion("password"),
+
 			"id":   computedIDAttribute("Numeric identifier of the task."),
 			"name": rschema.StringAttribute{Required: true, Description: "Name of the task."},
 			"code": rschema.StringAttribute{Optional: true, Computed: true, Description: "User-defined code/identifier for the task."},
@@ -148,7 +154,7 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"host":     optStr("Remote host (shell/powershell with `execute_target = remote`)."),
 			"port":     optStr("Remote port (shell/powershell with `execute_target = remote`)."),
 			"username": optStr("Remote username (shell/powershell with `execute_target = remote`)."),
-			"password": rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Remote password (write-only; never returned by the API)."},
+			"password": rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Legacy remote password stored in state."},
 			"elevated": rschema.BoolAttribute{Optional: true, Description: "Run elevated (powershell type)."},
 
 			"python_binary":              optStr("Python binary to use (python type)."),
@@ -225,9 +231,14 @@ func (r *taskResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	task, err := r.client.CreateTask(ctx, r.input(ctx, plan))
+	input := r.input(ctx, plan)
+	transient := taskSecrets.resolve(ctx, req.Config, &req.Plan, nil, &resp.Diagnostics, map[string]*string{"password": &input.Password})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	task, err := r.client.CreateTask(ctx, input)
 	if err != nil {
-		opError(&resp.Diagnostics, "Create", "Task", err)
+		secretWriteError(&resp.Diagnostics, transient, "Create", "Task", err)
 		return
 	}
 	setTaskState(&plan, task)
@@ -264,9 +275,14 @@ func (r *taskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !ok {
 		return
 	}
-	task, err := r.client.UpdateTask(ctx, id, r.input(ctx, plan))
+	input := r.input(ctx, plan)
+	transient := taskSecrets.resolve(ctx, req.Config, &req.Plan, &req.State, &resp.Diagnostics, map[string]*string{"password": &input.Password})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	task, err := r.client.UpdateTask(ctx, id, input)
 	if err != nil {
-		opError(&resp.Diagnostics, "Update", "Task", err)
+		secretWriteError(&resp.Diagnostics, transient, "Update", "Task", err)
 		return
 	}
 	setTaskState(&plan, task)
@@ -303,7 +319,7 @@ func (r *taskResource) setTaskLabelsAll(ctx context.Context, data *taskResourceM
 }
 
 // setTaskState reconciles only stable metadata; script content, type-specific
-// options, and the write-only remote password are kept from prior state.
+// options, and the legacy remote password are kept from prior state.
 func setTaskState(data *taskResourceModel, task *client.Task) {
 	data.ID = types.StringValue(strconv.FormatInt(task.ID, 10))
 	data.Name = types.StringValue(task.Name)
@@ -319,4 +335,10 @@ func setTaskState(data *taskResourceModel, task *client.Task) {
 	data.ContinueOnError = mergeAPIBool(data.ContinueOnError, task.ContinueOnError)
 	data.AllowCustomConfig = mergeAPIBool(data.AllowCustomConfig, task.AllowCustomConfig)
 	data.Visibility = mergeAPIString(data.Visibility, task.Visibility)
+}
+
+var taskSecrets = secretFields{{"password", false}}
+
+func (r *taskResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	taskSecrets.checkUpdate(ctx, req, resp)
 }

@@ -3,12 +3,12 @@
 page_title: "mtncloud_key_pair Resource - mtncloud"
 subcategory: ""
 description: |-
-  Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource.
+  Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 ---
 
 # mtncloud_key_pair (Resource)
 
-Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource.
+Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
 
 ## Example Usage
 
@@ -29,8 +29,14 @@ resource "mtncloud_key_pair" "deploy" {
 
 ### Optional
 
-- `passphrase` (String, Sensitive) Passphrase protecting the private key. Write-only. Changing it forces a new key pair.
-- `private_key` (String, Sensitive) The private key material. Write-only; the API stores only a hash and never returns it. Changing it forces a new key pair.
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `passphrase` (String, Sensitive) Passphrase protecting the private key. Stored in state. Changing it forces a new key pair.
+- `passphrase_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `passphrase`. Requires `passphrase_wo_version`. Omit the matching legacy argument.
+- `passphrase_wo_version` (Number) Positive version for `passphrase_wo`. Changing the version replaces the key pair.
+- `private_key` (String, Sensitive) The private key material. Stored in state. The API stores only a hash and never returns it. Changing it forces a new key pair.
+- `private_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `private_key`. Requires `private_key_wo_version`. Omit the matching legacy argument.
+- `private_key_wo_version` (Number) Positive version for `private_key_wo`. Changing the version replaces the key pair.
 
 ### Read-Only
 
