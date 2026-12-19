@@ -17,6 +17,28 @@ version `0.1.0` in your user plugin directory. Use the
 test configuration. The [example checks](testing.md) use temporary overrides
 and need no installation.
 
+## Validate review examples before release
+
+The VM, activity and recovery checks need the development checkout until
+v0.7.0 is published. Run `make examples` from the repository root to
+validate the standalone modules locally without credentials. To run a
+read-only plan, prepare the private inputs in the selected example's
+README and use a temporary CLI override. Skip `terraform init` with this
+override. Keep the override scoped to the test shell.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  go build -o "$work/terraform-provider-mtncloud" .
+  export TF_CLI_CONFIG_FILE="$work/dev.tfrc"
+  printf 'provider_installation {\n  dev_overrides {\n    "mahveotm/mtncloud" = "%s"\n  }\n}\n' "$work" > "$TF_CLI_CONFIG_FILE"
+  terraform -chdir=examples/vm-exposure-review validate
+  terraform -chdir=examples/vm-exposure-review plan -input=false -var-file=/secure/review.tfvars
+)
+```
+
 ## Change a resource or data source
 
 1. Trace the value from configuration to request, response, refresh and
@@ -37,6 +59,21 @@ and need no installation.
 
 Edit schema descriptions, [examples](../examples) or [templates](../templates).
 For the verification matrix, edit [support.md.tmpl](../templates/guides/support.md.tmpl).
+
+The shared templates for [managed resources](../templates/resources.md.tmpl),
+[data sources](../templates/data-sources.md.tmpl) and
+[ephemeral resources](../templates/ephemeral-resources.md.tmpl) group pages
+by service. A template under `templates/resources/` overrides the shared
+layout for that resource.
+
+- Start with the schema description and a Terraform example under
+  `examples/<kind>/mtncloud_<name>/`. Keep credentials out of examples.
+- For managed resources, explain replacement, deletion and any downtime
+  under **Lifecycle**. Keep the generated schema and end with **Import**.
+  Include an `import.sh` example or state why import is unsupported.
+- For lookups and ephemeral resources, explain how to use the result and
+  what it cannot establish under **Using the result**. Keep the schema last.
+
 Regenerate the Registry pages and review both changed and new files.
 
 ```sh

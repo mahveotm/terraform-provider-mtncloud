@@ -31,8 +31,8 @@ func (d *referenceSource) projectFilter() bool {
 }
 func (d *referenceSource) fields() map[string]schema.Attribute {
 	fields := map[string]schema.Attribute{
-		"id":   schema.StringAttribute{Computed: true, Description: "MTN identifier. For floating addresses this identifies the instance."},
-		"name": schema.StringAttribute{Computed: true, Description: "Display name, username for users, or instance name for addresses."},
+		"id":   schema.StringAttribute{Computed: true, Description: "MTN identifier."},
+		"name": schema.StringAttribute{Computed: true, Description: "Display name."},
 	}
 	switch d.kind {
 	case "storage_volume", "storage_volumes":
@@ -53,8 +53,14 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 			fields["dhcp_server"] = schema.BoolAttribute{Computed: true, Description: "Whether DHCP is enabled."}
 		}
 		fields["cidr"] = schema.StringAttribute{Computed: true, Description: "Subnet CIDR."}
-	case "floating_ips", "load_balancer", "load_balancers":
-		fields["address"] = schema.StringAttribute{Computed: true, Description: "Reported external IP or load balancer VIP."}
+	case "users":
+		fields["name"] = schema.StringAttribute{Computed: true, Description: "Username."}
+	case "floating_ips":
+		fields["id"] = schema.StringAttribute{Computed: true, Description: "ID of the instance reporting this address."}
+		fields["name"] = schema.StringAttribute{Computed: true, Description: "Instance name."}
+		fields["address"] = schema.StringAttribute{Computed: true, Description: "External IP address reported by the instance."}
+	case "load_balancer", "load_balancers":
+		fields["address"] = schema.StringAttribute{Computed: true, Description: "Virtual IP address of the load balancer."}
 	}
 	switch d.kind {
 	case "kubernetes_clusters", "instance_snapshots", "backups", "backup_results", "backup_restores", "virtual_images", "network_subnet", "network_subnets", "load_balancer", "load_balancers", "datastores", "storage_volume", "storage_volumes":
@@ -64,12 +70,15 @@ func (d *referenceSource) fields() map[string]schema.Attribute {
 }
 func (d *referenceSource) Schema(_ context.Context, _ datasource.SchemaRequest, out *datasource.SchemaResponse) {
 	a := map[string]schema.Attribute{"exact_name": schema.StringAttribute{Optional: true, Description: "Exact case-sensitive name filter."}}
-	desc := "Lists visible " + strings.ReplaceAll(d.kind, "_", " ") + " by identifier. Only explicit filters apply."
+	label := strings.ReplaceAll(d.kind, "_", " ")
+	label = strings.ReplaceAll(label, "kubernetes", "Kubernetes")
+	label = strings.ReplaceAll(label, "ssl ", "SSL ")
+	desc := "Lists visible " + label + " by identifier. Only explicit filters apply."
 	if d.kind == "floating_ips" {
 		desc = "Lists external addresses reported on visible VM instances. Unassigned addresses and load balancer VIPs are excluded."
 	}
 	if d.single() {
-		desc = "Finds a unique " + strings.ReplaceAll(d.kind, "_", " ") + " by exact_name or lookup_id."
+		desc = "Finds one matching " + label + ". Set exactly one of `exact_name` or `lookup_id`."
 		a["lookup_id"] = schema.StringAttribute{Optional: true, Description: "Exact MTN identifier. Conflicts with exact_name."}
 		for k, v := range d.fields() {
 			a[k] = v

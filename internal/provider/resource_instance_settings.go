@@ -45,10 +45,13 @@ func (*instanceSettingsResource) Metadata(_ context.Context, req resource.Metada
 
 func (*instanceSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{Description: "Manage selected settings on an existing VM. Omitted fields are observed and left unchanged, including when removed from configuration. Provider default labels and tags do not apply. Destroy only stops managing settings and leaves the VM intact. Do not also manage the same VM with mtncloud_instance.", Attributes: map[string]schema.Attribute{
-		"plan":                schema.StringAttribute{Optional: true, Computed: true, Description: "Exact project plan name. Resizing restarts a running single-server VM."},
-		"timeout_minutes":     schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.Between(1, 120)}, Description: "Time limit for apply, default 30 minutes."},
-		"security_groups":     schema.SetAttribute{Optional: true, ElementType: types.StringType, Description: "Replace non-default groups by name. An empty set retains only the project default. Omit to stop managing."},
-		"data_volumes":        schema.SetNestedAttribute{Optional: true, Description: "Complete data disk set. Add disks or enlarge by name on a running single-server VM. Back up first. Omitting the set leaves disks unchanged.", NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{"name": schema.StringAttribute{Required: true}, "size_gb": schema.Int64Attribute{Required: true}}}},
+		"plan":            schema.StringAttribute{Optional: true, Computed: true, Description: "Exact project plan name. Resizing restarts a running single-server VM."},
+		"timeout_minutes": schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.Between(1, 120)}, Description: "Time limit for apply, default 30 minutes."},
+		"security_groups": schema.SetAttribute{Optional: true, ElementType: types.StringType, Description: "Replace non-default groups by name. An empty set retains only the project default. Omit to stop managing."},
+		"data_volumes": schema.SetNestedAttribute{Optional: true, Description: "Complete data disk set. Add disks or enlarge by name on a running single-server VM. Back up first. Omitting the set leaves disks unchanged.", NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+			"name":    schema.StringAttribute{Required: true, Description: "Disk name used to match an existing data disk."},
+			"size_gb": schema.Int64Attribute{Required: true, Description: "Desired disk size in GiB. Existing disks can only grow."},
+		}}},
 		"floating_ip_pool":    schema.StringAttribute{Optional: true, Description: "Attach from a pool. Set to an empty string to detach only a provider-attached IP. Omit to relinquish management without detaching."},
 		"managed_floating_ip": schema.StringAttribute{Computed: true, Description: "Address attached through this resource."},
 		"restart_trigger":     schema.StringAttribute{Optional: true, Description: "Change an existing value to request a restart. First assignment establishes a baseline."},
