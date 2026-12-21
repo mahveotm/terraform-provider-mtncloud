@@ -61,9 +61,11 @@ examples:
 		terraform -chdir="$$module" validate -no-color; \
 	done
 
-# Compare with the latest reachable stable release, excluding the tag being built.
+# Compare against the latest stable release reachable from HEAD or v0.6.5,
+# excluding the tag being built.
 .PHONY: compatibility
-compatibility: export BASELINE = $(shell git tag --merged HEAD --sort=-version:refname | \
+compatibility: prior_release = $(shell git tag --list v0.6.5 --format='--merged=%(refname)')
+compatibility: export BASELINE = $(shell git tag --merged HEAD $(prior_release) --sort=-version:refname | \
 	awk '/^v[0-9]+\.[0-9]+\.[0-9]+$$/ && "refs/tags/" $$0 != ENVIRON["GITHUB_REF"] { print; exit }')
 compatibility:
 	@set -eu; \
