@@ -11,6 +11,9 @@ Use `mahveotm/mtncloud` to inspect existing infrastructure, import resources
 and manage services in MTN Cloud. This is a community provider independent
 of MTN Nigeria.
 
+For application integration, scripting, and operational automation,
+see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
+
 ## First plan
 
 Save the example as `main.tf` in an empty directory. It lists the groups

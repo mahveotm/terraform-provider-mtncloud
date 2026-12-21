@@ -3,6 +3,9 @@
 Use `mahveotm/mtncloud` to inspect and manage [MTN Cloud](https://console.cloud.mtn.ng)
 infrastructure with Terraform. This community project is independent of MTN Nigeria.
 
+For application integration, scripting, and operational automation,
+see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
+
 [Provider reference](docs/index.md) · [Examples by task](examples/README.md) ·
 [What has been tested](docs/guides/support.md) · [Release notes](CHANGELOG.md)
 
