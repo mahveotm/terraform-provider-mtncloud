@@ -4,7 +4,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = ">= 0.6.5, < 0.8.0"
     }
   }
 }

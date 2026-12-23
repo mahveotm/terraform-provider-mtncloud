@@ -25,7 +25,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = ">= 0.6.5, < 0.8.0"
     }
   }
 }
@@ -59,14 +59,14 @@ For an empty result or a failed request, see [troubleshooting](docs/guides/getti
 
 ## Which version to use
 
-The example selects the v0.6 series starting at v0.6.5. That release includes
-the deployment reviews, recovery protection and catalog price controls.
-The [reference in this checkout](docs/index.md) also covers
-[unreleased changes](CHANGELOG.md#unreleased), including
-[billing and monthly spending limits](docs/guides/billing.md).
-Use the Registry version selector to match an installed release. See
+The first plan works with v0.6.5 and v0.7.x. Use `~> 0.7.0` for
+[billing and monthly spending limits](docs/guides/billing.md), archive
+registration checks and the new VM replacement safeguards. If your lock
+file still selects v0.6.5, follow the [upgrade guide](docs/guides/upgrading.md).
+
+Match the Registry version selector to your lock file. Review
 [Terraform requirements](docs/guides/getting-started.md#terraform-versions)
-and the [upgrade guide](docs/guides/upgrading.md) before changing a workspace.
+before changing a workspace.
 
 ## Planning a production rollout
 

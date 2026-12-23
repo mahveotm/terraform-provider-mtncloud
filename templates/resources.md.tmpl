@@ -54,10 +54,9 @@ description: |-
 Changing `storage_provider` replaces the archive bucket. Confirm that you can
 recover the archived data before approving replacement or deletion.
 
-Version 0.6.5 lacks the registration ID checks described here.
-This build records the backing registration in `storage_provider_id` on
-creation or import. For older state, refresh with the original provider
-name before saving a new plan. Check the ID against MTN if that name
+Starting in v0.7.0, the provider records the backing registration
+in `storage_provider_id` on creation or import. For older state, refresh
+with the original provider name before saving a new plan. Check the ID against MTN if that name
 has been reused.
 
 The provider verifies the registration again before updating or deleting
@@ -248,7 +247,7 @@ the same value can cause Terraform to replace the secret. Coordinate rotation
 before applying the first plan.
 {{- else if eq .Name "mtncloud_network_domain" -}}
 Use the numeric domain ID. If MTN Cloud omits the fully qualified domain name,
-this build also accepts `ID/FQDN`. Version 0.6.5 accepts only the numeric ID.
+v0.7.0 and later also accept `ID/FQDN`.
 Verify the name independently and supply any
 required domain credentials separately.
 {{- else if eq .Name "mtncloud_credential" -}}

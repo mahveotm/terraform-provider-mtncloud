@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+Read the [upgrade guide](docs/guides/upgrading.md) before changing existing
+workspaces. The constraint `~> 0.6.5` excludes v0.7.0. Review the first plan
+with the new version before enabling spending controls.
+
 ### Added
 
 - Verify snapshot and release archives with the
@@ -55,11 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletion, volume resize and attachment changes, and snapshot operations.
 - Require a missing-key response from S3 before treating an object in an
   owned bucket as absent. A gateway 404 now stops the operation.
-
 - Verify the current VM server and address before each floating IP
   attachment or detachment attempt. Stop if either changed while waiting
   for a retry or refreshing the session.
-
 - Restore VM shutdown and expiry intervals during import. Preserve the
   project code when it matches the provider default and stop a replacement
   caused solely by switching between equivalent project names and codes.
@@ -755,7 +759,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.5...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.5..v0.7.0
 [0.6.5]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...v0.6.3

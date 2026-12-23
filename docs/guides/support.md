@@ -24,7 +24,7 @@ schema for replacement rules.
 **Simulated** means a local test supplied the API response or input records.
 **Unverified** means the outcome still needs confirmation. Results can vary
 with permissions, quotas and network access. Some checks used a development
-build. See the [upgrade guide](upgrading.md) for changes across v0.6 releases and later builds.
+build. See the [upgrade guide](upgrading.md) for changes between v0.6.x and v0.7.0.
 
 ## Support levels
 

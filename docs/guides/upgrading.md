@@ -13,7 +13,7 @@ plans. Use a test workspace before changing production.
 | Version | What to check |
 |---|---|
 | v0.6.4 to v0.6.5 | Review new write-only arguments, security and recovery reviews, VM recovery protection and catalog price controls. Enable new policies separately. |
-| After v0.6.5 | The development build adds invoice data sources, `monthly_spending_limit` and safeguards for import and replacement. Check the [verification matrix](support.md) for the tested operations. |
+| v0.6.5 to v0.7.0 | Review import and replacement safeguards before enabling [billing lookups and spending controls](billing.md). Check the [verification matrix](support.md) for the tested operations. |
 
 ## Establish a baseline
 
@@ -29,10 +29,10 @@ plans. Use a test workspace before changing production.
 
 ## Review the upgrade
 
-Select a published version in the existing `required_providers` block.
-For example, `version = "= 0.6.5"` selects exactly v0.6.5. Preserve
-provider aliases, module mappings and placement controls. Pin unrelated
-dependencies before using `-upgrade` because it may update them too.
+Change the existing `required_providers` block to `version = "= 0.7.0"`
+to test this release. A constraint of `~> 0.6.5` excludes v0.7.0 even with
+`-upgrade`. Preserve provider aliases, module mappings and placement controls.
+Pin unrelated dependencies before using `-upgrade` because it may update them too.
 
 ```sh
 terraform init -upgrade
@@ -49,7 +49,7 @@ resolve an import or refresh error.
 | Existing state | What to verify |
 |---|---|
 | Network or VM project | Keep the existing project spelling. Switching between an equivalent name and code can block the plan. Resolve project expressions before replacing infrastructure. |
-| Archive bucket | Refresh before saving a plan. On builds after v0.6.5, compare `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
+| Archive bucket | Refresh before saving a plan. Starting in v0.7.0, compare `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
 | VM and instance settings | Keep the original VM ID, private interfaces, disks and power state. Avoid managing the same VM with both resources. |
 | Power schedule | Verify the schedule ID, enabled flag, time zone and VM assignment. |
 | Security group rule | Compare the rule identity, direction, protocol, ports and remote. A pending synchronization warning limits drift detection even with an empty plan. |
@@ -60,7 +60,7 @@ Check the VM shutdown and expiry intervals against MTN after import.
 For an existing VM, compare `create_backup`, `shutdown_days` and
 `expire_days` with `terraform state show`. Keep recorded values unchanged.
 Omit arguments that have no value in state. On v0.6.5, adding even
-`create_backup = false` can propose a VM replacement. The development build
+`create_backup = false` can propose a VM replacement. Version 0.7.0
 blocks the plan when a previously unrecorded creation setting is supplied.
 Older imports can lack both intervals even when MTN Cloud reports them.
 For a [saved replacement plan](billing.md),

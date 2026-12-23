@@ -25,7 +25,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = ">= 0.6.5, < 0.8.0"
     }
   }
 }
@@ -57,11 +57,12 @@ and create your first monitoring group.
 
 ## Versions and resource types
 
-The first plan selects the published v0.6 series. Check `.terraform.lock.hcl`
-for the installed version. The [billing data sources and monthly spending limit](guides/billing.md),
-archive `storage_provider_id` and security group rule `cloud_synced` are
-absent from v0.6.5. Review the [CLI requirements](guides/getting-started.md)
-and [upgrade steps](guides/upgrading.md) before using a newer build.
+The first plan works with v0.6.5 and v0.7.x. Check `.terraform.lock.hcl`
+for the installed version. Use `~> 0.7.0` for the
+[billing data sources and monthly spending limit](guides/billing.md),
+archive `storage_provider_id` and security group rule `cloud_synced`.
+Review the [CLI requirements](guides/getting-started.md) and
+[upgrade steps](guides/upgrading.md) before changing versions.
 
 - **Data sources** read existing objects. Start with [groups](data-sources/groups.md),
   then choose a [project](data-sources/project.md) and a [network](data-sources/network.md).

@@ -69,7 +69,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = ">= 0.6.5, < 0.8.0"
     }
   }
 }
@@ -153,7 +153,7 @@ ID for the VM interface and review the security groups that control access.
 
 Use the inventory plan to establish visibility before giving a deployment
 runner permission to write. Version 0.6.5 supports identity and recovery controls.
-Invoice lookups and monthly spending limits require a newer build.
+Invoice lookups and monthly spending limits require v0.7.0 or later.
 See the [upgrade guide](upgrading.md) before relying on these controls.
 
 1. **Identify the target.** Confirm the tenant ID independently and set

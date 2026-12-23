@@ -51,7 +51,7 @@ name. Protect state if you supply a domain password.
 ## Import
 
 Use the numeric domain ID. If MTN Cloud omits the fully qualified domain name,
-this build also accepts `ID/FQDN`. Version 0.6.5 accepts only the numeric ID.
+v0.7.0 and later also accept `ID/FQDN`.
 Verify the name independently and supply any
 required domain credentials separately.
 
