@@ -170,7 +170,9 @@ func (c *Client) DeleteRouter(ctx context.Context, id int64) error {
 	var response struct {
 		Success Flag `json:"success"`
 	}
-	if err := c.do(ctx, http.MethodDelete, fmt.Sprintf("/networks/routers/%d", id), nil, nil, &response); err != nil {
+	// The resource has checked peering labels. A retry needs a fresh
+	// membership check before MTN can disconnect any interfaces.
+	if err := c.withoutWriteRetry().do(ctx, http.MethodDelete, fmt.Sprintf("/networks/routers/%d", id), nil, nil, &response); err != nil {
 		return err
 	}
 	if !response.Success {

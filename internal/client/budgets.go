@@ -71,7 +71,7 @@ func (c *Client) CreateBudget(ctx context.Context, input BudgetInput) (*Budget, 
 }
 
 func (c *Client) GetBudget(ctx context.Context, id int64) (*Budget, error) {
-	return getByID[Budget](c, ctx, fmt.Sprintf("/budgets/%d", id), "budget")
+	return getObj[Budget](c, ctx, "/budgets", id, "budget")
 }
 
 func (c *Client) GetBudgetByName(ctx context.Context, name string) (*Budget, error) {
@@ -79,7 +79,7 @@ func (c *Client) GetBudgetByName(ctx context.Context, name string) (*Budget, err
 }
 
 func (c *Client) UpdateBudget(ctx context.Context, id int64, input BudgetInput) (*Budget, error) {
-	return updateObj[Budget](c, ctx, fmt.Sprintf("/budgets/%d", id), "budget", budgetBody(input))
+	return updateObj[Budget](c, ctx, "/budgets", id, "budget", budgetBody(input))
 }
 
 func (c *Client) DeleteBudget(ctx context.Context, id int64) error {

@@ -39,7 +39,7 @@ func (c *Client) CreateWikiPage(ctx context.Context, input WikiPageInput) (*Wiki
 }
 
 func (c *Client) GetWikiPage(ctx context.Context, id int64) (*WikiPage, error) {
-	return getByID[WikiPage](c, ctx, fmt.Sprintf("/wiki/pages/%d", id), "page")
+	return getObj[WikiPage](c, ctx, "/wiki/pages", id, "page")
 }
 
 func (c *Client) GetWikiPageByName(ctx context.Context, name string) (*WikiPage, error) {
@@ -47,7 +47,7 @@ func (c *Client) GetWikiPageByName(ctx context.Context, name string) (*WikiPage,
 }
 
 func (c *Client) UpdateWikiPage(ctx context.Context, id int64, input WikiPageInput) (*WikiPage, error) {
-	return updateObj[WikiPage](c, ctx, fmt.Sprintf("/wiki/pages/%d", id), "page", wikiPageBody(input))
+	return updateObj[WikiPage](c, ctx, "/wiki/pages", id, "page", wikiPageBody(input))
 }
 
 func (c *Client) DeleteWikiPage(ctx context.Context, id int64) error {

@@ -41,6 +41,7 @@ func TestMOSLifecycle(t *testing.T) {
 		case "GET /test-assets/web/page":
 			if contents == nil {
 				w.WriteHeader(404)
+				fmt.Fprint(w, "<Error><Code>NoSuchKey</Code></Error>")
 				return
 			}
 			w.Header().Set("ETag", tag)

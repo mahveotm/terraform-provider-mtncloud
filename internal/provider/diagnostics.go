@@ -16,9 +16,9 @@ import (
 // it records a diagnostic and returns ok=false so the caller can bail out.
 func parseID(id types.String, label string, diags *diag.Diagnostics) (int64, bool) {
 	parsed, err := strconv.ParseInt(id.ValueString(), 10, 64)
-	if err != nil {
+	if err != nil || parsed <= 0 {
 		diags.AddError(fmt.Sprintf("Invalid %s ID", label),
-			fmt.Sprintf("Could not parse %q as a numeric ID: %s", id.ValueString(), err))
+			"Expected a positive numeric ID.")
 		return 0, false
 	}
 	return parsed, true

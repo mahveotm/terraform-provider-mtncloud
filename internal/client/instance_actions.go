@@ -23,13 +23,14 @@ func (c *Client) pollInstance(ctx context.Context, id int64) (*Instance, error) 
 		if err == nil && c.PlacementEnforced() && !strings.EqualFold(vm.Status, "provisioning") {
 			return c.confirmInstance(ctx, vm)
 		}
-		if api, ok := err.(*APIError); !ok || api.StatusCode != http.StatusTooManyRequests {
+		delay := statusReadDelay(ctx, err)
+		if delay == 0 {
 			return vm, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("MTN rate limited status checks for instance %d: %w", id, ctx.Err())
-		case <-time.After(time.Minute):
+			return nil, fmt.Errorf("MTN could not confirm status for instance %d (%v): %w", id, err, ctx.Err())
+		case <-time.After(delay):
 		}
 	}
 }

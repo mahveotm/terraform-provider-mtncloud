@@ -58,7 +58,7 @@ func (c *Client) CreateExecuteSchedule(ctx context.Context, input ExecuteSchedul
 }
 
 func (c *Client) GetExecuteSchedule(ctx context.Context, id int64) (*ExecuteSchedule, error) {
-	return getByID[ExecuteSchedule](c, ctx, fmt.Sprintf("/execute-schedules/%d", id), "schedule")
+	return getObj[ExecuteSchedule](c, ctx, "/execute-schedules", id, "schedule")
 }
 
 func (c *Client) GetExecuteScheduleByName(ctx context.Context, name string) (*ExecuteSchedule, error) {
@@ -66,7 +66,7 @@ func (c *Client) GetExecuteScheduleByName(ctx context.Context, name string) (*Ex
 }
 
 func (c *Client) UpdateExecuteSchedule(ctx context.Context, id int64, input ExecuteScheduleInput) (*ExecuteSchedule, error) {
-	return updateObj[ExecuteSchedule](c, ctx, fmt.Sprintf("/execute-schedules/%d", id), "schedule", executeScheduleBody(input))
+	return updateObj[ExecuteSchedule](c, ctx, "/execute-schedules", id, "schedule", executeScheduleBody(input))
 }
 
 func (c *Client) DeleteExecuteSchedule(ctx context.Context, id int64) error {

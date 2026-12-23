@@ -61,7 +61,7 @@ func (r *publicPools) Read(ctx context.Context, q datasource.ReadRequest, o *dat
 	o.Diagnostics.Append(o.State.Set(ctx, m)...)
 }
 
-type publicBinding struct{ resourceBase }
+type publicBinding struct{ provisioningBase }
 type binding struct {
 	Network types.Int64  `tfsdk:"network_id"`
 	LB      types.String `tfsdk:"load_balancer_id"`
@@ -81,6 +81,9 @@ func (*publicBinding) Schema(_ context.Context, _ resource.SchemaRequest, o *res
 		"network_id": lbNetwork(), "load_balancer_id": lbFixed("Load balancer ID."), "pool_id": lbFixed("External allocation pool ID."), "id": computedIDAttribute("Binding address."), "address": schema.StringAttribute{Computed: true, Description: "Public IP on the VIP."}}}
 }
 func (r *publicBinding) Create(ctx context.Context, q resource.CreateRequest, o *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &o.Diagnostics) {
+		return
+	}
 	var m binding
 	o.Diagnostics.Append(q.Plan.Get(ctx, &m)...)
 	if o.Diagnostics.HasError() {

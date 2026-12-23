@@ -25,7 +25,7 @@ var _ resource.Resource = &routerResource{}
 var _ resource.ResourceWithConfigure = &routerResource{}
 var _ resource.ResourceWithImportState = &routerResource{}
 
-type routerResource struct{ resourceBase }
+type routerResource struct{ provisioningBase }
 type routerModel struct {
 	ID                types.String `tfsdk:"id"`
 	Name              types.String `tfsdk:"name"`
@@ -108,6 +108,9 @@ func (r *routerResource) createFields(ctx context.Context, data *routerModel) (m
 	return fields, nil
 }
 func (r *routerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var data routerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {

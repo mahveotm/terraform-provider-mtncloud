@@ -241,6 +241,14 @@ func (c *Client) login(ctx context.Context) error {
 	return nil
 }
 
+// Use for a single submission whose preconditions cannot safely be
+// assumed after throttling or session renewal. Poll with the original client.
+func (c *Client) withoutWriteRetry() *Client {
+	once := *c
+	once.singleAttempt = true
+	return &once
+}
+
 func (c *Client) get(ctx context.Context, path string, query map[string]string, out any) error {
 	return c.do(ctx, http.MethodGet, path, query, nil, out)
 }
@@ -265,10 +273,14 @@ func (c *Client) do(ctx context.Context, method, path string, query map[string]s
 // Run destination and deletion checks inside the retry loop. Deletion
 // protection is independent of placement and runs after placement reads.
 func (c *Client) doChecked(ctx context.Context, method, path string, query map[string]string, payload, out any, check func() error) error {
-	var beforeDelete func() error
 	if method == http.MethodDelete {
-		beforeDelete, check = check, nil
+		return c.doWithChecks(ctx, method, path, query, payload, out, nil, check)
 	}
+	return c.doWithChecks(ctx, method, path, query, payload, out, check, nil)
+}
+
+// Binding checks run on every attempt, even when placement policy is disabled.
+func (c *Client) doWithChecks(ctx context.Context, method, path string, query map[string]string, payload, out any, check, beforeWrite func() error) error {
 	token, err := c.accessToken(ctx, "")
 	if err != nil {
 		// A 404 from the token endpoint cannot confirm a missing resource.
@@ -313,12 +325,12 @@ func (c *Client) doChecked(ctx context.Context, method, path string, query map[s
 				return err
 			}
 		}
-		if beforeDelete != nil {
-			if err := beforeDelete(); err != nil {
+		if beforeWrite != nil {
+			if err := beforeWrite(); err != nil {
 				return err
 			}
 		}
-		if beforeDelete != nil || c.placementPolicy != nil && method != http.MethodGet {
+		if beforeWrite != nil || c.placementPolicy != nil && method != http.MethodGet {
 			token, err = c.accessToken(ctx, "")
 			if err != nil {
 				return fmt.Errorf("verify MTN Cloud session: %w", err)
@@ -449,6 +461,9 @@ func decodeResponse(resp *http.Response, out any) error {
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return &APIError{StatusCode: resp.StatusCode, Message: "MTN Cloud gateway rate limit reached"}
 		}
+		if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout {
+			return &APIError{StatusCode: resp.StatusCode, Message: "received markup instead of an API response, refresh before retrying"}
+		}
 		return fmt.Errorf("cannot confirm MTN Cloud response (HTTP %d): received markup instead of an API response; refresh before retrying", resp.StatusCode)
 	}
 
@@ -509,4 +524,22 @@ func extractMessage(body map[string]any) string {
 		return fmt.Sprint(body)
 	}
 	return "unknown error"
+}
+
+// Status checks run after the transport's retries. Only retry GET polling
+// within a bounded operation. A failed write must be reconciled separately.
+func statusReadDelay(ctx context.Context, err error) time.Duration {
+	api, ok := err.(*APIError)
+	if !ok {
+		return 0
+	}
+	switch api.StatusCode {
+	case http.StatusTooManyRequests:
+		return time.Minute
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		if _, bounded := ctx.Deadline(); bounded {
+			return 15 * time.Second
+		}
+	}
+	return 0
 }

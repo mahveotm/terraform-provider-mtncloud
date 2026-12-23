@@ -65,7 +65,7 @@ func (c *Client) CreateNetworkDomain(ctx context.Context, input NetworkDomainInp
 }
 
 func (c *Client) GetNetworkDomain(ctx context.Context, id int64) (*NetworkDomain, error) {
-	domain, err := getByID[NetworkDomain](c, ctx, fmt.Sprintf("/networks/domains/%d", id), "networkDomain")
+	domain, err := getObj[NetworkDomain](c, ctx, "/networks/domains", id, "networkDomain")
 	if !IsNotFound(err) {
 		return domain, err
 	}
@@ -89,7 +89,7 @@ func (c *Client) GetNetworkDomainByName(ctx context.Context, name string) (*Netw
 }
 
 func (c *Client) UpdateNetworkDomain(ctx context.Context, id int64, input NetworkDomainInput) (*NetworkDomain, error) {
-	return updateObj[NetworkDomain](c, ctx, fmt.Sprintf("/networks/domains/%d", id), "networkDomain", networkDomainBody(input))
+	return updateObj[NetworkDomain](c, ctx, "/networks/domains", id, "networkDomain", networkDomainBody(input))
 }
 
 func (c *Client) DeleteNetworkDomain(ctx context.Context, id int64) error {

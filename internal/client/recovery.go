@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -39,11 +40,14 @@ func (c *Client) SaveBackupJob(ctx context.Context, j BackupJob) (*BackupJob, er
 		}
 		j.ID = created.ID
 	} else {
-		old, e := c.BackupJob(ctx, j.ID)
-		if e != nil || old.Code != j.Code {
-			return nil, fmt.Errorf("cannot confirm job identity")
+		check := func() error {
+			old, e := c.BackupJob(ctx, j.ID)
+			if e != nil || old.Code != j.Code {
+				return fmt.Errorf("cannot confirm job identity")
+			}
+			return nil
 		}
-		if e := c.put(ctx, fmt.Sprintf("/backups/jobs/%d", j.ID), body, nil); e != nil {
+		if e := c.doWithChecks(ctx, http.MethodPut, fmt.Sprintf("/backups/jobs/%d", j.ID), nil, body, nil, nil, check); e != nil {
 			return nil, e
 		}
 	}
@@ -55,20 +59,23 @@ func (c *Client) SaveBackupJob(ctx context.Context, j BackupJob) (*BackupJob, er
 }
 
 func (c *Client) RemoveBackupJob(ctx context.Context, id int64, code string) error {
-	j, e := c.BackupJob(ctx, id)
-	if IsNotFound(e) {
+	// A source can be assigned while the first delete is rate limited.
+	check := func() error {
+		j, e := c.BackupJob(ctx, id)
+		if e != nil {
+			return e
+		}
+		if j.Code != code || j.Backups == nil || len(j.Backups) > 0 {
+			return fmt.Errorf("verify ownership and remove backup assignments first")
+		}
 		return nil
 	}
-	if e != nil {
-		return e
+	var out map[string]any
+	err := c.doChecked(ctx, http.MethodDelete, fmt.Sprintf("/backups/jobs/%d", id), nil, nil, &out, check)
+	if err != nil && !IsNotFound(err) {
+		return err
 	}
-	if j.Code != code || j.Backups == nil || len(j.Backups) > 0 {
-		return fmt.Errorf("verify ownership and remove backup assignments first")
-	}
-	if e = c.delete(ctx, fmt.Sprintf("/backups/jobs/%d", id), nil); e != nil {
-		return e
-	}
-	if _, e = c.BackupJob(ctx, id); !IsNotFound(e) {
+	if _, e := c.BackupJob(ctx, id); !IsNotFound(e) {
 		return fmt.Errorf("job deletion not confirmed")
 	}
 	return nil
@@ -172,7 +179,7 @@ func (c *Client) CreateSnapshot(ctx context.Context, vm int64, name, marker stri
 		known[x.ID] = true
 	}
 	var r struct{ Success bool }
-	if e = c.put(ctx, fmt.Sprintf("/instances/%d/snapshot", vm), map[string]any{"snapshot": map[string]any{"name": name, "description": marker}}, &r); e != nil || !r.Success {
+	if e = c.withoutWriteRetry().put(ctx, fmt.Sprintf("/instances/%d/snapshot", vm), map[string]any{"snapshot": map[string]any{"name": name, "description": marker}}, &r); e != nil || !r.Success {
 		if refusal, ok := e.(*APIError); ok && refusal.StatusCode == 400 && refusal.Body["msg"] == "Instance type does not support snapshots" {
 			return nil, fmt.Errorf("MTN does not support snapshots for the instance type of VM %d. Verify a supported backup method before relying on recovery", vm)
 		}
@@ -235,7 +242,7 @@ func (c *Client) DeleteSnapshot(ctx context.Context, vm int64, want InstanceSnap
 	if x.Name != want.Name || x.Description != want.Description {
 		return fmt.Errorf("snapshot identity changed")
 	}
-	if e = c.delete(ctx, fmt.Sprintf("/snapshots/%d", x.ID), nil); e != nil {
+	if e = c.withoutWriteRetry().delete(ctx, fmt.Sprintf("/snapshots/%d", x.ID), nil); e != nil {
 		return e
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -274,7 +281,7 @@ func (c *Client) RevertSnapshot(ctx context.Context, vm, id int64, name string) 
 	}
 	var r struct{ Success bool }
 	guard.pending = true
-	if e = c.put(ctx, fmt.Sprintf("/instances/%d/revert-snapshot/%d", vm, id), nil, &r); e != nil || !r.Success {
+	if e = c.withoutWriteRetry().put(ctx, fmt.Sprintf("/instances/%d/revert-snapshot/%d", vm, id), nil, &r); e != nil || !r.Success {
 		return fmt.Errorf("restore submission unconfirmed, inspect MTN activity before retrying")
 	}
 	return nil

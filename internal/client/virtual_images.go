@@ -28,11 +28,5 @@ func (c *Client) GetVirtualImageByName(ctx context.Context, name string) (*Virtu
 }
 
 func (c *Client) GetVirtualImage(ctx context.Context, id int64) (*VirtualImage, error) {
-	var response struct {
-		VirtualImage VirtualImage `json:"virtualImage"`
-	}
-	if err := c.get(ctx, fmt.Sprintf("/virtual-images/%d", id), nil, &response); err != nil {
-		return nil, err
-	}
-	return &response.VirtualImage, nil
+	return getObj[VirtualImage](c, ctx, "/virtual-images", id, "virtualImage")
 }

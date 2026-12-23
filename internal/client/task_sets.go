@@ -95,7 +95,7 @@ func (c *Client) CreateWorkflow(ctx context.Context, input WorkflowInput) (*Work
 }
 
 func (c *Client) GetWorkflow(ctx context.Context, id int64) (*Workflow, error) {
-	return getByID[Workflow](c, ctx, fmt.Sprintf("/task-sets/%d", id), "taskSet")
+	return getObj[Workflow](c, ctx, "/task-sets", id, "taskSet")
 }
 
 func (c *Client) GetWorkflowByName(ctx context.Context, name string) (*Workflow, error) {
@@ -103,7 +103,7 @@ func (c *Client) GetWorkflowByName(ctx context.Context, name string) (*Workflow,
 }
 
 func (c *Client) UpdateWorkflow(ctx context.Context, id int64, input WorkflowInput) (*Workflow, error) {
-	return updateObj[Workflow](c, ctx, fmt.Sprintf("/task-sets/%d", id), "taskSet", taskSetBody(input))
+	return updateObj[Workflow](c, ctx, "/task-sets", id, "taskSet", taskSetBody(input))
 }
 
 func (c *Client) DeleteWorkflow(ctx context.Context, id int64) error {

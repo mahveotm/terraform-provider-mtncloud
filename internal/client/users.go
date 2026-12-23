@@ -79,7 +79,7 @@ func (c *Client) CreateUser(ctx context.Context, input UserInput) (*User, error)
 }
 
 func (c *Client) GetUser(ctx context.Context, id int64) (*User, error) {
-	return getByID[User](c, ctx, fmt.Sprintf("/users/%d", id), "user")
+	return getObj[User](c, ctx, "/users", id, "user")
 }
 
 // GetUserByName lists users and matches on `username` (the API's `?name=` filter
@@ -98,7 +98,7 @@ func (c *Client) GetUserByName(ctx context.Context, username string) (*User, err
 }
 
 func (c *Client) UpdateUser(ctx context.Context, id int64, input UserInput) (*User, error) {
-	return updateObj[User](c, ctx, fmt.Sprintf("/users/%d", id), "user", userBody(input))
+	return updateObj[User](c, ctx, "/users", id, "user", userBody(input))
 }
 
 func (c *Client) DeleteUser(ctx context.Context, id int64) error {

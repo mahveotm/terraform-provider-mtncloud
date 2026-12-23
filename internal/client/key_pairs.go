@@ -38,7 +38,7 @@ func (c *Client) CreateKeyPair(ctx context.Context, input KeyPairInput) (*KeyPai
 }
 
 func (c *Client) GetKeyPair(ctx context.Context, id int64) (*KeyPair, error) {
-	return getByID[KeyPair](c, ctx, fmt.Sprintf("/key-pairs/%d", id), "keyPair")
+	return getObj[KeyPair](c, ctx, "/key-pairs", id, "keyPair")
 }
 
 // GetKeyPairByName looks a key pair up by name via the Morpheus collection list

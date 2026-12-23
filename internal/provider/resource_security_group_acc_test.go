@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
@@ -40,4 +42,25 @@ resource "mtncloud_security_group" "test" {
 			{ResourceName: addr, ImportState: true, ImportStateVerify: true},
 		},
 	})
+}
+
+func TestSecurityGroupPlacementAndDescription(t *testing.T) {
+	var r securityGroupResource
+	r.defaults = &mtnCloudProviderData{ResourcePool: "pool-1"}
+	var d diag.Diagnostics
+	r.checkScope(&d)
+	if !d.HasError() {
+		t.Fatal("project without a group must not create an unscoped group")
+	}
+	m := securityGroupResourceModel{Description: types.StringValue("")}
+	g := &client.SecurityGroup{ID: 1}
+	setSecurityGroupState(&m, g)
+	if !m.Description.Equal(types.StringValue("")) {
+		t.Fatal("lost configured empty description")
+	}
+	m.Description = types.StringValue("prior")
+	setSecurityGroupState(&m, g)
+	if !m.Description.IsNull() {
+		t.Fatal("masked description drift")
+	}
 }

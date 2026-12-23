@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -85,11 +84,15 @@ func deleteAndWait(ctx context.Context, kind string, id int64, remove func() err
 		return fmt.Errorf("invalid %s ID %d", kind, id)
 	}
 	last := "unknown"
-	unconfirmed := func(err error) error {
-		return fmt.Errorf("could not confirm deletion of %s %d (last status %q). Check MTN Cloud before retrying: %w", kind, id, last, err)
-	}
 	started := false
 	waitingForProvisioning := false
+	unconfirmed := func(err error) error {
+		hint := "Check MTN Cloud before retrying."
+		if waitingForProvisioning && !started {
+			hint = "MTN refused deletion during provisioning. Keep the Terraform state. Check provisioning activity and agent connectivity, then retry destroy once the VM reaches a stable or failed state."
+		}
+		return fmt.Errorf("could not confirm deletion of %s %d (last status %q). %s %w", kind, id, last, hint, err)
+	}
 	wasFailed := false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -101,13 +104,10 @@ func deleteAndWait(ctx context.Context, kind string, id int64, remove func() err
 		}
 		delay := 2 * time.Second
 		if err != nil {
-			var api *APIError
-			if !errors.As(err, &api) || api.StatusCode != http.StatusTooManyRequests {
+			delay = statusReadDelay(ctx, err)
+			if delay == 0 {
 				return unconfirmed(err)
 			}
-			// The HTTP client already exhausted its short retries. Only
-			// repeat the read, even when the write has been accepted.
-			delay = time.Minute
 		} else {
 			if status := diagnosticText(check.status); status != "" {
 				last = status

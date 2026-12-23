@@ -30,7 +30,8 @@ type mtnCloudProvider struct {
 }
 
 type providerModel struct {
-	RequireVerifiedCatalogPrice types.Bool `tfsdk:"require_verified_catalog_price"`
+	MonthlySpendingLimit        types.Object `tfsdk:"monthly_spending_limit"`
+	RequireVerifiedCatalogPrice types.Bool   `tfsdk:"require_verified_catalog_price"`
 
 	CloudID               types.Int64  `tfsdk:"cloud_id"`
 	Project               types.String `tfsdk:"project"`
@@ -56,6 +57,7 @@ type providerModel struct {
 // the API client plus provider-level defaults that resources inherit when their
 // own attribute is unset (resource values always win).
 type mtnCloudProviderData struct {
+	spending                    *spendingLimit
 	RequireVerifiedCatalogPrice bool
 
 	CloudID          int64
@@ -85,6 +87,14 @@ func (p *mtnCloudProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 			"Configure it with an API token, token file or username/password, and optionally set a " +
 			"default group, resource pool, and tags/labels that resources inherit.",
 		Attributes: map[string]pschema.Attribute{
+			"monthly_spending_limit": pschema.SingleNestedAttribute{
+				Optional:    true,
+				Description: "Opt in to blocking new infrastructure when current UTC month account charges reach this threshold. Requires expected_tenant_id or a tenant placement policy. Missing, ambiguous, wrong-currency or stale cost evidence blocks provisioning. Estimates can lag and concurrent creates can exceed the limit. See the billing guide for scope.",
+				Attributes: map[string]pschema.Attribute{
+					"currency": pschema.StringAttribute{Required: true, Validators: []validator.String{stringvalidator.RegexMatches(limitCurrency, "must be a three-letter uppercase currency code")}, Description: "Three-letter uppercase currency of the account invoice, for example NGN. No conversion is performed."},
+					"amount":   pschema.StringAttribute{Required: true, Validators: []validator.String{stringvalidator.RegexMatches(limitAmount, "must be a nonnegative decimal string with up to 18 whole and six fractional digits")}, Description: "Nonnegative decimal string with up to six fractional digits. Zero blocks all covered creates."},
+				},
+			},
 			"require_verified_catalog_price": pschema.BoolAttribute{
 				Optional:    true,
 				Description: "Block new `*_order` resources unless the provider can verify the order price. No supported quote is currently available, so true blocks all such purchases. Defaults to false. Existing receipts, discovery and other resource types are unaffected.",
@@ -274,6 +284,15 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 			return
 		}
 	}
+	tenant := cfg.ExpectedTenantID
+	if cfg.PlacementPolicy != nil {
+		tenant = cfg.PlacementPolicy.TenantID
+	}
+	spending, err := parseSpendingLimit(config.MonthlySpendingLimit, tenant)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("monthly_spending_limit"), "Invalid monthly spending limit", err.Error())
+		return
+	}
 	apiClient, err := client.New(cfg)
 	if err != nil {
 		resp.Diagnostics.AddError("MTN Cloud Client Configuration Failed", err.Error())
@@ -287,6 +306,7 @@ func (p *mtnCloudProvider) Configure(ctx context.Context, req provider.Configure
 	}
 
 	data := &mtnCloudProviderData{
+		spending:                    spending,
 		RequireVerifiedCatalogPrice: config.RequireVerifiedCatalogPrice.ValueBool(),
 
 		CloudID:          config.CloudID.ValueInt64(),
@@ -438,6 +458,9 @@ func (p *mtnCloudProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewNetworkDomainDataSource,
 		NewIPPoolDataSource,
 		NewScaleThresholdDataSource,
+		NewBillingSummaryDataSource,
+		NewInvoicesDataSource,
+		NewResourceCostsDataSource,
 		NewBudgetDataSource,
 		NewTaskDataSource,
 		NewWorkflowDataSource,

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,7 +99,22 @@ func (c *Client) SetFloatingIP(ctx context.Context, vm *Instance, previousIP, po
 	} else if previousIP == "" {
 		return vm, nil
 	}
-	if err := c.put(ctx, fmt.Sprintf("/containers/%d/%s", container, action), payload, nil); err != nil {
+	// The container endpoint changes whichever address is currently bound.
+	// Verify ownership again after any rate limit or session renewal.
+	check := func() error {
+		current, err := c.GetInstance(ctx, vm.ID)
+		if err != nil {
+			return err
+		}
+		if len(current.Containers) != 1 || current.Containers[0] != container {
+			return fmt.Errorf("instance %d changed servers, refusing to change its floating IP", vm.ID)
+		}
+		if current.ExternalIP != previousIP {
+			return fmt.Errorf("instance %d has an unexpected external IP, refusing to change it", vm.ID)
+		}
+		return nil
+	}
+	if err := c.doWithChecks(ctx, http.MethodPut, fmt.Sprintf("/containers/%d/%s", container, action), nil, payload, nil, nil, check); err != nil {
 		return nil, err
 	}
 	for {

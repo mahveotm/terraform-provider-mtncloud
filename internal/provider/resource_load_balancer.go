@@ -12,7 +12,7 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-type loadBalancerResource struct{ resourceBase }
+type loadBalancerResource struct{ provisioningBase }
 type loadBalancerResourceModel struct {
 	NetworkID       types.Int64  `tfsdk:"network_id"`
 	ID              types.String `tfsdk:"id"`
@@ -59,6 +59,9 @@ func (d *loadBalancerResourceModel) set(x *client.LBObject) {
 }
 
 func (r *loadBalancerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var d loadBalancerResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &d)...)
 	if resp.Diagnostics.HasError() {

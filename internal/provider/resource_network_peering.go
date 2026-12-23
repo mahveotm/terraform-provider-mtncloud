@@ -26,7 +26,7 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-type networkPeeringResource struct{ resourceBase }
+type networkPeeringResource struct{ provisioningBase }
 type peeringModel struct {
 	ID      types.String `tfsdk:"id"`
 	Name    types.String `tfsdk:"name"`
@@ -107,6 +107,9 @@ func (r *networkPeeringResource) ValidateConfig(ctx context.Context, req resourc
 	}
 }
 func (r *networkPeeringResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	r.apply(ctx, req.Plan, nil, resp.Private, &resp.State, &resp.Diagnostics)
 }
 func (r *networkPeeringResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -243,6 +246,9 @@ func (m peeringModel) batches(create bool, have, want []int64) ([]peeringBatch, 
 // Read the live form only for actual changes with known inputs. Terraform
 // may still be creating routers, in which case apply performs the check.
 func (r *networkPeeringResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
 	if r.client == nil || req.Plan.Raw.IsNull() {
 		return
 	}

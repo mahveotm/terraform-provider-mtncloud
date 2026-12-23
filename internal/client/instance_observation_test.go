@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -99,13 +100,40 @@ func TestOptionalHistoryDoesNotMaskDenial(t *testing.T) {
 
 func TestInstanceProvisionTimeout(t *testing.T) {
 	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/instances/7/history" {
+			fmt.Fprint(w, `{"processes":[{"id":44,"instanceId":7,"status":"Waiting for Agent Connectivity from Server","message":"secret","output":"secret"}]}`)
+			return
+		}
 		fmt.Fprint(w, `{"instance":{"id":7,"status":"provisioning","config":{"noAgent":false}}}`)
 	})
 	defer closeServer()
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 	defer cancel()
 	_, err := c.WaitForInstanceStatus(ctx, 7, "running", time.Minute)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "provisioning") || !strings.Contains(err.Error(), "agent registration") {
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "provisioning") || !strings.Contains(err.Error(), "agent registration") || !strings.Contains(err.Error(), "Process 44") || strings.Contains(err.Error(), "secret") {
 		t.Fatal(err)
+	}
+}
+
+func TestFloatingIPDetachRechecksAddressAfterRateLimit(t *testing.T) {
+	var writes atomic.Int32
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/instances/7":
+			fmt.Fprintf(w, `{"instance":{"id":7,"containers":[14],"externalIp":"192.0.2.%d"}}`, 1+writes.Load())
+		case "PUT /api/containers/14/detach-floating-ip":
+			if writes.Add(1) == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	})
+	defer closeServer()
+	vm := &Instance{ID: 7, Containers: []int64{14}, ExternalIP: "192.0.2.1"}
+	if _, err := c.SetFloatingIP(t.Context(), vm, vm.ExternalIP, ""); err == nil || !strings.Contains(err.Error(), "unexpected external IP") || writes.Load() != 1 {
+		t.Fatalf("expected changed address to block retry, got %d writes and %v", writes.Load(), err)
 	}
 }

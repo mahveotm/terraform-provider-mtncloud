@@ -57,7 +57,7 @@ func (c *Client) CreateUserGroup(ctx context.Context, input UserGroupInput) (*Us
 }
 
 func (c *Client) GetUserGroup(ctx context.Context, id int64) (*UserGroup, error) {
-	return getByID[UserGroup](c, ctx, fmt.Sprintf("/user-groups/%d", id), "userGroup")
+	return getObj[UserGroup](c, ctx, "/user-groups", id, "userGroup")
 }
 
 // GetUserGroupByName lists user groups and matches on `name`.
@@ -75,7 +75,7 @@ func (c *Client) GetUserGroupByName(ctx context.Context, name string) (*UserGrou
 }
 
 func (c *Client) UpdateUserGroup(ctx context.Context, id int64, input UserGroupInput) (*UserGroup, error) {
-	return updateObj[UserGroup](c, ctx, fmt.Sprintf("/user-groups/%d", id), "userGroup", userGroupBody(input))
+	return updateObj[UserGroup](c, ctx, "/user-groups", id, "userGroup", userGroupBody(input))
 }
 
 func (c *Client) DeleteUserGroup(ctx context.Context, id int64) error {

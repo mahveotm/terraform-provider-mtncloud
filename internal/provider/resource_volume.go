@@ -16,7 +16,7 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-type volumeResource struct{ resourceBase }
+type volumeResource struct{ provisioningBase }
 type blockVolumeModel struct {
 	ID        types.String `tfsdk:"id"`
 	UUID      types.String `tfsdk:"uuid"`
@@ -78,6 +78,9 @@ func (m *blockVolumeModel) set(v *client.BlockVolume) {
 }
 
 func (r *volumeResource) ModifyPlan(ctx context.Context, q resource.ModifyPlanRequest, o *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, q, o) {
+		return
+	}
 	if q.Plan.Raw.IsNull() {
 		return
 	}
@@ -109,6 +112,9 @@ func (r *volumeResource) ModifyPlan(ctx context.Context, q resource.ModifyPlanRe
 }
 
 func (r *volumeResource) Create(ctx context.Context, q resource.CreateRequest, o *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &o.Diagnostics) {
+		return
+	}
 	var m blockVolumeModel
 	o.Diagnostics.Append(q.Plan.Get(ctx, &m)...)
 	if o.Diagnostics.HasError() {

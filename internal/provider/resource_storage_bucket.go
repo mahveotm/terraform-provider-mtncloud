@@ -21,7 +21,7 @@ var _ resource.ResourceWithConfigure = &storageBucketResource{}
 var _ resource.ResourceWithImportState = &storageBucketResource{}
 
 type storageBucketResource struct {
-	resourceBase
+	provisioningBase
 }
 
 type storageBucketResourceModel struct {
@@ -101,6 +101,9 @@ func (r *storageBucketResource) Schema(_ context.Context, _ resource.SchemaReque
 }
 
 func (r *storageBucketResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var plan storageBucketResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {

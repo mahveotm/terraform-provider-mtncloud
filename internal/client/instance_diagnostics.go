@@ -152,3 +152,19 @@ func (c *Client) InstanceFailure(ctx context.Context, vm *Instance) string {
 	}
 	return strings.Join(parts, ". ") + ". Check the instance activity in MTN Cloud before retrying."
 }
+
+// Restrict this diagnostic to the instance history and a known status.
+// Process descriptions and task output may contain credentials.
+func (c *Client) agentWaitHint(ctx context.Context, id int64) string {
+	ctx, cancel := context.WithTimeout(ctx, optionalReadTimeout)
+	defer cancel()
+	var history struct{ Processes []instanceProcess }
+	if err := c.get(ctx, fmt.Sprintf("/instances/%d/history", id), nil, &history); err != nil {
+		return ""
+	}
+	p := newestProcess(history.Processes, id)
+	if p == nil || p.ID <= 0 || !strings.EqualFold(p.Status, "Waiting for Agent Connectivity from Server") {
+		return ""
+	}
+	return fmt.Sprintf(" Process %d was waiting for agent connectivity.", p.ID)
+}

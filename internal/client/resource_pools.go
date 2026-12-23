@@ -67,10 +67,7 @@ func (c *Client) GetResourcePool(ctx context.Context, name string, group *Group)
 	var match *ResourcePool
 	for _, pool := range pools {
 		if pool.Name == name || pool.Code == name {
-			if !c.PlacementEnforced() {
-				return &pool, nil
-			}
-			if match != nil || pool.Code != "" && projectNumber(pool.Code) != pool.ID {
+			if match != nil || pool.ID <= 0 || pool.Code != "" && projectNumber(pool.Code) != pool.ID {
 				return nil, fmt.Errorf("cannot verify unique placement project")
 			}
 			match = &pool

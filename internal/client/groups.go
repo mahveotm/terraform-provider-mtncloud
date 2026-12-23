@@ -56,12 +56,10 @@ func (c *Client) GetGroupByName(ctx context.Context, name string) (*Group, error
 }
 
 func (c *Client) GetGroup(ctx context.Context, id int64) (*Group, error) {
-	var response struct {
-		Group Group `json:"group"`
-	}
-	if err := c.get(ctx, fmt.Sprintf("/groups/%d", id), nil, &response); err != nil {
+	group, err := getObj[Group](c, ctx, "/groups", id, "group")
+	if err != nil {
 		return nil, err
 	}
-	response.Group.normalize()
-	return &response.Group, nil
+	group.normalize()
+	return group, nil
 }

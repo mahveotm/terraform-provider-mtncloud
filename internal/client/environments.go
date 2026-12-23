@@ -46,7 +46,7 @@ func (c *Client) CreateEnvironment(ctx context.Context, input EnvironmentInput) 
 }
 
 func (c *Client) GetEnvironment(ctx context.Context, id int64) (*Environment, error) {
-	return getByID[Environment](c, ctx, fmt.Sprintf("/environments/%d", id), "environment")
+	return getObj[Environment](c, ctx, "/environments", id, "environment")
 }
 
 func (c *Client) GetEnvironmentByName(ctx context.Context, name string) (*Environment, error) {
@@ -54,7 +54,7 @@ func (c *Client) GetEnvironmentByName(ctx context.Context, name string) (*Enviro
 }
 
 func (c *Client) UpdateEnvironment(ctx context.Context, id int64, input EnvironmentInput) (*Environment, error) {
-	return updateObj[Environment](c, ctx, fmt.Sprintf("/environments/%d", id), "environment", environmentBody(input))
+	return updateObj[Environment](c, ctx, "/environments", id, "environment", environmentBody(input))
 }
 
 func (c *Client) DeleteEnvironment(ctx context.Context, id int64) error {

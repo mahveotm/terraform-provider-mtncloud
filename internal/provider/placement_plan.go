@@ -23,6 +23,9 @@ func (b *resourceBase) checkProvisioningCloud(group *client.Group) error {
 }
 
 func (r *storageBucketResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
 	storageBucketSecrets.checkUpdate(ctx, req, resp)
 	if req.Plan.Raw.IsNull() || r.client == nil || !r.client.PlacementEnforced() {
 		return

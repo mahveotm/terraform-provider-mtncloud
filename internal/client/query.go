@@ -25,20 +25,50 @@ func decodeEnvelope[T any](env map[string]json.RawMessage, key string) (*T, erro
 	if !ok {
 		return nil, &APIError{StatusCode: 500, Message: fmt.Sprintf("response missing %q key", key)}
 	}
-	var out T
+	var out *T
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, err
 	}
-	return &out, nil
+	if out == nil {
+		return nil, fmt.Errorf("response contained null %q", key)
+	}
+	return out, nil
 }
 
-// getByID fetches GET {path} and returns the object under the single-object key.
+// getByID is for projections without a numeric ID or with their own
+// identity checks. For standard managed objects use getObj.
 func getByID[T any](c *Client, ctx context.Context, path, key string) (*T, error) {
 	var env map[string]json.RawMessage
 	if err := c.get(ctx, path, nil, &env); err != nil {
 		return nil, err
 	}
 	return decodeEnvelope[T](env, key)
+}
+
+// decodeObject checks the wire ID before a response can replace a state
+// binding. Only a create has no prior ID. Never report a bad response as 404.
+func decodeObject[T any](env map[string]json.RawMessage, key string, expected int64) (*T, error) {
+	var identity struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(env[key], &identity); err != nil || identity.ID <= 0 {
+		return nil, fmt.Errorf("response did not include a valid %s ID", key)
+	}
+	if expected != 0 && identity.ID != expected {
+		return nil, fmt.Errorf("expected %s ID %d, got ID %d", key, expected, identity.ID)
+	}
+	return decodeEnvelope[T](env, key)
+}
+
+func getObj[T any](c *Client, ctx context.Context, collection string, id int64, key string) (*T, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid %s ID %d", key, id)
+	}
+	var env map[string]json.RawMessage
+	if err := c.get(ctx, fmt.Sprintf("%s/%d", collection, id), nil, &env); err != nil {
+		return nil, err
+	}
+	return decodeObject[T](env, key, id)
 }
 
 // firstByName fetches GET {path}?name=&max=1 and returns the first element of the
@@ -79,20 +109,23 @@ func listObjects[T any](c *Client, ctx context.Context, path, listKey string) ([
 	return list, nil
 }
 
-// createObj POSTs body to {path} and returns the created object under key.
+// createObj requires a newly assigned positive ID.
 func createObj[T any](c *Client, ctx context.Context, path, key string, body any) (*T, error) {
 	var env map[string]json.RawMessage
 	if err := c.post(ctx, path, body, &env); err != nil {
 		return nil, err
 	}
-	return decodeEnvelope[T](env, key)
+	return decodeObject[T](env, key, 0)
 }
 
-// updateObj PUTs body to {path} and returns the updated object under key.
-func updateObj[T any](c *Client, ctx context.Context, path, key string, body any) (*T, error) {
+// updateObj binds the request path and the response to the same ID.
+func updateObj[T any](c *Client, ctx context.Context, collection string, id int64, key string, body any) (*T, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid %s ID %d", key, id)
+	}
 	var env map[string]json.RawMessage
-	if err := c.put(ctx, path, body, &env); err != nil {
+	if err := c.put(ctx, fmt.Sprintf("%s/%d", collection, id), body, &env); err != nil {
 		return nil, err
 	}
-	return decodeEnvelope[T](env, key)
+	return decodeObject[T](env, key, id)
 }

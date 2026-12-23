@@ -67,7 +67,7 @@ func (c *Client) CreateRole(ctx context.Context, input RoleInput) (*Role, error)
 }
 
 func (c *Client) GetRole(ctx context.Context, id int64) (*Role, error) {
-	return getByID[Role](c, ctx, fmt.Sprintf("/roles/%d", id), "role")
+	return getObj[Role](c, ctx, "/roles", id, "role")
 }
 
 // GetRoleByName lists roles and matches on `authority` (the API's `?name=` filter
@@ -86,7 +86,7 @@ func (c *Client) GetRoleByName(ctx context.Context, name string) (*Role, error) 
 }
 
 func (c *Client) UpdateRole(ctx context.Context, id int64, input RoleInput) (*Role, error) {
-	return updateObj[Role](c, ctx, fmt.Sprintf("/roles/%d", id), "role", roleBody(input))
+	return updateObj[Role](c, ctx, "/roles", id, "role", roleBody(input))
 }
 
 func (c *Client) DeleteRole(ctx context.Context, id int64) error {

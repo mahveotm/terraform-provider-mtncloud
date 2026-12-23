@@ -27,12 +27,14 @@ func TestDeletionConfirmation(t *testing.T) {
 			case 3:
 				return deletionCheck{}, &APIError{StatusCode: http.StatusTooManyRequests}
 			case 4:
+				return deletionCheck{}, &APIError{StatusCode: http.StatusServiceUnavailable}
+			case 5:
 				return deletionCheck{status: "pendingRemoval"}, nil
 			default:
 				return deletionCheck{}, &APIError{StatusCode: http.StatusNotFound}
 			}
 		})
-		if err != nil || writes != 1 || reads != 5 {
+		if err != nil || writes != 1 || reads != 6 {
 			t.Fatalf("writes=%d reads=%d err=%v", writes, reads, err)
 		}
 	})
@@ -128,7 +130,7 @@ func TestProvisioningDeletionDeadline(t *testing.T) {
 		}, func() (deletionCheck, error) {
 			return deletionCheck{status: "provisioning"}, nil
 		})
-		if writes != 1 || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "provisioning") {
+		if writes != 1 || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "refused deletion during provisioning") {
 			t.Fatalf("writes=%d err=%v", writes, err)
 		}
 	})

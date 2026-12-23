@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
@@ -31,6 +32,11 @@ func (r *resourceBase) placementNames(ctx context.Context, group, pool client.Ob
 	if pool.ID > 0 && pool.Code == "" {
 		pool.Code = fmt.Sprintf("pool-%d", pool.ID)
 	}
+	// During import there is no prior spelling. Prefer the provider's
+	// project code only when it identifies the observed project.
+	if poolName.IsNull() && pool.Code != "" && r.defaults != nil && r.defaults.ResourcePool == pool.Code {
+		*poolName = types.StringValue(pool.Code)
+	}
 	if pool.Code != "" && poolName.ValueString() == pool.Code {
 		return nil
 	}
@@ -54,6 +60,31 @@ func (r *resourceBase) placementNames(ctx context.Context, group, pool client.Ob
 		return fmt.Errorf("cannot resolve project %q in cloud %d and group %d", pool.Code, cloudID, group.ID)
 	}
 	return nil
+}
+
+// Terraform cannot substitute a different spelling for a configured string.
+// Never permit a destroy-first move just to switch a project name to its code.
+func (r *resourceBase) checkProjectChange(ctx context.Context, old, next types.String, cloud, group int64, code string, d *diag.Diagnostics) {
+	if old.Equal(next) || next.IsNull() || old.IsNull() {
+		return
+	}
+	attr := path.Root("resource_pool")
+	if next.IsUnknown() {
+		d.AddAttributeError(attr, "Unresolved project would force replacement", "Resolve resource_pool before planning a replacement. To keep the current project, omit resource_pool or retain its existing spelling.")
+		return
+	}
+	if cloud <= 0 || group <= 0 || code == "" || code == "pool-0" {
+		d.AddAttributeError(attr, "Unknown existing project", "Refresh the resource and verify its project before changing resource_pool.")
+		return
+	}
+	target, err := r.client.GetResourcePool(ctx, next.ValueString(), &client.Group{ID: group, CloudIDs: []int64{cloud}})
+	if err != nil {
+		opError(d, "Resolve", "Project Change", err)
+		return
+	}
+	if target.ProvisioningCode() == code {
+		d.AddAttributeError(attr, "Equivalent project would force replacement", fmt.Sprintf("Both values identify project %s. Keep resource_pool = %q or omit resource_pool to retain the imported placement.", code, old.ValueString()))
+	}
 }
 
 func referenceName(prior types.String, ref client.ObjectRef) types.String {

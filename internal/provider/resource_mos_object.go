@@ -17,7 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-type mosObject struct{ resourceBase }
+type mosObject struct{ provisioningBase }
 
 type mosObjectModel struct {
 	ID        types.String `tfsdk:"id"`
@@ -64,6 +64,9 @@ func (*mosObject) ImportState(ctx context.Context, req resource.ImportStateReque
 }
 
 func (r *mosObject) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	r.write(ctx, req.Plan, mosObjectModel{}, &resp.State, &resp.Diagnostics)
 }
 

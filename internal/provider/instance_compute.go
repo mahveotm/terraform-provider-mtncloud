@@ -24,6 +24,9 @@ type volumeModel struct {
 // Reject unsafe edits before issuing any calls. A resize with an incomplete
 // volume list can discard disks, including disks added outside Terraform.
 func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
 	var plan, state, config instanceResourceModel
 	if !req.State.Raw.IsNull() {
 		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -47,6 +50,12 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	}
 	if !config.FloatingIPPool.IsNull() && !config.OSExternalNetworkID.IsNull() {
 		resp.Diagnostics.AddError("Conflicting public address options", "Use only one of floating_ip_pool and os_external_network_id.")
+	}
+	if !req.State.Raw.IsNull() && plan.Group.Equal(state.Group) {
+		r.checkProjectChange(ctx, state.ResourcePool, plan.ResourcePool, state.CloudID.ValueInt64(), state.GroupID.ValueInt64(), state.ResourcePoolID.ValueString(), &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	replace := len(resp.RequiresReplace) > 0
 	if !req.State.Raw.IsNull() && (state.protected() || plan.protected()) {

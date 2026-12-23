@@ -11,6 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 type MOSObject struct{ SHA256, ETag string }
@@ -33,7 +34,10 @@ func (m *MOS) Object(ctx context.Context, bucket, key string) (*MOSObject, error
 		return nil, err
 	}
 	o, err := m.s.GetObject(ctx, &s3.GetObjectInput{Bucket: &bucket, Key: &key})
-	if mosAbsent(err) {
+	// A gateway can also return 404. Only the S3 missing-key response
+	// confirms absence in a bucket listed in the owner inventory.
+	var missing *types.NoSuchKey
+	if mosAbsent(err) && errors.As(err, &missing) {
 		return nil, nil
 	}
 	if err != nil {

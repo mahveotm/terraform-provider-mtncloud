@@ -32,7 +32,7 @@ var _ resource.ResourceWithConfigure = &instanceResource{}
 var _ resource.ResourceWithImportState = &instanceResource{}
 
 type instanceResource struct {
-	resourceBase
+	provisioningBase
 }
 
 type instanceResourceModel struct {
@@ -190,6 +190,9 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 }
 
 func (r *instanceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var plan instanceResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -597,7 +600,7 @@ func (r *instanceResource) resolveProvisioning(ctx context.Context, plan instanc
 		LayoutID:         *instanceType.DefaultLayoutID,
 		PlanID:           planResult.ID,
 		ResourcePoolID:   poolCode,
-		ResourcePoolName: firstNonEmpty(plan.ResourcePool.ValueString(), pool.Name, pool.Code),
+		ResourcePoolName: firstNonEmpty(plan.ResourcePool.ValueString(), r.defaults.ResourcePool, pool.Name, pool.Code),
 		AvailabilityZone: firstNonEmpty(plan.AvailabilityZone.ValueString(), r.defaults.AvailabilityZone),
 	}, nil
 }

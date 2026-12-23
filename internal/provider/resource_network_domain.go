@@ -3,8 +3,10 @@ package provider
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -150,7 +152,19 @@ func (r *networkDomainResource) Delete(ctx context.Context, req resource.DeleteR
 }
 
 func (r *networkDomainResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, pathRootID(), req, resp)
+	id, fqdn, supplied := strings.Cut(req.ID, "/")
+	if !supplied {
+		resource.ImportStatePassthroughID(ctx, pathRootID(), req, resp)
+		return
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n < 1 || fqdn == "" || strings.ContainsAny(fqdn, "/ \t\r\n") {
+		resp.Diagnostics.AddError("Invalid network domain import", "Use a numeric domain ID or ID/FQDN.")
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, pathRootID(), id)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("fqdn"), fqdn)...)
+	resp.Diagnostics.AddWarning("User-supplied domain FQDN", "MTN Cloud may omit the FQDN. Terraform retains your supplied value when it cannot verify it. A nonempty value returned by MTN Cloud takes precedence.")
 }
 
 func setNetworkDomainState(data *networkDomainResourceModel, domain *client.NetworkDomain) {

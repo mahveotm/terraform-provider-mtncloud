@@ -30,7 +30,7 @@ var _ resource.ResourceWithImportState = &networkResource{}
 var _ resource.ResourceWithModifyPlan = &networkResource{}
 
 type networkResource struct {
-	resourceBase
+	provisioningBase
 }
 
 type networkResourceModel struct {
@@ -134,6 +134,9 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 // MTN rejects IPv6 in the primary OpenStack network fields. Keep existing
 // networks readable and deletable even when their metadata differs.
 func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
 	if req.Plan.Raw.IsNull() {
 		return
 	}
@@ -149,6 +152,12 @@ func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 		if resp.Diagnostics.HasError() {
 			return
+		}
+		if plan.Group.Equal(prior.Group) {
+			r.checkProjectChange(ctx, prior.ResourcePool, plan.ResourcePool, prior.CloudID.ValueInt64(), prior.GroupID.ValueInt64(), fmt.Sprintf("pool-%d", prior.ResourcePoolID.ValueInt64()), &resp.Diagnostics)
+			if resp.Diagnostics.HasError() {
+				return
+			}
 		}
 		// Attribute-level replacement paths may be absent from ModifyPlan.
 		if len(resp.RequiresReplace) == 0 && plan.Group.Equal(prior.Group) && plan.ResourcePool.Equal(prior.ResourcePool) && plan.Type.Equal(prior.Type) {
@@ -173,6 +182,9 @@ func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 }
 
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var plan networkResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -410,7 +422,7 @@ func (r *networkResource) resolveNetwork(ctx context.Context, plan networkResour
 			return resolvedNetwork{}, err
 		}
 		resolved.ResourcePoolID = &pool.ID
-		resolved.ResourcePoolName = firstNonEmpty(plan.ResourcePool.ValueString(), pool.Name, pool.Code)
+		resolved.ResourcePoolName = firstNonEmpty(plan.ResourcePool.ValueString(), r.defaults.ResourcePool, pool.Name, pool.Code)
 	}
 	return resolved, nil
 }

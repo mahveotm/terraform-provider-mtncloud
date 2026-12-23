@@ -12,6 +12,8 @@ import (
 )
 
 type Instance struct {
+	ShutdownDays         int64           `json:"shutdownDays"`
+	ExpireDays           int64           `json:"expireDays"`
 	PowerSchedule        json.RawMessage `json:"powerSchedule"`
 	StatusDate           string          `json:"statusDate"`
 	server               agentServer
@@ -431,17 +433,18 @@ func (c *Client) waitForInstance(ctx context.Context, id int64, target string, p
 	started := time.Now()
 	status := "unknown"
 	var lastMessage string
-	var agentRequested bool
+	var agentRequested, checkedHistory bool
+	var stage string
 	waitError := func(err error) error {
 		if target == "suspended" && ctx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("MTN did not confirm suspension of instance %d (last status %q). Check the console before retrying. If the image does not support suspend, use stopped: %w", id, status, err)
 		}
 		if ctx.Err() == context.DeadlineExceeded {
-			hint := ""
+			hint := stage
 			if lastMessage != "" {
 				hint += " " + lastMessage + "."
 			}
-			if agentRequested && status == "provisioning" {
+			if (agentRequested || stage != "") && status == "provisioning" {
 				hint += " Check the primary network route and firewall access to MTN Cloud for agent registration."
 			}
 			return fmt.Errorf("instance %d did not reach %s (last status %q).%s Check MTN Cloud activity before retrying: %w", id, target, status, hint, err)
@@ -457,6 +460,12 @@ func (c *Client) waitForInstance(ctx context.Context, id int64, target string, p
 		status = strings.ToLower(instance.Status)
 		lastMessage = diagnosticText(instance.StatusMsg)
 		agentRequested = instance.Config.NoAgent != nil && !bool(*instance.Config.NoAgent)
+		// A deadline error cannot issue a history request. Sample once near the
+		// deadline while the parent context still bounds this optional read.
+		if end, ok := ctx.Deadline(); ok && !checkedHistory && status == "provisioning" && target == "running" && time.Until(end) <= 30*time.Second {
+			checkedHistory = true
+			stage = c.agentWaitHint(ctx, id)
+		}
 		if (status == target || instance.PowerState() == target) && (planID == 0 || instance.Plan.ID == planID) {
 			return instance, nil
 		}

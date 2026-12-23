@@ -62,7 +62,7 @@ func (c *Client) CreateIPPool(ctx context.Context, input IPPoolInput) (*IPPool, 
 }
 
 func (c *Client) GetIPPool(ctx context.Context, id int64) (*IPPool, error) {
-	return getByID[IPPool](c, ctx, fmt.Sprintf("/networks/pools/%d", id), "networkPool")
+	return getObj[IPPool](c, ctx, "/networks/pools", id, "networkPool")
 }
 
 func (c *Client) GetIPPoolByName(ctx context.Context, name string) (*IPPool, error) {
@@ -70,7 +70,7 @@ func (c *Client) GetIPPoolByName(ctx context.Context, name string) (*IPPool, err
 }
 
 func (c *Client) UpdateIPPool(ctx context.Context, id int64, input IPPoolInput) (*IPPool, error) {
-	return updateObj[IPPool](c, ctx, fmt.Sprintf("/networks/pools/%d", id), "networkPool", ipPoolBody(input))
+	return updateObj[IPPool](c, ctx, "/networks/pools", id, "networkPool", ipPoolBody(input))
 }
 
 func (c *Client) DeleteIPPool(ctx context.Context, id int64) error {

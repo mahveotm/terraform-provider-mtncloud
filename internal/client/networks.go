@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -122,13 +123,11 @@ func networkBody(input NetworkInput, includeRefs bool) map[string]any {
 
 func (c *Client) CreateNetwork(ctx context.Context, input NetworkInput) (*Network, error) {
 	check := func() error { return c.CheckNetworkPlacement(ctx, input) }
-	var response struct {
-		Network Network `json:"network"`
-	}
+	var response map[string]json.RawMessage
 	if err := c.doChecked(ctx, http.MethodPost, "/networks", nil, networkBody(input, true), &response, check); err != nil {
 		return nil, err
 	}
-	return &response.Network, nil
+	return decodeObject[Network](response, "network", 0)
 }
 
 func (c *Client) getNetwork(ctx context.Context, id int64) (*Network, error) {
@@ -229,6 +228,9 @@ func (c *Client) GetNetworkByName(ctx context.Context, name string, zoneID, pool
 }
 
 func (c *Client) UpdateNetwork(ctx context.Context, id int64, input NetworkInput) (*Network, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid network ID %d", id)
+	}
 	check := func() error {
 		if input.CIDR == "" {
 			return nil
@@ -242,13 +244,11 @@ func (c *Client) UpdateNetwork(ctx context.Context, id int64, input NetworkInput
 		}
 		return nil
 	}
-	var response struct {
-		Network Network `json:"network"`
-	}
+	var response map[string]json.RawMessage
 	if err := c.doChecked(ctx, http.MethodPut, fmt.Sprintf("/networks/%d", id), nil, networkBody(input, false), &response, check); err != nil {
 		return nil, err
 	}
-	return &response.Network, nil
+	return decodeObject[Network](response, "network", id)
 }
 
 func (c *Client) DeleteNetwork(ctx context.Context, id int64) error {

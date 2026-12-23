@@ -283,7 +283,7 @@ func (c *Client) CreateTask(ctx context.Context, input TaskInput) (*Task, error)
 }
 
 func (c *Client) GetTask(ctx context.Context, id int64) (*Task, error) {
-	return getByID[Task](c, ctx, fmt.Sprintf("/tasks/%d", id), "task")
+	return getObj[Task](c, ctx, "/tasks", id, "task")
 }
 
 func (c *Client) GetTaskByName(ctx context.Context, name string) (*Task, error) {
@@ -295,7 +295,7 @@ func (c *Client) UpdateTask(ctx context.Context, id int64, input TaskInput) (*Ta
 	if err != nil {
 		return nil, err
 	}
-	return updateObj[Task](c, ctx, fmt.Sprintf("/tasks/%d", id), "task", payload)
+	return updateObj[Task](c, ctx, "/tasks", id, "task", payload)
 }
 
 func (c *Client) DeleteTask(ctx context.Context, id int64) error {

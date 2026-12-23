@@ -174,7 +174,7 @@ func instanceFixture(t *testing.T, status string) (func(string, string, string, 
 				http.NotFound(w, r)
 				return
 			}
-			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":"%t","createUser":"off"},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"containers":[14],"containerDetails":[{"internalIp":"10.0.0.2","server":{"id":99,"externalIp":%q}}],"interfaces":[{"network":{"id":13}},{"network":{"id":10},"primaryInterface":"on"}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, publicIP, env, team)
+			fmt.Fprintf(w, `{"instance":{"id":7,"name":"app","shutdownDays":1,"expireDays":2,"status":%q,"group":{"id":1,"name":"site"},"cloud":{"id":2},"config":{"resourcePoolId":"pool-6","noAgent":"%t","createUser":"off"},"instanceType":{"code":"vm"},"plan":{"id":%d,"name":%q},"containers":[14],"containerDetails":[{"internalIp":"10.0.0.2","server":{"id":99,"externalIp":%q}}],"interfaces":[{"network":{"id":13}},{"network":{"id":10},"primaryInterface":"on"}],"layout":{"id":4},"instanceContext":%q,"tags":[{"name":"team","value":%q}],"labels":["managed"]}}`, status, status == "failed", planID, planName, publicIP, env, team)
 		case "PUT /api/instances/7/resize":
 			var body struct {
 				Instance struct{ Plan struct{ ID int } }
@@ -266,7 +266,7 @@ provider "mtncloud" {
  url = %q
  token = "test"
  group = "site"
- resource_pool = "project"
+ resource_pool = "pool-6"
  default_labels = ["managed"]
 }
 resource "mtncloud_instance" "app" {
@@ -274,6 +274,8 @@ resource "mtncloud_instance" "app" {
  type = "vm"
  plan = "small"
  create_user = false
+ shutdown_days = 1
+ expire_days = 2
  %s
  additional_network_ids = [13]
  network_id = tonumber(mtncloud_network.net.id)
@@ -320,6 +322,8 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			{Config: resized, Check: resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(vm, "plan_id", "12"), resource.TestCheckResourceAttr(vm, "agent_status", "installed"), resource.TestCheckResourceAttr(vm, "agent_version", "4.0.3"))},
 			{ResourceName: vm, ImportState: true, ImportStateVerify: true},
 			{ResourceName: "mtncloud_network.net", ImportState: true, ImportStateVerify: true},
+			{Config: strings.Replace(resized, `name = "net"`, "name = \"net\"\n resource_pool = \"project\"", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Equivalent project would force replacement")},
+			{Config: strings.Replace(resized, `name = "net"`, "name = \"net\"\n resource_pool = terraform_data.later.output", 1) + "\n" + `resource "terraform_data" "later" { input = "project" }`, PlanOnly: true, ExpectError: regexp.MustCompile("Unresolved project would force replacement")},
 			{Config: resized, Destroy: true, ExpectError: regexp.MustCompile("could not confirm deletion of instance 7")},
 		},
 	})

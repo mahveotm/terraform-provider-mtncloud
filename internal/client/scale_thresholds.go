@@ -83,7 +83,7 @@ func (c *Client) CreateScaleThreshold(ctx context.Context, input ScaleThresholdI
 }
 
 func (c *Client) GetScaleThreshold(ctx context.Context, id int64) (*ScaleThreshold, error) {
-	return getByID[ScaleThreshold](c, ctx, fmt.Sprintf("/scale-thresholds/%d", id), "scaleThreshold")
+	return getObj[ScaleThreshold](c, ctx, "/scale-thresholds", id, "scaleThreshold")
 }
 
 func (c *Client) GetScaleThresholdByName(ctx context.Context, name string) (*ScaleThreshold, error) {
@@ -91,7 +91,7 @@ func (c *Client) GetScaleThresholdByName(ctx context.Context, name string) (*Sca
 }
 
 func (c *Client) UpdateScaleThreshold(ctx context.Context, id int64, input ScaleThresholdInput) (*ScaleThreshold, error) {
-	return updateObj[ScaleThreshold](c, ctx, fmt.Sprintf("/scale-thresholds/%d", id), "scaleThreshold", scaleThresholdBody(input))
+	return updateObj[ScaleThreshold](c, ctx, "/scale-thresholds", id, "scaleThreshold", scaleThresholdBody(input))
 }
 
 func (c *Client) DeleteScaleThreshold(ctx context.Context, id int64) error {

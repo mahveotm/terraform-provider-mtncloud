@@ -182,9 +182,9 @@ func TestGatewayPageCannotConfirmMutationOrDeletion(t *testing.T) {
 		if err == nil || IsNotFound(err) || strings.Contains(err.Error(), "reflected-value") {
 			t.Fatalf("unexpected gateway result for HTTP %d: %v", status, err)
 		}
-		if status == http.StatusTooManyRequests {
+		if status == http.StatusTooManyRequests || status == http.StatusBadGateway {
 			if api, ok := err.(*APIError); !ok || api.StatusCode != status {
-				t.Fatalf("pollers cannot recognize throttling: %v", err)
+				t.Fatalf("pollers cannot recognize gateway status: %v", err)
 			}
 		}
 	}

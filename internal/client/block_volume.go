@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -159,31 +160,34 @@ func (c *Client) GrowVolume(ctx context.Context, want BlockVolume) (*BlockVolume
 	if !v.detached() || v.Resizeable == nil || !*v.Resizeable || want.MaxStorage <= v.MaxStorage {
 		return nil, fmt.Errorf("growth requires a detached resizeable volume and a larger size")
 	}
-	if e = c.put(ctx, fmt.Sprintf("/storage-volumes/%d/resize", want.ID), map[string]int64{"maxStorage": want.MaxStorage}, nil); e != nil {
+	if e = c.withoutWriteRetry().put(ctx, fmt.Sprintf("/storage-volumes/%d/resize", want.ID), map[string]int64{"maxStorage": want.MaxStorage}, nil); e != nil {
 		return nil, e
 	}
 	return c.waitVolume(ctx, want, false)
 }
 
 func (c *Client) RemoveVolume(ctx context.Context, want BlockVolume) error {
-	v, e := c.Volume(ctx, want.ID)
-	if IsNotFound(e) {
+	// A volume may have been attached between two delete attempts.
+	check := func() error {
+		v, e := c.Volume(ctx, want.ID)
+		if e != nil {
+			return e
+		}
+		if e = v.check(want); e != nil {
+			return e
+		}
+		if !v.detached() || v.Removable == nil || !*v.Removable || v.MaxStorage != want.MaxStorage {
+			return fmt.Errorf("cannot prove detached, removable volume with unchanged size")
+		}
 		return nil
 	}
-	if e != nil {
-		return e
+	var out map[string]any
+	err := c.doChecked(ctx, http.MethodDelete, fmt.Sprintf("/storage-volumes/%d", want.ID), nil, nil, &out, check)
+	if err != nil && !IsNotFound(err) {
+		return err
 	}
-	if e = v.check(want); e != nil {
-		return e
-	}
-	if !v.detached() || v.Removable == nil || !*v.Removable || v.MaxStorage != want.MaxStorage {
-		return fmt.Errorf("cannot prove detached, removable volume with unchanged size")
-	}
-	if e = c.delete(ctx, fmt.Sprintf("/storage-volumes/%d", v.ID), nil); e != nil {
-		return e
-	}
-	_, e = c.waitVolume(ctx, want, true)
-	return e
+	_, err = c.waitVolume(ctx, want, true)
+	return err
 }
 
 type VolumeLink struct {
@@ -265,7 +269,7 @@ func (c *Client) ChangeVolumeLink(ctx context.Context, l VolumeLink, attach bool
 		body = map[string]any{"rootVolume": false}
 	}
 	var reply struct{ Success bool }
-	if e = c.put(ctx, fmt.Sprintf("/servers/%d/volumes/%d/%s", l.Server, l.Volume, verb), body, &reply); e != nil || !reply.Success {
+	if e = c.withoutWriteRetry().put(ctx, fmt.Sprintf("/servers/%d/volumes/%d/%s", l.Server, l.Volume, verb), body, &reply); e != nil || !reply.Success {
 		return false, fmt.Errorf("submission unconfirmed, inspect the server before retrying")
 	}
 	for {

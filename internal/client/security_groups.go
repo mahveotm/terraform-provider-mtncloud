@@ -73,9 +73,6 @@ func (c *Client) CreateSecurityGroup(ctx context.Context, in SecurityGroupInput)
 	if err != nil {
 		return nil, err
 	}
-	if group.ID <= 0 {
-		return nil, fmt.Errorf("security group creation returned no valid ID")
-	}
 	return c.ensureSecurityGroupActive(ctx, group, in.Active)
 }
 
@@ -100,16 +97,7 @@ func (c *Client) ensureSecurityGroupActive(ctx context.Context, group *SecurityG
 }
 
 func (c *Client) GetSecurityGroup(ctx context.Context, id int64) (*SecurityGroup, error) {
-	var response struct {
-		SecurityGroup SecurityGroup `json:"securityGroup"`
-	}
-	if err := c.get(ctx, fmt.Sprintf("/security-groups/%d", id), nil, &response); err != nil {
-		return nil, err
-	}
-	if response.SecurityGroup.ID != id {
-		return nil, fmt.Errorf("security group response did not contain requested ID %d", id)
-	}
-	return &response.SecurityGroup, nil
+	return getObj[SecurityGroup](c, ctx, "/security-groups", id, "securityGroup")
 }
 
 func (c *Client) GetSecurityGroupByName(ctx context.Context, name string, poolID int64) (*SecurityGroup, error) {
@@ -173,13 +161,7 @@ func (c *Client) DeleteSecurityGroup(ctx context.Context, id int64) error {
 }
 
 func (c *Client) CreateSecurityGroupRule(ctx context.Context, securityGroupID int64, input SecurityGroupRuleInput) (*SecurityGroupRule, error) {
-	var response struct {
-		Rule SecurityGroupRule `json:"rule"`
-	}
-	if err := c.post(ctx, fmt.Sprintf("/security-groups/%d/rules", securityGroupID), mapRulePayload(input), &response); err != nil {
-		return nil, err
-	}
-	return &response.Rule, nil
+	return createObj[SecurityGroupRule](c, ctx, fmt.Sprintf("/security-groups/%d/rules", securityGroupID), "rule", mapRulePayload(input))
 }
 
 func (c *Client) DeleteSecurityGroupRule(ctx context.Context, securityGroupID, ruleID int64) error {

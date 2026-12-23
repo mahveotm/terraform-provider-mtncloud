@@ -61,6 +61,14 @@ func (r *instanceResource) refreshInstance(ctx context.Context, m *instanceResou
 		m.InstallAgent = types.BoolValue(true)
 	}
 	if importing {
+		// Only reconstruct creation settings during import. Tenant defaults
+		// must not turn omitted arguments into replacement plans on refresh.
+		if vm.ShutdownDays > 0 {
+			m.ShutdownDays = types.Int64Value(vm.ShutdownDays)
+		}
+		if vm.ExpireDays > 0 {
+			m.ExpireDays = types.Int64Value(vm.ExpireDays)
+		}
 		if m.CreateUser.IsNull() {
 			m.CreateUser = types.BoolValue(true)
 		}

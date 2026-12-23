@@ -17,7 +17,7 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-type mosBucket struct{ resourceBase }
+type mosBucket struct{ provisioningBase }
 
 type mosBucketModel struct {
 	ID       types.String `tfsdk:"id"`
@@ -76,6 +76,9 @@ func (*mosBucket) ImportState(ctx context.Context, req resource.ImportStateReque
 }
 
 func (r *mosBucket) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var data mosBucketModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	m := requireMOS(ctx, r.client, data.Endpoint, data.Owner, &resp.Diagnostics)

@@ -99,7 +99,7 @@ func (c *Client) CreateCredential(ctx context.Context, input CredentialInput) (*
 }
 
 func (c *Client) GetCredential(ctx context.Context, id int64) (*Credential, error) {
-	return getByID[Credential](c, ctx, fmt.Sprintf("/credentials/%d", id), "credential")
+	return getObj[Credential](c, ctx, "/credentials", id, "credential")
 }
 
 func (c *Client) GetCredentialByName(ctx context.Context, name string) (*Credential, error) {
@@ -107,7 +107,7 @@ func (c *Client) GetCredentialByName(ctx context.Context, name string) (*Credent
 }
 
 func (c *Client) UpdateCredential(ctx context.Context, id int64, input CredentialInput) (*Credential, error) {
-	return updateObj[Credential](c, ctx, fmt.Sprintf("/credentials/%d", id), "credential", mapCredentialPayload(input))
+	return updateObj[Credential](c, ctx, "/credentials", id, "credential", mapCredentialPayload(input))
 }
 
 func (c *Client) DeleteCredential(ctx context.Context, id int64) error {

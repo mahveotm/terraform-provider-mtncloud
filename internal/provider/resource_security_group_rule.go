@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -33,6 +34,7 @@ type securityGroupRuleResource struct {
 
 type securityGroupRuleResourceModel struct {
 	ID                   types.String `tfsdk:"id"`
+	CloudSynced          types.Bool   `tfsdk:"cloud_synced"`
 	CloudID              types.String `tfsdk:"cloud_rule_id"`
 	SecurityGroupID      types.String `tfsdk:"security_group_id"`
 	Name                 types.String `tfsdk:"name"`
@@ -63,6 +65,7 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 		Description: "Manages a rule in an MTN Cloud security group. Changing the rule replaces it.",
 		Attributes: map[string]rschema.Attribute{
 			"id":            rschema.StringAttribute{Computed: true, Description: "Catalog rule identity or legacy numeric rule ID."},
+			"cloud_synced":  rschema.BoolAttribute{Computed: true, Description: "Whether the latest group read confirmed the cloud rule UUID. False while unconfirmed, null for legacy rules. This does not prove packet delivery."},
 			"cloud_rule_id": rschema.StringAttribute{Computed: true, Description: "Cloud rule ID prefix, expanded to the UUID after MTN synchronizes the group."},
 			"security_group_id": rschema.StringAttribute{
 				Required:      true,
@@ -210,6 +213,9 @@ func (r *securityGroupRuleResource) Create(ctx context.Context, req resource.Cre
 		rule, err := r.client.AddCloudRule(ctx, sgID, ruleInput(plan))
 		if rule != nil {
 			setCloudState(&plan, rule)
+			if err == nil {
+				warnRuleSync(&resp.Diagnostics, plan)
+			}
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		}
 		if err != nil {
@@ -252,10 +258,14 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 			return
 		}
 		if uuid != "" {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_rule_id"), uuid)...)
+			state.CloudID = types.StringValue(uuid)
+			state.CloudSynced = types.BoolValue(true)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 			return
 		}
-		resp.Diagnostics.AddWarning("Cloud rule synchronization pending", "MTN has not exposed the cloud rule in its security group API. Refresh retains the last state and cannot detect rule drift until synchronization.")
+		state.CloudSynced = types.BoolValue(false)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		warnRuleSync(&resp.Diagnostics, state)
 		return
 	}
 	sgID, ruleID, err := parseRuleIDs(state)
@@ -390,6 +400,7 @@ func setRuleState(data *securityGroupRuleResourceModel, rule *client.SecurityGro
 	// default destination_port_range to "*") or omit them from its response
 	// (e.g. ethertype). For omitted values keep the configured/prior value so we
 	// never produce a state that differs from the plan or churns on every apply.
+	data.CloudSynced = types.BoolNull()
 	data.CloudID = types.StringNull()
 	data.ID = types.StringValue(strconv.FormatInt(rule.ID, 10))
 	data.Name = mergeAPIString(data.Name, rule.Name)
@@ -411,9 +422,14 @@ func pathRootID() path.Path {
 	return path.Root("id")
 }
 
+func warnRuleSync(d *diag.Diagnostics, m securityGroupRuleResourceModel) {
+	d.AddWarning("Cloud rule synchronization pending", fmt.Sprintf("Security group %s has not confirmed rule %s through the group API. Terraform retains its last settings and cannot confirm drift or packet delivery. Refresh after synchronization and verify traffic independently.", m.SecurityGroupID.ValueString(), m.ID.ValueString()))
+}
+
 func setCloudState(data *securityGroupRuleResourceModel, rule *client.CloudRule) {
 	in := rule.Input
 	setRuleDefaults(data)
+	data.CloudSynced = types.BoolValue(false)
 	data.ID = types.StringValue(rule.ID)
 	data.CloudID = mergeAPIString(types.StringNull(), rule.Prefix)
 	data.Name = mergeAPIString(data.Name, in.Name)

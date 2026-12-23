@@ -102,7 +102,7 @@ func (c *Client) CreateJob(ctx context.Context, input JobInput) (*Job, error) {
 }
 
 func (c *Client) GetJob(ctx context.Context, id int64) (*Job, error) {
-	return getByID[Job](c, ctx, fmt.Sprintf("/jobs/%d", id), "job")
+	return getObj[Job](c, ctx, "/jobs", id, "job")
 }
 
 func (c *Client) GetJobByName(ctx context.Context, name string) (*Job, error) {
@@ -110,7 +110,7 @@ func (c *Client) GetJobByName(ctx context.Context, name string) (*Job, error) {
 }
 
 func (c *Client) UpdateJob(ctx context.Context, id int64, input JobInput) (*Job, error) {
-	return updateObj[Job](c, ctx, fmt.Sprintf("/jobs/%d", id), "job", jobBody(input))
+	return updateObj[Job](c, ctx, "/jobs", id, "job", jobBody(input))
 }
 
 func (c *Client) DeleteJob(ctx context.Context, id int64) error {

@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
 func TestRouterLifecycle(t *testing.T) {
 	ctx := context.Background()
+	var deletes atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
@@ -32,6 +34,10 @@ func TestRouterLifecycle(t *testing.T) {
 		case "GET /api/networks/routers/42":
 			fmt.Fprint(w, `{"networkRouter":{"id":42,"name":"app","status":"failed","enabled":false,"type":{"id":2,"code":"neutronRouter"},"site":{"id":4},"zone":{"id":8}}}`)
 		case "DELETE /api/networks/routers/42":
+			if deletes.Add(1) == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
 			fmt.Fprint(w, `{"success":true}`)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -63,6 +69,9 @@ func TestRouterLifecycle(t *testing.T) {
 	}
 	if _, err := c.WaitForRouter(ctx, id, false); err == nil {
 		t.Fatal("failed backend provisioning was reported as ready")
+	}
+	if err := c.DeleteRouter(ctx, id); err == nil || deletes.Load() != 1 {
+		t.Fatal("router deletion retried without checking peering membership")
 	}
 	if err := c.DeleteRouter(ctx, id); err != nil {
 		t.Fatal(err)

@@ -21,20 +21,21 @@ var _ resource.ResourceWithConfigure = &archiveBucketResource{}
 var _ resource.ResourceWithImportState = &archiveBucketResource{}
 
 type archiveBucketResource struct {
-	resourceBase
+	provisioningBase
 }
 
 type archiveBucketResourceModel struct {
-	ID              types.String `tfsdk:"id"`
-	Name            types.String `tfsdk:"name"`
-	StorageProvider types.String `tfsdk:"storage_provider"`
-	Description     types.String `tfsdk:"description"`
-	Visibility      types.String `tfsdk:"visibility"`
-	IsPublic        types.Bool   `tfsdk:"is_public"`
-	AccountID       types.Int64  `tfsdk:"account_id"`
-	Code            types.String `tfsdk:"code"`
-	FileCount       types.Int64  `tfsdk:"file_count"`
-	RawSize         types.Int64  `tfsdk:"raw_size"`
+	ID                types.String `tfsdk:"id"`
+	Name              types.String `tfsdk:"name"`
+	StorageProviderID types.Int64  `tfsdk:"storage_provider_id"`
+	StorageProvider   types.String `tfsdk:"storage_provider"`
+	Description       types.String `tfsdk:"description"`
+	Visibility        types.String `tfsdk:"visibility"`
+	IsPublic          types.Bool   `tfsdk:"is_public"`
+	AccountID         types.Int64  `tfsdk:"account_id"`
+	Code              types.String `tfsdk:"code"`
+	FileCount         types.Int64  `tfsdk:"file_count"`
+	RawSize           types.Int64  `tfsdk:"raw_size"`
 }
 
 func NewArchiveBucketResource() resource.Resource {
@@ -51,10 +52,11 @@ func (r *archiveBucketResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = rschema.Schema{
 		Description: "Manages an MTN Cloud archive bucket backed by a storage provider.",
 		Attributes: map[string]rschema.Attribute{
-			"id":               computedIDAttribute("Numeric identifier of the archive bucket."),
-			"name":             rschema.StringAttribute{Required: true, Description: "Globally unique archive bucket name."},
-			"storage_provider": rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Storage bucket name that backs this archive bucket. Changing it forces a new archive bucket."},
-			"description":      rschema.StringAttribute{Optional: true, Description: "Human-readable description of the archive bucket."},
+			"id":                  computedIDAttribute("Numeric identifier of the archive bucket."),
+			"name":                rschema.StringAttribute{Required: true, Description: "Globally unique archive bucket name."},
+			"storage_provider_id": rschema.Int64Attribute{Computed: true, Description: "Backing storage registration ID pinned at creation, import or first refresh. Refresh, update and deletion stop if the registration changes."},
+			"storage_provider":    rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "Storage bucket name that backs this archive bucket. Changing it forces a new archive bucket."},
+			"description":         rschema.StringAttribute{Optional: true, Description: "Human-readable description of the archive bucket."},
 			"visibility": rschema.StringAttribute{
 				Optional: true, Computed: true,
 				Description: "Archive bucket visibility: `private` or `public`.",
@@ -74,6 +76,9 @@ func (r *archiveBucketResource) Schema(_ context.Context, _ resource.SchemaReque
 }
 
 func (r *archiveBucketResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var plan archiveBucketResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -90,6 +95,12 @@ func (r *archiveBucketResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	setArchiveBucketState(&plan, bucket)
+	// Pin the requested registration even on a sparse or mismatched response.
+	plan.StorageProviderID = types.Int64Value(provider.ID)
+	if bucket.StorageProvider.ID != 0 && bucket.StorageProvider.ID != provider.ID {
+		plan.StorageProvider = types.StringValue(provider.Name)
+		opError(&resp.Diagnostics, "Create", "Archive Bucket", bucket.CheckStorageProvider(provider.ID))
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -105,6 +116,16 @@ func (r *archiveBucketResource) Read(ctx context.Context, req resource.ReadReque
 	}
 	bucket, err := r.client.GetArchiveBucket(ctx, id)
 	if handleReadError(ctx, err, "Archive Bucket", &resp.State, &resp.Diagnostics) {
+		return
+	}
+	if !state.StorageProviderID.IsNull() {
+		if err := bucket.CheckStorageProvider(state.StorageProviderID.ValueInt64()); err != nil {
+			opError(&resp.Diagnostics, "Read", "Archive Bucket", err)
+			return
+		}
+	} else if !state.StorageProvider.IsNull() && state.StorageProvider.ValueString() != bucket.StorageProvider.Name {
+		// A fresh import has only an archive ID. Older state has a name but no provider ID.
+		resp.Diagnostics.AddError("Archive storage provider changed", "The observed storage provider name differs from prior state. Verify the registration before re-importing.")
 		return
 	}
 	setArchiveBucketState(&state, bucket)
@@ -123,7 +144,7 @@ func (r *archiveBucketResource) Update(ctx context.Context, req resource.UpdateR
 	if !ok {
 		return
 	}
-	bucket, err := r.client.UpdateArchiveBucket(ctx, id, archiveBucketInput(plan, 0))
+	bucket, err := r.client.UpdateArchiveBucket(ctx, id, archiveBucketInput(plan, state.StorageProviderID.ValueInt64()))
 	if err != nil {
 		opError(&resp.Diagnostics, "Update", "Archive Bucket", err)
 		return
@@ -142,7 +163,7 @@ func (r *archiveBucketResource) Delete(ctx context.Context, req resource.DeleteR
 	if !ok {
 		return
 	}
-	if err := r.client.DeleteArchiveBucket(ctx, id); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteArchiveBucket(ctx, id, state.StorageProviderID.ValueInt64()); err != nil && !client.IsNotFound(err) {
 		opError(&resp.Diagnostics, "Delete", "Archive Bucket", err)
 	}
 }
@@ -165,7 +186,15 @@ func archiveBucketInput(plan archiveBucketResourceModel, storageProviderID int64
 func setArchiveBucketState(data *archiveBucketResourceModel, bucket *client.ArchiveBucket) {
 	data.ID = types.StringValue(strconv.FormatInt(bucket.ID, 10))
 	data.Name = types.StringValue(bucket.Name)
-	data.Description = optionalString(bucket.Description)
+	if bucket.StorageProvider.ID > 0 {
+		data.StorageProviderID = types.Int64Value(bucket.StorageProvider.ID)
+	}
+	if bucket.StorageProvider.Name != "" {
+		data.StorageProvider = types.StringValue(bucket.StorageProvider.Name)
+	}
+	if bucket.Description != "" || data.Description.ValueString() != "" {
+		data.Description = optionalString(bucket.Description)
+	}
 	data.Visibility = optionalString(bucket.Visibility)
 	data.IsPublic = maybeBool(bucket.IsPublic)
 	data.Code = optionalString(bucket.Code)

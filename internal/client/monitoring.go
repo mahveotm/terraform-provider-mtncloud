@@ -83,7 +83,7 @@ func (c *Client) CreateContact(ctx context.Context, input ContactInput) (*Contac
 }
 
 func (c *Client) GetContact(ctx context.Context, id int64) (*Contact, error) {
-	return getByID[Contact](c, ctx, fmt.Sprintf("/monitoring/contacts/%d", id), "contact")
+	return getObj[Contact](c, ctx, "/monitoring/contacts", id, "contact")
 }
 
 func (c *Client) GetContactByName(ctx context.Context, name string) (*Contact, error) {
@@ -91,7 +91,7 @@ func (c *Client) GetContactByName(ctx context.Context, name string) (*Contact, e
 }
 
 func (c *Client) UpdateContact(ctx context.Context, id int64, input ContactInput) (*Contact, error) {
-	return updateObj[Contact](c, ctx, fmt.Sprintf("/monitoring/contacts/%d", id), "contact", contactBody(input, true))
+	return updateObj[Contact](c, ctx, "/monitoring/contacts", id, "contact", contactBody(input, true))
 }
 
 func (c *Client) DeleteContact(ctx context.Context, id int64) error {
@@ -164,7 +164,7 @@ func (c *Client) CreateCheck(ctx context.Context, input CheckInput) (*Check, err
 }
 
 func (c *Client) GetCheck(ctx context.Context, id int64) (*Check, error) {
-	return getByID[Check](c, ctx, fmt.Sprintf("/monitoring/checks/%d", id), "check")
+	return getObj[Check](c, ctx, "/monitoring/checks", id, "check")
 }
 
 func (c *Client) GetCheckByName(ctx context.Context, name string) (*Check, error) {
@@ -172,7 +172,7 @@ func (c *Client) GetCheckByName(ctx context.Context, name string) (*Check, error
 }
 
 func (c *Client) UpdateCheck(ctx context.Context, id int64, input CheckInput) (*Check, error) {
-	return updateObj[Check](c, ctx, fmt.Sprintf("/monitoring/checks/%d", id), "check", checkBody(input))
+	return updateObj[Check](c, ctx, "/monitoring/checks", id, "check", checkBody(input))
 }
 
 func (c *Client) DeleteCheck(ctx context.Context, id int64) error {
@@ -240,7 +240,7 @@ func (c *Client) CreateMonitoringGroup(ctx context.Context, input MonitoringGrou
 }
 
 func (c *Client) GetMonitoringGroup(ctx context.Context, id int64) (*MonitoringGroup, error) {
-	return getByID[MonitoringGroup](c, ctx, fmt.Sprintf("/monitoring/groups/%d", id), "checkGroup")
+	return getObj[MonitoringGroup](c, ctx, "/monitoring/groups", id, "checkGroup")
 }
 
 func (c *Client) GetMonitoringGroupByName(ctx context.Context, name string) (*MonitoringGroup, error) {
@@ -248,7 +248,7 @@ func (c *Client) GetMonitoringGroupByName(ctx context.Context, name string) (*Mo
 }
 
 func (c *Client) UpdateMonitoringGroup(ctx context.Context, id int64, input MonitoringGroupInput) (*MonitoringGroup, error) {
-	return updateObj[MonitoringGroup](c, ctx, fmt.Sprintf("/monitoring/groups/%d", id), "checkGroup", monitoringGroupBody(input))
+	return updateObj[MonitoringGroup](c, ctx, "/monitoring/groups", id, "checkGroup", monitoringGroupBody(input))
 }
 
 func (c *Client) DeleteMonitoringGroup(ctx context.Context, id int64) error {
@@ -319,7 +319,7 @@ func (c *Client) CreateAlert(ctx context.Context, input AlertInput) (*Alert, err
 }
 
 func (c *Client) GetAlert(ctx context.Context, id int64) (*Alert, error) {
-	return getByID[Alert](c, ctx, fmt.Sprintf("/monitoring/alerts/%d", id), "alert")
+	return getObj[Alert](c, ctx, "/monitoring/alerts", id, "alert")
 }
 
 func (c *Client) GetAlertByName(ctx context.Context, name string) (*Alert, error) {
@@ -327,7 +327,7 @@ func (c *Client) GetAlertByName(ctx context.Context, name string) (*Alert, error
 }
 
 func (c *Client) UpdateAlert(ctx context.Context, id int64, input AlertInput) (*Alert, error) {
-	return updateObj[Alert](c, ctx, fmt.Sprintf("/monitoring/alerts/%d", id), "alert", alertBody(input))
+	return updateObj[Alert](c, ctx, "/monitoring/alerts", id, "alert", alertBody(input))
 }
 
 func (c *Client) DeleteAlert(ctx context.Context, id int64) error {

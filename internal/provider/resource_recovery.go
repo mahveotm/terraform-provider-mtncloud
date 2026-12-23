@@ -20,7 +20,7 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-type backupJobResource struct{ resourceBase }
+type backupJobResource struct{ provisioningBase }
 type backupJobModel struct {
 	ID       types.String `tfsdk:"id"`
 	Name     types.String `tfsdk:"name"`
@@ -96,6 +96,9 @@ func (r *backupJobResource) save(ctx context.Context, p tfsdk.Plan, old *tfsdk.S
 	d.Append(s.Set(ctx, &m)...)
 }
 func (r *backupJobResource) Create(ctx context.Context, q resource.CreateRequest, o *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &o.Diagnostics) {
+		return
+	}
 	r.save(ctx, q.Plan, nil, &o.State, &o.Diagnostics)
 }
 func (r *backupJobResource) Update(ctx context.Context, q resource.UpdateRequest, o *resource.UpdateResponse) {
@@ -134,7 +137,7 @@ func (*backupJobResource) ImportState(ctx context.Context, q resource.ImportStat
 	resource.ImportStatePassthroughID(ctx, pathRootID(), q, o)
 }
 
-type snapshotResource struct{ resourceBase }
+type snapshotResource struct{ provisioningBase }
 type snapshotModel struct {
 	ID     types.String `tfsdk:"id"`
 	VM     types.Int64  `tfsdk:"instance_id"`
@@ -162,6 +165,9 @@ func (m *snapshotModel) set(x *client.InstanceSnapshot) {
 	m.Marker = types.StringValue(x.Description)
 }
 func (r *snapshotResource) Create(ctx context.Context, q resource.CreateRequest, o *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &o.Diagnostics) {
+		return
+	}
 	var m snapshotModel
 	o.Diagnostics.Append(q.Plan.Get(ctx, &m)...)
 	if o.Diagnostics.HasError() {

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -19,7 +20,7 @@ var _ resource.ResourceWithConfigure = &securityGroupResource{}
 var _ resource.ResourceWithImportState = &securityGroupResource{}
 
 type securityGroupResource struct {
-	resourceBase
+	provisioningBase
 }
 
 type securityGroupResourceModel struct {
@@ -53,9 +54,34 @@ func (r *securityGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 }
 
+func (r *securityGroupResource) checkScope(d *diag.Diagnostics) {
+	if r.defaults == nil {
+		return
+	}
+	if r.defaults.ResourcePool != "" && r.defaults.Group == "" {
+		d.AddError("Missing security group placement", "Set provider group alongside project or resource_pool. MTN Cloud requires a group to identify the target cloud and project.")
+	}
+	if r.defaults.Group != "" && r.defaults.ResourcePool == "" {
+		d.AddWarning("Security group has no project", "Group alone does not select a security group location. Set project or resource_pool for cloud placement.")
+	}
+}
+
+func (r *securityGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
+	if !req.Plan.Raw.IsNull() && req.State.Raw.IsNull() {
+		r.checkScope(&resp.Diagnostics)
+	}
+}
+
 func (r *securityGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	var plan securityGroupResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	r.checkScope(&resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -154,7 +180,11 @@ func setSecurityGroupState(data *securityGroupResourceModel, sg *client.Security
 	data.ExternalID = optionalString(sg.CloudGroupID())
 	data.ID = types.StringValue(strconv.FormatInt(sg.ID, 10))
 	data.Name = types.StringValue(sg.Name)
-	data.Description = optionalString(sg.Description)
+	// MTN omits empty descriptions. Preserve explicit "" without masking a
+	// previously nonempty value cleared outside Terraform.
+	if !data.Description.Equal(types.StringValue(sg.Description)) {
+		data.Description = optionalString(sg.Description)
+	}
 	data.Active = maybeBool(sg.Active)
 	data.Enabled = maybeBool(sg.Enabled)
 }

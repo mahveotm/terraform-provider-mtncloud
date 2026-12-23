@@ -69,7 +69,7 @@ type vmOrderModel interface {
 
 // This lifecycle owns an immutable inventory receipt, never the VM or disks.
 type vmOrderResource struct {
-	resourceBase
+	provisioningBase
 	label, code, passwordAttr string
 	newModel                  func() vmOrderModel
 }
@@ -204,6 +204,9 @@ func (r *vmOrderResource) checkCatalogPrice(d *diag.Diagnostics) {
 }
 
 func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.checkSpendingPlan(ctx, req, resp) {
+		return
+	}
 	d := &resp.Diagnostics
 	model := r.newModel()
 	if req.Plan.Raw.IsNull() {
@@ -247,6 +250,9 @@ func (r *vmOrderResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 const unknownVMOrder = "unconfirmed"
 
 func (r *vmOrderResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.spendingBlocked(ctx, &resp.Diagnostics) {
+		return
+	}
 	model := r.newModel()
 	m := model.base()
 	d := &resp.Diagnostics

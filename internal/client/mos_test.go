@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 // A tenant can have multiple visible credentials. Picking the first could
@@ -37,5 +40,29 @@ func TestMOSRejectsAmbiguousCypherKeys(t *testing.T) {
 	}
 	if _, err = c.MOS(context.Background()); err == nil || !strings.Contains(err.Error(), "multiple MOS") {
 		t.Fatalf("expected ambiguous credentials, got %v", err)
+	}
+}
+
+func TestMOSDeleteRequiresConfirmedAbsence(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected %s", r.Method)
+		}
+		w.WriteHeader(http.StatusNotFound)
+		if r.URL.Path == "/bucket/missing" {
+			fmt.Fprint(w, "<Error><Code>NoSuchKey</Code></Error>")
+			return
+		}
+		fmt.Fprint(w, "<html>gateway</html>")
+	}))
+	defer server.Close()
+	m := &MOS{}
+	m.s = s3.New(s3.Options{BaseEndpoint: &server.URL, Region: "us-east-1", UsePathStyle: true, Credentials: aws.AnonymousCredentials{}})
+	m.owned = map[string]bool{"bucket": true}
+	if err := m.DeleteObject(t.Context(), "bucket", "missing", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteObject(t.Context(), "bucket", "unknown", "", ""); err == nil {
+		t.Fatal("gateway 404 incorrectly confirmed deletion")
 	}
 }
