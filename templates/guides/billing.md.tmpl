@@ -5,10 +5,9 @@ description: "Read monthly MTN invoice amounts and block covered creates when re
 
 # Billing and spending controls
 
-**Availability.** Invoice data sources and `monthly_spending_limit` are
-planned for v0.7.0. They are unavailable in v0.6.5. Check the selected
-provider version in `.terraform.lock.hcl` before using these examples.
-Follow the [upgrade guide](upgrading.md) when a compatible release is available.
+Read account charges, inspect the cost of a VM or set a threshold for
+new provisioning. A monthly spending limit checks reported charges.
+Delayed invoices and concurrent requests can still put you over the limit.
 
 Use a credential with identity and invoice read access over verified HTTPS.
 Protect state and saved plans because they can contain invoice amounts and IDs.

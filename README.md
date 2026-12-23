@@ -25,7 +25,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = "~> 0.7.0"
     }
   }
 }
@@ -51,22 +51,11 @@ terraform validate
 terraform plan
 ```
 
-`terraform init` installs the provider. Check the selected version in
-`.terraform.lock.hcl` and commit the lock file with your configuration.
+`terraform init` installs v0.7.0 or a later v0.7.x patch. Commit
+`.terraform.lock.hcl` with your configuration to reuse that version.
 Look for `groups_by_id` under **Changes to Outputs**. You can stop here or
 [create and remove your first monitoring group](docs/guides/getting-started.md#create-your-first-resource).
 For an empty result or a failed request, see [troubleshooting](docs/guides/getting-started.md#check-the-result).
-
-## Which version to use
-
-The example selects the v0.6 series starting at v0.6.5. That release includes
-the deployment reviews, recovery protection and catalog price controls.
-The [reference in this checkout](docs/index.md) also covers
-[unreleased changes](CHANGELOG.md#unreleased), including
-[billing and monthly spending limits](docs/guides/billing.md).
-Use the Registry version selector to match an installed release. See
-[Terraform requirements](docs/guides/getting-started.md#terraform-versions)
-and the [upgrade guide](docs/guides/upgrading.md) before changing a workspace.
 
 ## Planning a production rollout
 
@@ -78,10 +67,10 @@ for suspected vulnerabilities.
 
 ## Deployment tutorials
 
-Choose one exercise. Each uses its own Terraform state. Start from a
+Choose an exercise and check its [Terraform CLI requirements](docs/guides/getting-started.md#terraform-versions).
+Each uses its own Terraform state. Start from a
 [repository checkout](https://github.com/mahveotm/terraform-provider-mtncloud)
-and use a test project for billable resources. Check the Terraform CLI
-requirement in each example before you start.
+and use a test project for billable resources.
 
 | Tutorial | Infrastructure | What you will verify |
 |---|---|---|
@@ -102,6 +91,7 @@ requirement in each example before you start.
 | Manage storage | [Object storage](docs/guides/mos.md), [block storage](docs/guides/block-storage.md) or [file share discovery](docs/guides/file-storage.md) |
 | Schedule backups | [Assign sources and check recovery points](docs/guides/snapshot-recovery.md) |
 | Order a service | [Check what Terraform tracks and what stays billable](docs/guides/support.md#catalog-orders) |
+| Check costs | [Read invoices and set a monthly spending limit](docs/guides/billing.md) |
 | Investigate an interrupted operation | [Reconcile the request before retrying](docs/guides/recovery.md) |
 
 ## Before applying changes

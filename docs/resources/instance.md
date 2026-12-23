@@ -329,12 +329,6 @@ Optional:
 
 Use the numeric VM ID. Import grants Terraform control over deletion.
 
-**Upgrading from v0.6.5.** The replacement checks below are absent from
-v0.6.5. Adding a missing creation setting, even `create_backup = false`,
-can replace an imported VM on that release.
-[Check the recorded settings](../guides/upgrading.md)
-and inspect the plan before applying.
-
 ```shell
 # Instances are imported by their numeric ID.
 terraform import mtncloud_instance.web 123

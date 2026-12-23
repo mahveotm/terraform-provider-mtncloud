@@ -25,7 +25,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.5"
+      version = "~> 0.7.0"
     }
   }
 }
@@ -51,17 +51,12 @@ terraform validate
 terraform plan
 ```
 
-The plan should show `groups_by_id` with no managed resource changes.
-Follow [Getting started](guides/getting-started.md) to check the result
-and create your first monitoring group.
+`terraform init` selects a v0.7.x release. Commit `.terraform.lock.hcl` to
+reuse that version. The plan should show `groups_by_id` with no managed
+resource changes. Follow [Getting started](guides/getting-started.md) to
+check the result and create your first monitoring group.
 
-## Versions and resource types
-
-The first plan selects the published v0.6 series. Check `.terraform.lock.hcl`
-for the installed version. The [billing data sources and monthly spending limit](guides/billing.md),
-archive `storage_provider_id` and security group rule `cloud_synced` are
-absent from v0.6.5. Review the [CLI requirements](guides/getting-started.md)
-and [upgrade steps](guides/upgrading.md) before using a newer build.
+## Resource types
 
 - **Data sources** read existing objects. Start with [groups](data-sources/groups.md),
   then choose a [project](data-sources/project.md) and a [network](data-sources/network.md).
@@ -111,7 +106,7 @@ and [support levels](guides/support.md) before production use.
 | Check recovery points or roll back a VM | [Backup and recovery](guides/snapshot-recovery.md) |
 | Resolve an interrupted operation | [Recovery and troubleshooting](guides/recovery.md) |
 | Check deletion rules and test coverage | [Lifecycle and verification matrix](guides/support.md) |
-| Evaluate a provider upgrade | [Upgrade checks](guides/upgrading.md) |
+| Change the provider version in an existing workspace | [Workspace checks](guides/upgrading.md) |
 
 ## Catalog spending controls
 

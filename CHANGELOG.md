@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+Start with a [read-only inventory plan](README.md#quick-start).
+For workspaces already under Terraform management, see
+[checks for existing workspaces](docs/guides/upgrading.md).
+
 ### Added
 
+- Review tenant charges with `mtncloud_billing_summary`, filter invoice
+  history with `mtncloud_invoices` and inspect individual instance or
+  server invoices with `mtncloud_resource_costs`. All three expose
+  `running_price` separately from `total_price`. The optional provider
+  setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
+  covered creates when the account `total_price` reaches the threshold
+  or when current charges cannot be verified. Amounts can be estimates.
 - Verify snapshot and release archives with the
   [package checker](contributing/releasing.md#rehearse-the-package-layout).
   Check platform coverage, checksums, binary names and execute permissions.
@@ -19,13 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Check a saved plan for destroy-first replacements with the optional
   [replacement check](docs/guides/billing.md#check-replacement-order-before-applying-a-saved-plan)
   before applying it in a deployment pipeline.
-- Review tenant charges with `mtncloud_billing_summary`, filter invoice
-  history with `mtncloud_invoices` and inspect individual instance or
-  server invoices with `mtncloud_resource_costs`. All three expose
-  `running_price` separately from `total_price`. The optional provider
-  setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
-  covered creates when the account `total_price` reaches the threshold
-  or when current charges cannot be verified. Amounts can be estimates.
 
 ### Changed
 
@@ -55,11 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletion, volume resize and attachment changes, and snapshot operations.
 - Require a missing-key response from S3 before treating an object in an
   owned bucket as absent. A gateway 404 now stops the operation.
-
 - Verify the current VM server and address before each floating IP
   attachment or detachment attempt. Stop if either changed while waiting
   for a retry or refreshing the session.
-
 - Restore VM shutdown and expiry intervals during import. Preserve the
   project code when it matches the provider default and stop a replacement
   caused solely by switching between equivalent project names and codes.
@@ -755,7 +759,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.5...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.5..v0.7.0
 [0.6.5]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...v0.6.3

@@ -50,10 +50,9 @@ name. Protect state if you supply a domain password.
 
 ## Import
 
-Use the numeric domain ID. If MTN Cloud omits the fully qualified domain name,
-this build also accepts `ID/FQDN`. Version 0.6.5 accepts only the numeric ID.
-Verify the name independently and supply any
-required domain credentials separately.
+Use the numeric domain ID. If MTN Cloud omits the fully qualified domain
+name, supply `ID/FQDN` instead. Verify the name independently and supply
+any required domain credentials separately.
 
 ```shell
 terraform import mtncloud_network_domain.corp 123
