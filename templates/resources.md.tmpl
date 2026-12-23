@@ -54,10 +54,10 @@ description: |-
 Changing `storage_provider` replaces the archive bucket. Confirm that you can
 recover the archived data before approving replacement or deletion.
 
-Starting in v0.7.0, the provider records the backing registration
-in `storage_provider_id` on creation or import. For older state, refresh
-with the original provider name before saving a new plan. Check the ID against MTN if that name
-has been reused.
+The provider records the backing registration in `storage_provider_id`
+on creation or import. If the ID is missing from state, refresh with the
+original provider name before saving a new plan. Check the ID against
+MTN if that name has been reused.
 
 The provider verifies the registration again before updating or deleting
 the archive, including when applying a saved plan. If the IDs differ, stop
@@ -246,10 +246,9 @@ Use the path relative to `secret/`. Import cannot populate `value`. Even supplyi
 the same value can cause Terraform to replace the secret. Coordinate rotation
 before applying the first plan.
 {{- else if eq .Name "mtncloud_network_domain" -}}
-Use the numeric domain ID. If MTN Cloud omits the fully qualified domain name,
-v0.7.0 and later also accept `ID/FQDN`.
-Verify the name independently and supply any
-required domain credentials separately.
+Use the numeric domain ID. If MTN Cloud omits the fully qualified domain
+name, supply `ID/FQDN` instead. Verify the name independently and supply
+any required domain credentials separately.
 {{- else if eq .Name "mtncloud_credential" -}}
 Use the numeric credential ID. Import cannot reconstruct secret values or
 write-only versions. Restore the inputs for the credential type from a trusted

@@ -56,9 +56,9 @@ it so import and removal can identify the rule. Create, import and destroy
 produce catalog inventory records. Refresh reads the group without submitting
 orders.
 
-Starting in v0.7.0, `cloud_synced` starts as false for new catalog rules.
-It becomes true when refresh
-confirms the cloud rule UUID through the group API. Legacy rules report null.
+For a new catalog rule, `cloud_synced` is false until a refresh confirms
+the cloud rule UUID through the group API. It then becomes true.
+Legacy rules report null.
 While synchronization is pending Terraform warns and retains the last
 settings. It cannot detect a missing rule during this interval.
 An empty inventory or one containing only console rules also retains state.

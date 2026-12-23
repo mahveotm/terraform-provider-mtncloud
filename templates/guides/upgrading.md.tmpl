@@ -1,19 +1,17 @@
 ---
-page_title: "Upgrading from v0.6.x"
-description: "Check a provider upgrade before rotating credentials or changing existing infrastructure."
+page_title: "Changing provider versions in an existing workspace"
+description: "Check existing infrastructure and state before changing the provider version."
 ---
 
-# Upgrading from v0.6.x
+# Changing provider versions in an existing workspace
 
-Start by comparing the version in `.terraform.lock.hcl` with the
+Use this checklist when Terraform already manages infrastructure in your
+workspace. For a new project, start with [Getting started](getting-started.md).
+
+Compare the version in `.terraform.lock.hcl` with the
 [release notes](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/CHANGELOG.md).
-Keep provider upgrades, configuration changes and secret rotation in separate
-plans. Use a test workspace before changing production.
-
-| Version | What to check |
-|---|---|
-| v0.6.4 to v0.6.5 | Review new write-only arguments, security and recovery reviews, VM recovery protection and catalog price controls. Enable new policies separately. |
-| v0.6.5 to v0.7.0 | Review import and replacement safeguards before enabling [billing lookups and spending controls](billing.md). Check the [verification matrix](support.md) for the tested operations. |
+Test the version change on its own before enabling new policies or
+rotating credentials. Use a test workspace before changing production.
 
 ## Establish a baseline
 
@@ -27,7 +25,7 @@ plans. Use a test workspace before changing production.
    and `terraform plan -detailed-exitcode`. Resolve existing drift before
    changing versions. Record IDs for any critical resources and attachments.
 
-## Review the upgrade
+## Review the plan
 
 Change the existing `required_providers` block to `version = "= 0.7.0"`
 to test this release. A constraint of `~> 0.6.5` excludes v0.7.0 even with
@@ -49,7 +47,7 @@ resolve an import or refresh error.
 | Existing state | What to verify |
 |---|---|
 | Network or VM project | Keep the existing project spelling. Switching between an equivalent name and code can block the plan. Resolve project expressions before replacing infrastructure. |
-| Archive bucket | Refresh before saving a plan. Starting in v0.7.0, compare `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
+| Archive bucket | Refresh before saving a plan. Compare `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
 | VM and instance settings | Keep the original VM ID, private interfaces, disks and power state. Avoid managing the same VM with both resources. |
 | Power schedule | Verify the schedule ID, enabled flag, time zone and VM assignment. |
 | Security group rule | Compare the rule identity, direction, protocol, ports and remote. A pending synchronization warning limits drift detection even with an empty plan. |
@@ -59,7 +57,9 @@ resolve an import or refresh error.
 Check the VM shutdown and expiry intervals against MTN after import.
 For an existing VM, compare `create_backup`, `shutdown_days` and
 `expire_days` with `terraform state show`. Keep recorded values unchanged.
-Omit arguments that have no value in state. On v0.6.5, adding even
+Omit arguments that have no value in state.
+
+On v0.6.5, adding even
 `create_backup = false` can propose a VM replacement. Version 0.7.0
 blocks the plan when a previously unrecorded creation setting is supplied.
 Older imports can lack both intervals even when MTN Cloud reports them.

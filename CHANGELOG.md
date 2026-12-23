@@ -9,12 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.0] - 2026-12-23
 
-Read the [upgrade guide](docs/guides/upgrading.md) before changing existing
-workspaces. The constraint `~> 0.6.5` excludes v0.7.0. Review the first plan
-with the new version before enabling spending controls.
+Start with a [read-only inventory plan](README.md#quick-start).
+For workspaces already under Terraform management, see
+[checks for existing workspaces](docs/guides/upgrading.md).
 
 ### Added
 
+- Review tenant charges with `mtncloud_billing_summary`, filter invoice
+  history with `mtncloud_invoices` and inspect individual instance or
+  server invoices with `mtncloud_resource_costs`. All three expose
+  `running_price` separately from `total_price`. The optional provider
+  setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
+  covered creates when the account `total_price` reaches the threshold
+  or when current charges cannot be verified. Amounts can be estimates.
 - Verify snapshot and release archives with the
   [package checker](contributing/releasing.md#rehearse-the-package-layout).
   Check platform coverage, checksums, binary names and execute permissions.
@@ -25,13 +32,6 @@ with the new version before enabling spending controls.
 - Check a saved plan for destroy-first replacements with the optional
   [replacement check](docs/guides/billing.md#check-replacement-order-before-applying-a-saved-plan)
   before applying it in a deployment pipeline.
-- Review tenant charges with `mtncloud_billing_summary`, filter invoice
-  history with `mtncloud_invoices` and inspect individual instance or
-  server invoices with `mtncloud_resource_costs`. All three expose
-  `running_price` separately from `total_price`. The optional provider
-  setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
-  covered creates when the account `total_price` reaches the threshold
-  or when current charges cannot be verified. Amounts can be estimates.
 
 ### Changed
 

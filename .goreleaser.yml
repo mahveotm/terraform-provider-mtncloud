@@ -64,8 +64,8 @@ release:
   # SHA256SUMS alongside freshly-built zips (which breaks registry ingestion).
   mode: replace
   header: |
-    See the [release notes](https://github.com/mahveotm/terraform-provider-mtncloud/blob/{{ .Tag }}/CHANGELOG.md)
-    and [upgrade guide](https://github.com/mahveotm/terraform-provider-mtncloud/blob/{{ .Tag }}/docs/guides/upgrading.md) for {{ .Tag }}.
+    [Get started with {{ .Tag }}](https://github.com/mahveotm/terraform-provider-mtncloud/blob/{{ .Tag }}/README.md#quick-start)
+    · [Release notes](https://github.com/mahveotm/terraform-provider-mtncloud/blob/{{ .Tag }}/CHANGELOG.md)
   extra_files:
     - glob: 'terraform-registry-manifest.json'
       name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'

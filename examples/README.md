@@ -178,9 +178,8 @@ unset so the client can choose its source port. Check the project default
 group for broader access. Both groups remain attached to the VM.
 
 Creating an enabled rule requires access to the Security Groups catalog workflow.
-Version 0.6.5 exposes `cloud_rule_id`. Starting in v0.7.0, check
-`cloud_synced` to see whether the rule has synchronized. Test traffic
-even after MTN Cloud reports the rule. For existing rules,
+Check `cloud_synced` and `cloud_rule_id` after refresh. Test SSH from
+both allowed and blocked addresses to confirm enforcement. For existing rules,
 [review the replacement steps](../docs/resources/security_group_rule.md#correcting-an-existing-rule).
 
 ```hcl
@@ -189,7 +188,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = ">= 0.6.5, < 0.8.0"
+      version = "~> 0.7.0"
     }
   }
 }
@@ -252,13 +251,11 @@ and replace the example IDs before running a command. Choose only the
 resource you intend to manage. Importing the full VM gives Terraform
 permission to delete it. To limit ownership, [import VM settings](../docs/guides/adoption.md).
 
-**Review replacements before applying.** With v0.6.5, adding
-`create_backup`, `shutdown_days` or `expire_days` to an existing VM
-when the setting is missing from state can cause replacement. This
-includes `create_backup = false`. Omit unrecorded settings and verify them
-in MTN Cloud. For VMs and networks, keep the project name or code exactly
-as recorded. Starting in v0.7.0, [additional plan checks](../docs/guides/upgrading.md)
-block changes to unrecorded VM creation settings.
+After import, compare the configuration with `terraform state show`.
+For a [VM](../docs/resources/instance.md#import), omit `create_backup`,
+`shutdown_days` and `expire_days` when absent from state. The provider
+blocks plans that add these unrecorded settings. For VMs and networks,
+keep the project name or code as recorded. Review any replacement before applying.
 
 ```bash
 terraform import mtncloud_instance.web 123

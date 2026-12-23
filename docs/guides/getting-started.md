@@ -69,7 +69,7 @@ terraform {
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = ">= 0.6.5, < 0.8.0"
+      version = "~> 0.7.0"
     }
   }
 }
@@ -93,7 +93,7 @@ terraform validate
 terraform plan
 ```
 
-`init` installs a matching release of `mahveotm/mtncloud` from the Registry.
+`init` installs `mahveotm/mtncloud` v0.7.0 or a later v0.7.x patch.
 Commit `.terraform.lock.hcl` to reuse that selection. `validate` checks the
 configuration locally. `plan` reads MTN Cloud inventory and compares your
 configuration with state.
@@ -103,8 +103,9 @@ configuration with state.
 Look for `groups_by_id` under **Changes to Outputs**. Match the IDs and
 names to your tenant. Expect no managed resource changes. You can stop here.
 
-- **Provider or argument unavailable** — Check `terraform version` and the
-  selected provider in `.terraform.lock.hcl` against the [upgrade guide](upgrading.md).
+- **Provider or argument unavailable** — Check `terraform version` against
+  the [CLI requirements](#terraform-versions). Match the Registry version
+  selector to the provider in `.terraform.lock.hcl`.
 - **Empty result** — Confirm the tenant and permission to list groups.
 - **HTTP 401** — Check the token expiry, path, file contents and permissions.
 - **HTTP 403** — Review the [denied request](recovery.md).
@@ -152,9 +153,7 @@ ID for the VM interface and review the security groups that control access.
 ## Production checklist
 
 Use the inventory plan to establish visibility before giving a deployment
-runner permission to write. Version 0.6.5 supports identity and recovery controls.
-Invoice lookups and monthly spending limits require v0.7.0 or later.
-See the [upgrade guide](upgrading.md) before relying on these controls.
+runner permission to write.
 
 1. **Identify the target.** Confirm the tenant ID independently and set
    `expected_tenant_id` on each provider configuration used by the deployment.
