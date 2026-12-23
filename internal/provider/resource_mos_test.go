@@ -76,6 +76,7 @@ func TestMOSLifecycle(t *testing.T) {
 	old := http.DefaultTransport
 	http.DefaultTransport = server.Client().Transport
 	defer func() { http.DefaultTransport = old }()
+	t.Setenv("MTN_CLOUD_TOKEN_FILE", "")
 	t.Setenv("MTN_CLOUD_USERNAME", "")
 	t.Setenv("MTN_CLOUD_PASSWORD", "")
 	t.Setenv("MTN_MOS_ENDPOINT", server.URL)

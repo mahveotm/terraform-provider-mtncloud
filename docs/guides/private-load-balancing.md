@@ -89,24 +89,38 @@ terraform output backend_status
 
 Expect `ONLINE` for both members. If either stays unhealthy, verify its
 private address, listening port and firewall rules. On the **private client**,
-replace the example VIP with the recorded address and run separate requests.
+replace the example VIP with the recorded address. Keep this loop running
+through the outage and recovery. Each probe opens a fresh connection.
 
 ```sh
 VIP=10.0.0.50
-for i in 1 2 3 4 5 6; do
-  curl --fail --silent --show-error --max-time 5 "http://$VIP/"
+while true; do
+  date -u '+%Y-%m-%dT%H:%M:%SZ'
+  if result=$(curl --noproxy '*' --silent --show-error --max-time 5 \
+    --write-out '%{http_code}' "http://$VIP/"); then
+    case "$result" in
+      "$(printf 'web-a\n200')") echo '200 web-a' ;;
+      "$(printf 'web-b\n200')") echo '200 web-b' ;;
+      *) echo 'Unexpected HTTP status or body' ;;
+    esac
+  else
+    echo 'Request failed'
+  fi
+  sleep 1
 done
 ```
 
-Look for both server names. A TCP monitor can pass even if HTTP returns
-an error. If the responses are identical, check each server's index file.
+Confirm both labels appear with HTTP 200. A TCP monitor can pass even if
+HTTP returns an error. On the disposable **web-a** server only, stop the
+test process with Ctrl+C and record the UTC time. Refresh member status
+from the Terraform directory and expect only `200 web-b` after convergence.
+Restart the Python command in the same web-a shell and record when
+`200 web-a` returns. Stop the client loop with Ctrl+C.
 
-On the disposable **web-a** server only, stop the test process with Ctrl+C.
-Wait for the monitor to detect the outage. Refresh again and repeat the
-requests. Expect only `web-b` after convergence. Restart the Python command
-in the same web-a shell and confirm both servers return to rotation.
-Record any failed requests during the transition. See [live test limits](support.md#resource-lifecycle-and-limits)
-before using this exercise to assess availability.
+Count errors during each transition. These are samples. The five-second
+timeout and delay between requests can hide short outages. See the
+[live test limits](support.md#resource-lifecycle-and-limits) before using
+this exercise to assess availability.
 
 ## 4. Remove the load balancer
 
