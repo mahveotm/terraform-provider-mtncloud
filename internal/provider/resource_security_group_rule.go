@@ -74,7 +74,7 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"name": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Human-readable name for the rule.",
+				Description:   "Optional rule name. Enabled rules accept up to 200 ASCII letters, digits, spaces and `._/-` characters. Omit leading and trailing spaces.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"direction": rschema.StringAttribute{
@@ -86,58 +86,58 @@ func (r *securityGroupRuleResource) Schema(_ context.Context, _ resource.SchemaR
 			"policy": rschema.StringAttribute{
 				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Default:     stringdefault.StaticString("accept"),
-				Description: "Action for matching traffic: `accept` or `deny`. Defaults to `accept`.",
+				Description: "Defaults to `accept`, the only supported policy for new enabled rules. `deny` is available for disabled records.",
 				Validators:  []validator.String{stringvalidator.OneOf("accept", "deny")},
 			},
 			"protocol": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "IP protocol the rule matches: `tcp`, `udp`, `icmp`, or `any`.",
+				Description:   "Required for enabled rules. Set `tcp`, `udp` or `icmp`. Only disabled records can be created with `any`.",
 				Validators:    []validator.String{stringvalidator.OneOf("tcp", "udp", "icmp", "any")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Source port or range (0-65535). For TCP and UDP rules with an explicit `destination_port_range`, omitting this argument sets the source range to `1-65535`.",
+				Description:   "Omit for enabled rules. For TCP and UDP with a destination port, the provider sets omitted source ports to `1-65535`.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"destination_port_range": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. Required for enabled TCP or UDP rules, using ports 1-65535.",
+				Description:   "Enabled TCP and UDP rules require a port or ascending range within 1–65535, such as `443` or `8000-9000`. Omit for ICMP.",
 				Validators:    []validator.String{validPortRange()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"source_type": rschema.StringAttribute{
 				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Default:     stringdefault.StaticString("all"),
-				Description: "How `source` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `all`.",
+				Description: "Defaults to `all`, which enabled rules reject. For enabled ingress set `cidr` or `group`. For enabled egress set `instance`.",
 				Validators:  []validator.String{stringvalidator.OneOf("cidr", "group", "instance", "all")},
 			},
 			"source": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Source matched by the rule; meaning depends on `source_type` (e.g. a CIDR like `203.0.113.0/24`).",
+				Description:   "For enabled ingress, supply a canonical CIDR or the remote security group’s `external_id` UUID. Omit for enabled egress.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"destination_type": rschema.StringAttribute{
 				Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Default:     stringdefault.StaticString("instance"),
-				Description: "How `destination` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `instance`.",
+				Description: "Defaults to `instance` for ingress. For enabled egress set `cidr` or `group`. Only disabled records can be created with `all`.",
 				Validators:  []validator.String{stringvalidator.OneOf("cidr", "group", "instance", "all")},
 			},
 			"destination": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Destination matched by the rule; meaning depends on `destination_type`.",
+				Description:   "For enabled egress, supply a canonical CIDR or the remote security group’s `external_id` UUID. Omit for enabled ingress.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"ethertype": rschema.StringAttribute{
 				Optional: true, Computed: true,
-				Description:   "Ethernet frame type: `IPv4` or `IPv6`.",
+				Description:   "Address family for the rule, `IPv4` or `IPv6`. Enabled rules infer it from the CIDR or default to `IPv4` for group references.",
 				Validators:    []validator.String{stringvalidator.OneOf("IPv4", "IPv6")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
 			},
 			"priority": rschema.Int64Attribute{
 				Optional: true, Computed: true,
-				Description:   "Rule evaluation priority; lower values are evaluated first. Must be >= 0.",
+				Description:   "Nonnegative priority for disabled records. Omit for enabled rules.",
 				Validators:    []validator.Int64{int64validator.AtLeast(0)},
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplaceIfConfigured()},
 			},
@@ -278,7 +278,7 @@ func (r *securityGroupRuleResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 	if rule.ExternalID == "" && (rule.Enabled == nil || bool(*rule.Enabled)) {
-		resp.Diagnostics.AddWarning("Unverified numeric security group rule", "MTN has no cloud ID for this rule. Check Security Groups and replace an unenforced rule with terraform apply -replace after reviewing its settings.")
+		resp.Diagnostics.AddWarning("Unverified numeric security group rule", "MTN Cloud returned no cloud ID for this rule. Check the Security Groups workflow and test traffic. If the rule is unenforced, review a replacement with terraform plan -replace=RESOURCE_ADDRESS.")
 	}
 	setRuleState(&state, rule)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

@@ -12,6 +12,7 @@ Forwards traffic to an existing pool on this load balancer. Requires access to t
 ## Example Usage
 
 ```terraform
+# Use the load balancer and TCP pool from their respective examples.
 resource "mtncloud_load_balancer_listener" "web" {
   network_id       = var.network_id
   load_balancer_id = mtncloud_load_balancer.web.id

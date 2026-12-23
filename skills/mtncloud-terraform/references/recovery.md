@@ -14,7 +14,7 @@ For a price-policy rejection, report the amount **over the limit** separately fr
 
 Check the resource ID, current status and MTN activity before retrying. A VM in `pendingRemoval` still exists. Keep it in state and leave its network in place until removal is confirmed. If MTN denies a confirmation read, check credentials and permissions.
 
-With the provisioning retry fix, an explicit current-state refusal during VM provisioning triggers a wait and at most one further delete attempt within the original `timeouts.delete`. If removal has already started, the provider polls for completion. Check the installed version before relying on this behaviour.
+If MTN explicitly refuses deletion because the VM is provisioning, the provider waits and can retry once within the original `timeouts.delete`. If removal has already started, the provider polls for completion.
 
 ## An uncertain peering order
 
@@ -24,8 +24,12 @@ If a group exists but is missing from state, confirm its design, hub and ownersh
 
 ## Adopt an existing VM
 
-Check import support in the installed version. Define the destination resource first. For authorized CLI import, use the numeric VM ID, for example `terraform import mtncloud_instance.web 123` with 123 replaced by the verified ID. Import writes state. Run a normal plan against the target workspace before applying anything.
+Choose one owner. Use `mtncloud_instance_settings` to manage selected settings and leave the VM intact on removal. Full `mtncloud_instance` management includes deletion and replacement. Never manage the same VM through both resources.
 
-For versions supporting the newer VM import behaviour, match the returned name, type code, plan name, group and project. Check read permissions for the project and security groups. A single custom group maps to `security_group`. With several, set `security_group = "default"` and list the custom names alphabetically in `security_groups`. If the API omits `create_user`, import assumes true. Observing an external IP does not confer management of it.
+Define the destination resource first. For an authorized full VM import, run `terraform import mtncloud_instance.web 123` with the actual address and verified numeric ID. Import writes state. Run a normal plan against the target workspace before applying anything.
+
+Match the returned name, type code, plan name, group and project. Check read permissions for the project and security groups. A single custom group maps to `security_group`. With several, set `security_group = "default"` and list the custom names alphabetically in `security_groups`. If the API omits `create_user`, import assumes true. Observing an external IP does not confer management of it.
+
+Check `create_backup`, `expire_days` and `shutdown_days` against state and MTN Cloud. Omit values absent from state. Setting even `create_backup = false` when no value was recorded can trigger a replacement or block the plan.
 
 For adoption without changes, expect a plan with no changes. If it proposes replacement, identify the exact differing fields and compare them to remote observations and version-specific defaults. Avoid using state removal or broad `ignore_changes` to suppress unexplained differences. Report unresolved replacement risk before proceeding.

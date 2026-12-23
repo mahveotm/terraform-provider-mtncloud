@@ -1,101 +1,69 @@
-# Architecture
+# Provider architecture
 
-This document defines how `terraform-provider-mtncloud` is structured and the
-conventions every resource follows. It is the source of truth for "how we build
-here" — read it before adding a resource.
+[`mahveotm/mtncloud`](README.md) uses the
+[Terraform Plugin Framework](https://developer.hashicorp.com/terraform/plugin/framework).
+The [Registry manifest](terraform-registry-manifest.json) declares the plugin
+protocol. [go.mod](go.mod) pins the Go toolchain requirement, framework, AWS
+SDK for Go v2 and documentation generator. End users install the provider
+through Terraform and do not need those build dependencies.
 
-## What this provider is
+## Request paths
 
-A [terraform-plugin-framework](https://developer.hashicorp.com/terraform/plugin/framework)
-provider for **MTN Cloud**, a [Morpheus](https://morpheus.cloud)-backed platform whose
-REST API lives at `https://console.cloud.mtn.ng/api`. The provider is single-service,
-hand-written (no code generation), and published to the Terraform Registry.
-
-## Design principles
-
-1. **Explicit over clever.** Each resource is a readable, self-contained file. We
-   share *boilerplate*, not *behavior* — there is no generic CRUD engine to learn.
-2. **Thin, uniform client.** One Go method per API operation, built on a small set
-   of generic envelope helpers. The provider layer never builds HTTP requests.
-3. **Behaviour lives at the edges, conventions at the center.** Repeated mechanics
-   (Configure, ID parsing, drift handling, error formatting, JSON envelopes) are
-   extracted once; per-resource code is just schema + field mapping.
-4. **Deliberate, layered tests.** A schema test runs in CI with no credentials;
-   acceptance tests exercise the real API behind `TF_ACC`; sweepers clean up.
-
-## Layering
-
-```
-HCL ──► provider (internal/provider) ──► client (internal/client) ──► MTN Cloud API
-        schemas, state, plan logic       typed Go methods, JSON       HTTP/JSON
+```text
+Terraform CLI → internal/provider → internal/client → MTN Cloud console API
+                                                 ↘ MOS S3 endpoint
 ```
 
-The provider layer depends on the client layer; the client layer knows nothing
-about Terraform. Keep it that way.
+The [console client](internal/client/client.go) appends `/api` to the
+configured console URL for management requests. Password login uses
+`/oauth/token`. Keep these paths aligned with the client. They do not
+contain a provider release number. [Direct MOS requests](internal/client/mos.go)
+use the S3 SDK, separate storage credentials and an independently configured
+endpoint. See [storage access](docs/guides/mos.md) for the trust boundary.
 
-## Package map
+The provider layer owns Terraform validation, planning, refresh and state.
+The client handles authentication, HTTP requests and response decoding.
+Separate a successful submission from workflow completion and service
+readiness. Keep [live evidence and limits](docs/guides/support.md)
+specific to the operation tested.
 
-```
-internal/client/
-  client.go         HTTP core: auth, retries, get/post/put/delete, decodeResponse
-  errors.go         APIError, IsNotFound
-  query.go          generic envelope helpers — getByID / firstByName / createObj /
-                    updateObj / listObjects (decode the {"x":…}/{"xs":[…]} wrappers)
-  <area>.go         per-API-area: struct(s) with json tags, payload builder(s),
-                    and thin method wrappers that call the query.go generics
+## Where to make changes
 
-internal/provider/
-  provider.go       provider struct, Schema (auth + defaults), Configure, Metadata,
-                    and the Resources()/DataSources() registration lists
-  configure.go      resourceBase / dataSourceBase mixins (Configure + client/defaults),
-                    configuredProvider/configuredClient, env-resolution helpers
-  conversions.go    framework<->Go helpers: *Ptr, optionalString, maybe*, mergeAPI*,
-                    mergeLabels, mergeTags
-  diagnostics.go    parseID, handleReadError, opError — standardized lifecycle diags
-  validators.go     shared attribute validators (validCIDR, validPortRange, …)
-  resource_<x>.go        one resource (embeds resourceBase)
-  data_source_<x>.go     one data source (embeds dataSourceBase)
-  *_acc_test.go          TF_ACC acceptance tests
-  provider_schema_test.go  always-on schema/registration guardrail
-  sweep_test.go / acc_helpers_test.go  generic sweeper + acc-test helpers
-```
+| Area | Starting point |
+|---|---|
+| Provider address, server and docs generation | [main.go](main.go) |
+| Configuration, defaults, resource, data source and ephemeral registration | [provider.go](internal/provider/provider.go) |
+| Actions | [Action registration and snapshot rollback](internal/provider/action_restore_snapshot.go) |
+| Shared resource and data source configuration | [configure.go](internal/provider/configure.go) |
+| Terraform values, API fields, tags and labels | [conversions.go](internal/provider/conversions.go) |
+| Diagnostics and missing objects | [diagnostics.go](internal/provider/diagnostics.go) and [client errors](internal/client/errors.go) |
+| API envelopes and inventory | [query.go](internal/client/query.go) and service-specific client files |
+| Schema validity and registrations | [provider schema tests](internal/provider/provider_schema_test.go) |
 
-## The shared seams (use these — don't re-implement)
+## Lifecycle conventions
 
-- **`resourceBase` / `dataSourceBase`** (`configure.go`): embed in every resource /
-  data source. They implement `Configure` and expose `r.client` (and `r.defaults`
-  for resources that inherit provider-level group/labels/tags). Do **not** add a
-  per-resource `Configure`.
-- **`parseID(state.ID, "Label", &resp.Diagnostics) (int64, ok)`** — turn the string
-  state ID into the numeric API id.
-- **`handleReadError(ctx, err, "Label", &resp.State, &resp.Diagnostics) bool`** — in
-  Read, a 404 removes the resource (drift); any other error is surfaced. Returns
-  `true` when you should `return`.
-- **`opError(&resp.Diagnostics, "Create"|"Update"|"Delete", "Label", err)`** — one
-  consistent diagnostic string per failed operation.
-- **client `query.go` generics** — a new client method is one line:
-  `return firstByName[Credential](c, ctx, "/credentials", "credentials", name)`.
-
-## Conventions (every resource follows these)
-
-- **One file per resource and per data source.** Split a resource into
-  `resource_<x>_{create,read,update,delete}.go` only when a single file exceeds
-  ~300 lines. (`resource_instance.go` and `resource_network.go` are the current
-  candidates — split them when next touched.)
-- **IDs** are API-numeric, stored as `types.String`; parse with `parseID`.
-- **Optional+Computed** string/number/bool fields reconcile via `mergeAPI*` so an
-  absent API value never nulls a configured one. Plain Required/Optional fields are
-  set directly.
-- **Write-only secrets** (passwords, private keys, cypher value, domain password)
-  are `Sensitive`, are sent on create/update, and are **never read back** — keep the
-  prior state value (the API returns only masked/hashed forms).
-- **Immutable fields** use `stringplanmodifier.RequiresReplace()` and say
-  "Changing it forces a new …" in the description.
-- **Data sources look up by name** via `firstByName`; **resources read by id**.
-- **Errors** go through `opError`; **drift** through `handleReadError`.
-- **JSON envelope keys are validated, not assumed.** Single-object and list wrappers
-  differ (e.g. `page` vs `pages`); confirm against a live response or openapi.yaml.
-- The provider's published type prefix is `mtncloud_` (see `Metadata`).
+- Embed `resourceBase` or `dataSourceBase` for shared client configuration.
+  Use `provisioningBase` for operations covered by the
+  [monthly spending limit](docs/guides/billing.md). Check both the plan
+  and the create request, including when applying a saved plan.
+- Use `parseID` for positive numeric IDs stored as strings. Keep composite
+  IDs, receipt IDs, names and remote references distinct. Validate import
+  formats before making requests.
+- For optional and computed fields, preserve configuration when the API
+  omits the value. Use `mergeAPI*` helpers where appropriate. Verify that
+  refresh still exposes real drift and that import reconstructs readable
+  fields. Document limitations for fields the API cannot return.
+- `Sensitive` controls display. Ordinary sensitive arguments, including the
+  domain password and managed Cypher value, can persist in state. Terraform
+  write-only arguments require `WriteOnly` and must be absent from plans
+  and state. Use a version field when a secret change must trigger a write.
+- Document when a change updates, replaces or is rejected. For immutable
+  fields, use the appropriate `RequiresReplace` modifier or explicit plan
+  logic. Check replacement against imported and older state.
+- Use `handleReadError` only where a missing object is conclusive. Preserve
+  state on authorization errors, ambiguous inventory and inconclusive
+  responses. Use `opError` for operation failures and give a safe next
+  step after an uncertain write. Check ownership before retrying or deleting.
 
 ## Catalog application evidence
 
@@ -126,13 +94,13 @@ the cause of a change. Never infer ownership of a node from its name.
 The December 2026 read-only investigation found three `mks` layout values
 (`single`, `ha3`, `ha5`). Each requires workers, including single-master
 mode. Discover versions through `k8s_version` and submit the option value
-when implementing ordering. A displayed version can omit the package suffix.
+when submitting the order. A displayed version can omit the package suffix.
 Resolve `plan` and `worker_plan` through the catalog. The same plan names
 can have different compute API IDs. Do not reuse the self-managed CNI,
 virtual IP or master field mapping. No delivered managed cluster or
 receipt was visible to confirm its ownership or maintenance contract.
 
-## Testing pyramid
+## Test coverage
 
 | Layer | Entry point | Coverage |
 |---|---|---|
@@ -149,23 +117,18 @@ scheduling and cleanup. The optional sweepers in `internal/provider/sweep_test.g
 match names across a tenant. A prefix alone cannot identify the owner of
 an interrupted run.
 
-## Adding a resource — checklist
+## Adding a resource
 
-1. **Client** (`internal/client/<area>.go`): add the `Struct` (json tags), an
-   `Input` struct + payload builder, and thin `Create/Get/GetByName/Update/Delete`
-   methods using the `query.go` generics. Confirm the envelope wrapper keys.
-2. **Resource** (`internal/provider/resource_<x>.go`): embed `resourceBase`; write
-   `Metadata`, `Schema`, `Create/Read/Update/Delete`, `ImportState`, and a
-   `set<X>State` mapper. Use `parseID` / `handleReadError` / `opError`.
-3. **Data source** (`internal/provider/data_source_<x>.go`): embed `dataSourceBase`;
-   look up by name via the client.
-4. **Register** both `New*` constructors in `provider.go`.
-5. **Example** (`examples/resources/mtncloud_<x>/resource.tf` and the data-source
-   equivalent) — these are embedded into the generated docs.
-6. **Docs**: `make docs` (tfplugindocs regenerates `docs/` from schema + examples).
-7. **Tests**. Follow the [test writing guide](contributing/writing-tests.md).
-   Reuse existing coverage and add a focused regression where needed.
-8. Run the [local checks](contributing/testing.md).
+1. Trace the request and response in `internal/client`. Confirm envelope
+   keys, identity, retry behavior and deletion semantics against a fixture
+   or an authorized observation.
+2. Implement the schema and lifecycle in `internal/provider`. Register
+   the constructor, document import support and update the
+   [lifecycle audit](contributing/lifecycle-audit.md). Add a data source
+   when a separate lookup is useful.
+3. Add [examples and reference documentation](contributing/development.md#change-documentation).
+   Reuse existing [tests](contributing/writing-tests.md) and run the
+   [local checks](contributing/testing.md).
 
 ## Build, CI & release
 
@@ -173,23 +136,9 @@ The [development guide](contributing/development.md) covers building the
 provider, installing a local binary and generating documentation. See the
 [release guide](contributing/releasing.md) for tag validation and signing.
 
-## Out of scope (deliberate non-choices)
-
-No subproviders, no schema code generation, and no generic CRUD scaffold. They suit
-a multi-service, 100+-resource provider (see the sibling `terraform-provider-hpe`),
-not this one.
-
 ## File storage discovery
 
-The [NFS and SMB investigation](docs/guides/file-storage.md) covers only
-discovery. Both forms combine creation, updates and deletion under one
-product code. A future adapter should keep those operations mutually
-exclusive, reject implicit unrestricted access, and avoid applying the
-quota default during unrelated changes. A matching name or successful
-workflow cannot authorize a destructive operation.
-
-Treat SMB password rotation as an explicit, write-only operation with
-a potentially wider impact than one export. The live password pattern
-uses lookaheads that Go's regexp engine cannot compile. Implement the
-observed requirements as typed checks before supporting this operation.
-Never remove shared validation or send secrets to option endpoints.
+The [file storage guide](docs/guides/file-storage.md) documents read-only NFS
+and SMB form discovery. The same product code can represent creation,
+updates and deletion. Keep secrets out of option queries. A form response,
+matching name or successful workflow cannot prove ownership of a share.

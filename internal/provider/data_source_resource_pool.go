@@ -33,10 +33,10 @@ func (d *resourcePoolDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *resourcePoolDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
-		Description: "Looks up an MTN Cloud resource pool by name/code within a group.",
+		Description: "Looks up a project (resource pool) in the first cloud of the selected group.",
 		Attributes: map[string]dschema.Attribute{
 			"id":    dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the resource pool."},
-			"name":  dschema.StringAttribute{Required: true, Description: "Name of the resource pool to look up."},
+			"name":  dschema.StringAttribute{Required: true, Description: "Exact project name or pool code."},
 			"group": dschema.StringAttribute{Required: true, Description: "Name of the group the resource pool belongs to."},
 			"code":  dschema.StringAttribute{Computed: true, Description: "Code of the resource pool (e.g. `pool-123`)."},
 		},

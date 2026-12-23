@@ -52,9 +52,7 @@ func (r *userResource) Metadata(_ context.Context, req resource.MetadataRequest,
 
 func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud user in the caller's tenant. `password` and the Linux/Windows " +
-			"passwords cannot be read back. Set either password or password_wo with its version. Cross-tenant placement is not supported " +
-			"(it needs admin-accounts access the customer-admin token lacks)." + secretGuidance,
+		Description: "Manages an MTN Cloud user in the authenticated tenant. Supply either `password` or both `password_wo` and `password_wo_version`. Refresh cannot detect password changes." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
 			"password_wo":                 writeOnlySecret("password"),
 			"password_wo_version":         secretVersion("password"),
@@ -72,9 +70,9 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"role_ids": rschema.ListAttribute{
 				Required:    true,
 				ElementType: types.Int64Type,
-				Description: "IDs of the roles assigned to the user.",
+				Description: "Role IDs in ascending numeric order, matching the order returned on refresh.",
 			},
-			"password_expired":      rschema.BoolAttribute{Optional: true, Description: "Whether the password is marked expired (forces a reset at next login). Write-only directive."},
+			"password_expired":      rschema.BoolAttribute{Optional: true, Description: "Set to `true` to require a password reset at next login. Terraform retains the configured value without checking the remote flag."},
 			"receive_notifications": rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the user receives notification emails."},
 			"linux_username":        rschema.StringAttribute{Optional: true, Description: "Default Linux username for provisioned instances."},
 			"linux_password":        rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Default Linux password (stored in state)."},

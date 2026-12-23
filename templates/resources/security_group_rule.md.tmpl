@@ -22,14 +22,15 @@ and check the default group for broader permissions.
 
 ## Enforcement
 
-New enabled rules use MTN’s Security Groups catalog workflow. The group
-must be active with one available project location. The API token needs
+New rules are enabled by default and use the MTN Cloud Security Groups catalog
+workflow. The group must be active with one available project location. The token needs
 access to order the workflow and read inventory and job execution details.
 Terraform verifies the resulting cloud rule against the requested settings.
 Check connectivity from both an allowed and an excluded address. Other
 attached groups may grant additional access.
 
-Use `policy = "accept"` with one explicit remote.
+Set `protocol` to `tcp`, `udp` or `icmp`. Use `policy = "accept"` with one
+explicit remote. Override the default `source_type = "all"` for every enabled rule.
 
 - For ingress set `source_type` and `source`. Leave `destination_type` at
   `instance` and omit `destination`.
@@ -53,7 +54,10 @@ Explicitly disabled rules use the console API and do not grant access.
 The provider adds an ownership marker to the cloud description. Preserve
 it so import and removal can identify the rule. Create, import and destroy
 produce catalog inventory records. Refresh reads the group without submitting
-orders. After creation `cloud_synced` is false. It becomes true when refresh
+orders.
+
+The `cloud_synced` attribute is unavailable in v0.6.5. In this build it
+starts as false for new catalog rules. It becomes true when refresh
 confirms the cloud rule UUID through the group API. Legacy rules report null.
 While synchronization is pending Terraform warns and retains the last
 settings. It cannot detect a missing rule during this interval.
@@ -88,8 +92,11 @@ applying. MTN can reject duplicate rules even when descriptions differ.
 {{ if .HasImport }}
 ## Import
 
-Use `<security_group_id>:<id>` with the complete Terraform ID, for example
-`42:catalog-123-0123456789abcdef01234567`. Keep the ownership marker intact.
+Use `<security_group_id>:<id>`. For a catalog rule, use the complete Terraform
+rule ID, for example `42:catalog-123-0123456789abcdef01234567`. The cloud UUID
+cannot substitute for this ID. Keep the ownership marker intact. Import submits
+a catalog request to list the rules and checks that marker.
+
 Legacy and disabled rules use numeric IDs as shown below.
 
 {{codefile "shell" .ImportFile }}

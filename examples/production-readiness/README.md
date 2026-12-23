@@ -14,19 +14,18 @@ performs a restore or prevents VM deletion.
 
 ## Run a read-only review
 
-Use Terraform 1.11+ and a dedicated principal with read access to the authenticated identity, VM, disk inventory, network rules, group memberships and restores.
+Use Terraform 1.11 or later. Give the review principal read access to the
+authenticated identity, VM, disk inventory, network rules, group memberships and restores.
 Set `MTN_CLOUD_TOKEN_FILE` to a protected token file. Verify the console
 endpoint and supply the expected tenant ID independently of the token.
 
-Adapt these illustrative values in a private file outside the repository.
-Before v0.7.0 is published, use the [development checkout instructions](../../contributing/development.md#validate-review-examples-before-release)
-to validate and plan with the local provider. Replace the example directory
-in both commands with `examples/production-readiness`.
+Save the following as `/secure/review.tfvars` outside the repository.
+Replace the sample values with independently verified inputs.
 
 ```hcl
 tenant_id   = 1001
 instance_id = 1002
-project_id = 101
+project_id  = 101
 permitted_ingress = [
   { protocol = "tcp", ports = "443", cidr = "10.20.0.0/24" }
 ]
@@ -39,15 +38,15 @@ objectives = {
   max_drill_age_days = 90
 }
 evidence = {
-  backup_id  = 2001
-  review_id  = "replace_with_fresh_challenge"
-  public_key = "replace_with_pinned_verifier_key"
+  backup_id   = 2001
+  review_id   = "replace_with_fresh_challenge"
+  public_key  = "replace_with_pinned_verifier_key"
   backup_file = "/secure/backup.jws"
   drill_file  = "/secure/drill.jws"
 }
 ```
 
-With v0.7.0 or later available from the Registry, run from this directory.
+Run the review from an isolated copy of this directory.
 
 ```sh
 terraform init

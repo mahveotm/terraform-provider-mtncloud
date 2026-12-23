@@ -2,12 +2,12 @@
 page_title: "mtncloud_load_balancer_l7_policy Resource - mtncloud"
 subcategory: "Load balancing"
 description: |-
-  Append an enabled HTTP policy. Host and path conditions must both match when supplied together. Chain policies in position order using depends_on. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.
+  Appends an enabled HTTP policy. Supply host, path_prefix or both. When supplied together, both conditions must match. Chain policies in position order using depends_on. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.
 ---
 
 # mtncloud_load_balancer_l7_policy (Resource)
 
-Append an enabled HTTP policy. Host and path conditions must both match when supplied together. Chain policies in position order using depends_on. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.
+Appends an enabled HTTP policy. Supply `host`, `path_prefix` or both. When supplied together, both conditions must match. Chain policies in position order using `depends_on`. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.
 
 ## Example Usage
 
@@ -35,7 +35,7 @@ unmatched requests after the change.
 
 ### Required
 
-- `action` (String) Action on match. Changing this replaces the object.
+- `action` (String) Action on a matching request. Choose from `REJECT`, `REDIRECT_TO_POOL`, `REDIRECT_TO_URL`. Changing this replaces the object.
 - `listener_id` (String) Parent HTTP listener ID. Changing this replaces the object.
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
 - `name` (String) Policy name. Changing this replaces the object.
@@ -46,8 +46,8 @@ unmatched requests after the change.
 
 - `host` (String) Exact request hostname. Changing this replaces the object.
 - `path_prefix` (String) Request path starting with /. Changing this replaces the object.
-- `redirect_pool_id` (String) HTTP pool for REDIRECT_TO_POOL. Changing this replaces the object.
-- `redirect_url` (String) Absolute HTTP or HTTPS URL for REDIRECT_TO_URL. Changing this replaces the object.
+- `redirect_pool_id` (String) HTTP pool ID. Set only for `REDIRECT_TO_POOL`. Changing this replaces the object.
+- `redirect_url` (String) Absolute HTTP or HTTPS URL without credentials. Set only for `REDIRECT_TO_URL`. Changing this replaces the object.
 
 ### Read-Only
 

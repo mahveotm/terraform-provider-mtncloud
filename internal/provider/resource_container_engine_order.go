@@ -58,7 +58,7 @@ func (*containerEngineResource) Schema(_ context.Context, _ resource.SchemaReque
 	a["enable_autoscaler"] = schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Request worker autoscaling at creation. Defaults to false."}
 	a["autoscaler_min_nodes"] = schema.Int64Attribute{Optional: true, Validators: positive, Description: "Minimum workers. Required only when autoscaling is enabled. Omit otherwise."}
 	a["autoscaler_max_nodes"] = schema.Int64Attribute{Optional: true, Validators: positive, Description: "Maximum workers, at least the minimum. Required only when autoscaling is enabled. Omit otherwise."}
-	o.Schema = schema.Schema{Attributes: a, Description: "Preview a billable MTN Container Engine order. Inputs are immutable. Terraform tracks only the catalog receipt. It cannot verify cluster readiness or delete the cluster."}
+	o.Schema = schema.Schema{Attributes: a, Description: "Submits a billable MTN Container Engine order on apply. This preview resource tracks only the catalog receipt. Order inputs are immutable. Terraform cannot verify cluster readiness or delete the cluster."}
 }
 
 func (m *containerEngineModel) request(ctx context.Context, c *client.Client, group, _ string) (client.CatalogOrderRequest, error) {

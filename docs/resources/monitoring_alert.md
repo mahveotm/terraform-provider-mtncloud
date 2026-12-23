@@ -2,25 +2,26 @@
 page_title: "mtncloud_monitoring_alert Resource - mtncloud"
 subcategory: "Monitoring"
 description: |-
-  Manages an MTN Cloud monitoring alert: a notification rule that pages the listed contacts when a referenced check, group, or app (or all checks) crosses min_severity.
+  Manages a monitoring alert that notifies contacts when a check, group or application reaches min_severity.
 ---
 
 # mtncloud_monitoring_alert (Resource)
 
-Manages an MTN Cloud monitoring alert: a notification rule that pages the listed contacts when a referenced check, group, or app (or all checks) crosses `min_severity`.
+Manages a monitoring alert that notifies contacts when a check, group or application reaches `min_severity`.
 
 ## Example Usage
 
 ```terraform
-# An alert that pages a contact when any check reaches critical severity.
+# Replace the email address and select the specific check to monitor.
 resource "mtncloud_contact" "oncall" {
   name          = "on-call"
-  email_address = "oncall@example.ng"
+  email_address = "oncall@example.org"
 }
 
 resource "mtncloud_monitoring_alert" "page_oncall" {
   name         = "page-on-call"
-  all_checks   = true
+  all_checks   = false
+  check_ids    = [123] # Existing monitoring check ID.
   min_severity = "critical"
   contact_ids  = [tonumber(mtncloud_contact.oncall.id)]
 }
@@ -40,11 +41,11 @@ edits to those lists. Verify recipients and test delivery after changing an aler
 
 ### Optional
 
-- `all_checks` (Boolean) Apply the alert to all checks rather than an explicit list.
-- `app_ids` (Set of Number) IDs of monitor apps this alert watches. Config-authoritative: managed here, not reconciled from the API.
-- `check_ids` (Set of Number) IDs of checks this alert watches. Config-authoritative: managed here, not reconciled from the API.
-- `contact_ids` (Set of Number) IDs of the contacts notified by this alert. Config-authoritative: managed here, not reconciled from the API.
-- `group_ids` (Set of Number) IDs of check groups this alert watches. Config-authoritative: managed here, not reconciled from the API.
+- `all_checks` (Boolean) Whether the alert covers all checks.
+- `app_ids` (Set of Number) IDs of monitor apps this alert watches. Refresh retains the configured IDs and cannot detect external changes.
+- `check_ids` (Set of Number) IDs of checks this alert watches. Refresh retains the configured IDs and cannot detect external changes.
+- `contact_ids` (Set of Number) IDs of the contacts notified by this alert. Refresh retains the configured IDs and cannot detect external changes.
+- `group_ids` (Set of Number) IDs of check groups this alert watches. Refresh retains the configured IDs and cannot detect external changes.
 - `min_severity` (String) Minimum severity that triggers the alert (e.g. `info`, `warning`, `critical`).
 
 ### Read-Only

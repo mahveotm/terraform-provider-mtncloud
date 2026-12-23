@@ -57,7 +57,7 @@ func (r *storageBucketResource) Metadata(_ context.Context, req resource.Metadat
 
 func (r *storageBucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud S3-compatible storage bucket." + secretGuidance,
+		Description: "Registers an S3-compatible bucket with MTN Cloud. Supply both an access key and a secret key. For each key, use either the legacy argument or the write-only argument and its version." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
 			"access_key_wo":         writeOnlySecret("access_key"),
 			"access_key_wo_version": secretVersion("access_key"),
@@ -72,7 +72,7 @@ func (r *storageBucketResource) Schema(_ context.Context, _ resource.SchemaReque
 			"endpoint":    rschema.StringAttribute{Required: true, Description: "S3-compatible endpoint URL."},
 			"storage_server": rschema.Int64Attribute{
 				Optional:    true,
-				Description: "ID of the storage server backing this bucket.",
+				Description: "Storage server ID. A placement policy prohibits this override because refresh cannot verify the destination.",
 				Validators:  []validator.Int64{int64validator.AtLeast(1)},
 			},
 			"create_bucket": rschema.BoolAttribute{

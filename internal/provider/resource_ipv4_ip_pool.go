@@ -43,7 +43,7 @@ func (r *ipPoolResource) Metadata(_ context.Context, req resource.MetadataReques
 
 func (r *ipPoolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages a Morpheus-managed IPv4 address pool in MTN Cloud.",
+		Description: "Manages an MTN Cloud IPv4 address pool.",
 		Attributes: map[string]rschema.Attribute{
 			"id":         computedIDAttribute("Numeric identifier of the IP pool."),
 			"name":       rschema.StringAttribute{Required: true, Description: "Name of the IP pool."},

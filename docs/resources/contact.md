@@ -2,21 +2,20 @@
 page_title: "mtncloud_contact Resource - mtncloud"
 subcategory: "Monitoring"
 description: |-
-  Manages an MTN Cloud monitoring contact: a notification target (email, SMS, and/or Slack) that alerts can fan out to.
+  Manages a monitoring contact for email, SMS or Slack notifications.
 ---
 
 # mtncloud_contact (Resource)
 
-Manages an MTN Cloud monitoring contact: a notification target (email, SMS, and/or Slack) that alerts can fan out to.
+Manages a monitoring contact for email, SMS or Slack notifications.
 
 ## Example Usage
 
 ```terraform
-# A monitoring contact: a notification target alerts can page.
+# Use an approved address that your team monitors.
 resource "mtncloud_contact" "oncall" {
   name          = "on-call"
-  email_address = "oncall@example.ng"
-  sms_address   = "+2348000000000"
+  email_address = "oncall@example.org"
 }
 ```
 
@@ -35,7 +34,7 @@ Update the destination in place and test notification delivery. Review
 ### Optional
 
 - `email_address` (String) Email notification address.
-- `slack_hook` (String) Slack incoming-webhook URL.
+- `slack_hook` (String) Slack incoming webhook URL. Terraform stores this URL in state and can display it in plan output. Restrict access to both.
 - `sms_address` (String) SMS notification address.
 
 ### Read-Only

@@ -2,12 +2,12 @@
 page_title: "mtncloud_volume Resource - mtncloud"
 subcategory: "Storage"
 description: |-
-  Preview for independent block storage on eligible storage servers. VM data disks use the instance configuration instead. Expansion requires a detached resizeable volume. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.
+  Manages independent block storage on eligible storage servers. This preview resource requires a detached, resizable volume for expansion. Use the instance configuration for VM data disks. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.
 ---
 
 # mtncloud_volume (Resource)
 
-Preview for independent block storage on eligible storage servers. VM data disks use the instance configuration instead. Expansion requires a detached resizeable volume. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.
+Manages independent block storage on eligible storage servers. This preview resource requires a detached, resizable volume for expansion. Use the instance configuration for VM data disks. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.
 
 ## Example Usage
 
@@ -39,7 +39,7 @@ separately. See [block storage](../guides/block-storage.md).
 
 ### Optional
 
-- `delete_volume_id` (Number) Danger. Apply the existing numeric volume ID before permanent removal. Omit during creation.
+- `delete_volume_id` (Number) Apply the existing numeric volume ID separately to authorize permanent deletion on destroy. Omit during creation.
 - `storage_group_id` (Number) Storage group ID when required by the server. Use a separate resource to change this ID.
 
 ### Read-Only
@@ -51,8 +51,9 @@ separately. See [block storage](../guides/block-storage.md).
 
 ## Import
 
-Use the numeric ID from MTN Cloud. Replace the resource address below with the
-address in your configuration, then run `terraform plan` to check for changes.
+Use the numeric ID of an independent, single-attach data volume sized in whole
+GiB. Check the UUID, storage server and type before applying. Omit
+`delete_volume_id` until you intend to authorize permanent removal.
 
 ```shell
 terraform import mtncloud_volume.data 789

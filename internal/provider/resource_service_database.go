@@ -77,7 +77,7 @@ func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o 
 	a := vmOrderAttributes(r.code)
 	managed := r.code == client.ManagedDBCode
 	addAdminOrderAttributes(a, dbEnv(managed), managed)
-	desc := "Preview a billable standalone MongoDB order with authentication and TLS required. Inputs are immutable. Destroy requires explicit retention or a confirmed original VM ID. Back up before enabling deletion."
+	desc := "Submits a billable standalone MongoDB order on apply. This preview resource requests authentication and TLS. Order inputs are immutable. Destroy requires explicit retention or confirmation of the original VM ID. Back up before enabling deletion."
 	if managed {
 		delete(a, "delete_instance_id")
 		a["provisioning_status"] = schema.StringAttribute{Computed: true, Description: "Application verification result (pending, failed, unverified, drifted or running). Running confirms member VM placement and state. Verify database connectivity separately."}
@@ -89,7 +89,7 @@ func (r *serviceDatabase) Schema(_ context.Context, _ resource.SchemaRequest, o 
 			a[k] = schema.Int64Attribute{Computed: true, Description: "Reserved for single-VM orders. Always null for applications."}
 		}
 		a["creation_execution_id"] = schema.Int64Attribute{Computed: true, Description: "Pinned application execution."}
-		desc = "Preview a billable managed database application. Inputs are immutable. Verify application membership and database access separately. Destroy with allow_forget only removes tracking. Remove the application and its billable dependencies separately."
+		desc = "Submits a billable managed database order on apply. This preview resource has immutable order inputs. Verify application membership and database access separately. Destroy with `allow_forget` only stops tracking the order. Remove the application and its billable dependencies separately."
 	} else {
 		a["allowed_cidrs"] = schema.SetAttribute{Required: true, ElementType: types.StringType, Validators: []validator.Set{setvalidator.SizeAtLeast(1)}, Description: "Explicit IPv4 client prefixes. The unrestricted /0 is refused."}
 	}

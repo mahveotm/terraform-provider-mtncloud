@@ -10,9 +10,8 @@ to decide whether one private VM meets your network and recovery policies.
 Both checks must pass in the same fresh plan. This review creates no
 infrastructure and makes no changes to the VM.
 
-**Version requirement.** Use Terraform 1.11 or later. The review data
-sources are unavailable in v0.6.4. The commands below use a reviewed
-development checkout and the Go version in `go.mod`.
+Use Terraform 1.11 or later. Keep the module's provider requirement.
+It selects a release with both review data sources.
 
 ## 1. Establish the scope
 
@@ -31,7 +30,7 @@ An omitted allowlist permits no flows in that direction.
 
 Generate a new challenge with `openssl rand -hex 16` on the trusted runner.
 Give it to the independent verifier for this review. Have the verifier sign
-the [backup and restore drill records](snapshot-recovery.md#record-format)
+the [backup and restore drill records](snapshot-recovery.md)
 for the same live source VM, disk set and backup series. Pin the trusted
 public key separately. Keep the signing key outside Terraform.
 
@@ -79,25 +78,21 @@ drill must have lost at most 15 minutes of data, restored service within
 
 ## 4. Run a read-only plan
 
-From the repository root, use an isolated copy of the module with no
-previous state. The temporary CLI override is scoped to the subshell.
-Skip `terraform init` with this development override. The commands delete
-only the temporary build and module copy on exit.
+From the repository root, copy the module to an empty directory. Initialize
+it with the Registry provider. Check the version in `.terraform.lock.hcl`
+before planning. Keep the lock file with the configuration for repeat reviews.
 
 ```sh
-(
-  set -eu
-  umask 077
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
-  mkdir "$work/module" "$work/bin"
-  cp examples/production-readiness/main.tf "$work/module/"
-  go build -o "$work/bin/terraform-provider-mtncloud" .
-  export TF_CLI_CONFIG_FILE="$work/dev.tfrc"
-  printf 'provider_installation {\n  dev_overrides {\n    "mahveotm/mtncloud" = "%s"\n  }\n}\n' "$work/bin" > "$TF_CLI_CONFIG_FILE"
-  terraform -chdir="$work/module" validate
-  terraform -chdir="$work/module" plan -input=false -var-file=/secure/review.tfvars
-)
+umask 077
+work=$(mktemp -d) && cp examples/production-readiness/main.tf "$work/" &&
+  terraform -chdir="$work" init &&
+  terraform -chdir="$work" validate
+```
+
+After validation and the version check, run the review in the same shell.
+
+```sh
+terraform -chdir="$work" plan -input=false -var-file=/secure/review.tfvars
 ```
 
 ## 5. Make the release decision
@@ -121,5 +116,5 @@ the review before making any release decision.
 
 Keep only the authorized audit record. Protect logs and remove temporary
 input and evidence files according to your retention policy. The review
-does not enforce VM deletion protection. See [recovery protection](../resources/instance.md#recovery-protection)
-and the [limits of live verification](support.md#recovery-checks).
+does not enforce VM deletion protection. See [recovery protection](../resources/instance.md)
+and the [limits of live verification](support.md).

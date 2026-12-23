@@ -13,7 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-const secretGuidance = " Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state."
+const secretGuidance = " Terraform stores legacy sensitive arguments in state. With Terraform 1.11 or later, pass ephemeral variables to write-only arguments to keep secrets out of saved plans and state. Rotate previously stored secrets and protect historical copies."
 
 func immutableVersion(name string) rschema.Int64Attribute {
 	v := secretVersion(name)

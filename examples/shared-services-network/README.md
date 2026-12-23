@@ -17,16 +17,16 @@ to the exercise.
 
 ## Plan the topology
 
-Use Terraform 1.5 or later with a provider build from this checkout.
-Choose a test project with access to the MTN Network Peering catalog.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to manage networks and routers and run the Network Peering
+catalog workflow. Choose a test project in a group with one cloud.
 Check that the `demo-*` names and `demo-services` peering group are free.
 Review the ranges against existing routes and edit `local.networks` in
 [main.tf](main.tf) if needed. The plan checks for exact CIDR matches under
 other network names in the project. It cannot detect partial overlap or
 routes outside the project.
 
-Set `MTN_CLOUD_TOKEN` in the environment. Use dedicated state and adapt
-these inputs in `terraform.tfvars`.
+Use dedicated state and adapt these inputs in `terraform.tfvars`.
 
 ```hcl
 group   = "MTNNG_CLOUD_AZ_1"

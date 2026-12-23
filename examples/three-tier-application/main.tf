@@ -2,7 +2,8 @@ terraform {
   required_version = ">= 1.5"
   required_providers {
     mtncloud = {
-      source = "mahveotm/mtncloud"
+      source  = "mahveotm/mtncloud"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -43,8 +44,9 @@ resource "mtncloud_network" "tier" {
 data "mtncloud_network" "tier" {
   for_each = mtncloud_network.tier
 
-  name     = each.value.name
-  cloud_id = each.value.cloud_id
+  name             = each.value.name
+  cloud_id         = each.value.cloud_id
+  resource_pool_id = each.value.resource_pool_id
 
   lifecycle {
     postcondition {

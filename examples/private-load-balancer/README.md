@@ -2,8 +2,8 @@
 
 [Follow the step-by-step tutorial](../../docs/guides/private-load-balancing.md) for setup, verification and cleanup.
 
-Use a provider build containing the load balancer resources and a token with
-permission to manage load balancers through `lboperate.terraform`. This example
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to manage load balancers through `lboperate.terraform`. This example
 creates a billable load balancer on an existing private network with one subnet.
 It leaves the network, servers and firewall rules under their existing owners.
 
@@ -23,7 +23,8 @@ backends = {
 }
 ```
 
-Run `terraform plan`, review the resources, then run `terraform apply`.
+Run `terraform init`, `terraform validate` and `terraform plan`. With two
+backends, expect six additions. Review them before running `terraform apply`.
 The health check may warn while MTN starts probing members. After several
 probe intervals run `terraform apply -refresh-only` and inspect
 `terraform output backend_status`. If a member stays in `ERROR`, verify that

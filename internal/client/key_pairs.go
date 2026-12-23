@@ -5,9 +5,8 @@ import (
 	"fmt"
 )
 
-// KeyPair is an SSH key pair stored in MTN Cloud. The API only ever returns a
-// hash of the private key (never the plaintext), so PrivateKeyHash is what Read
-// can reconcile against.
+// KeyPair models the public key and optional private key hash returned by MTN Cloud.
+// The provider cannot reconstruct private key material from this response.
 type KeyPair struct {
 	ID             int64  `json:"id"`
 	Name           string `json:"name"`

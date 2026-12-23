@@ -2,17 +2,23 @@
 page_title: "mtncloud_mongodb_order Resource - mtncloud"
 subcategory: "Service Catalog"
 description: |-
-  Preview a billable standalone MongoDB order with authentication and TLS required. Inputs are immutable. Destroy requires explicit retention or a confirmed original VM ID. Back up before enabling deletion.
+  Submits a billable standalone MongoDB order on apply. This preview resource requests authentication and TLS. Order inputs are immutable. Destroy requires explicit retention or confirmation of the original VM ID. Back up before enabling deletion.
 ---
 
 # mtncloud_mongodb_order (Resource)
 
-Preview a billable standalone MongoDB order with authentication and TLS required. Inputs are immutable. Destroy requires explicit retention or a confirmed original VM ID. Back up before enabling deletion.
+Submits a billable standalone MongoDB order on apply. This preview resource requests authentication and TLS. Order inputs are immutable. Destroy requires explicit retention or confirmation of the original VM ID. Back up before enabling deletion.
 
 ## Example Usage
 
 ```terraform
 # Set MTN_CLOUD_MONGODB_PASSWORD on the Terraform runner.
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+variable "plan" { type = string }
+
 resource "mtncloud_mongodb_order" "service" {
   name                = "orders"
   group               = var.group
@@ -79,9 +85,9 @@ order may incur additional charges.
 
 - `admin_password_env` (String) Runner variable containing the creation password. Defaults to MTN_CLOUD_MONGODB_PASSWORD.
 - `admin_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Creation-only password for Terraform 1.11+. Conflicts with admin_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
-- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
+- `allow_forget` (Boolean) Defaults to `false`. Set to `true` in a separate apply before destroying the Terraform resource to stop tracking the order. The service remains billable.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
-- `delete_instance_id` (Number) Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget.
+- `delete_instance_id` (Number) Apply the verified `creation_instance_id` separately to authorize permanent VM and disk deletion on destroy. MTN Cloud retains the receipt. Conflicts with `allow_forget = true`.
 - `group` (String) Placement group name. Defaults to the provider group.
 - `security_groups` (Set of String) Additional project security groups. The project default remains attached.
 
@@ -94,7 +100,7 @@ order may incur additional charges.
 - `id` (String) Catalog inventory item ID, distinct from the product ID.
 - `instance_id` (Number) VM verified running at creation or refresh. Null if unverified.
 - `order_status` (String) Inventory status. ORDERED alone does not indicate completion.
-- `provisioning_status` (String) Provider verification result (pending, failed, unverified or running). Running confirms a linked VM, not service connectivity.
+- `provisioning_status` (String) Provider verification result (`pending`, `failed`, `unverified` or `running`). A `running` result confirms a linked VM. Verify service connectivity separately.
 
 ## Import
 

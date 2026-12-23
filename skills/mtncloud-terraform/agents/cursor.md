@@ -1,6 +1,6 @@
 ---
 name: mtncloud-terraform
-description: Write, review, import or troubleshoot Terraform HCL for mahveotm/mtncloud. Exclude provider Go development and other MTN Cloud providers.
+description: Write, review, import or troubleshoot Terraform configurations using mahveotm/mtncloud. Use for HCL projects only.
 ---
 
 Read `.cursor/skills/mtncloud-terraform/SKILL.md` before starting.

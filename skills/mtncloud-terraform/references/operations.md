@@ -14,7 +14,7 @@ resource "mtncloud_budget" "monthly" {
 }
 ```
 
-Verify the account currency before promising a naira amount. The provider reads `currency` from the account. It cannot set or convert it. Confirm scope separately from VM placement. The account example covers the whole account. A budget alone does not establish automatic shutdown or a hard spending limit. Check [pricing and available allowance](pricing.md) separately before deploying billable resources.
+The account budget covers the whole account. Verify its read-only `currency` before interpreting amounts. The provider cannot convert currencies. A budget alone does not establish automatic shutdown or a hard spending limit. Check [pricing and available allowance](pricing.md) separately before deploying billable resources.
 
 ## Monitoring
 
@@ -30,4 +30,6 @@ The [monitoring template](../assets/monitoring/main.tf) creates a new contact. F
 
 For a private archive backed by that store, set `mtncloud_archive_bucket.storage_provider` to the store's **name**, for example `mtncloud_storage_bucket.store.name`. Changing the backing store replaces the archive resource.
 
-Inject S3 keys via sensitive inputs. Sensitive values can persist in state. The API never returns `secret_key`, so preserve its source after import and verify rotations separately.
+Deleting a registration leaves the backing bucket and contents in place. Supply both keys after import. With Terraform 1.11 or later, use ephemeral variables for `access_key_wo` and `secret_key_wo`. Increase both matching `_wo_version` arguments on every update, including metadata changes. Legacy sensitive inputs persist in state.
+
+Use `mtncloud_mos_bucket` and `mtncloud_mos_object` for direct MTN Object Storage management. Verify `MTN_MOS_ENDPOINT` and check `mtncloud_mos_access`. Reserve each managed key for one writer. Apply `exclusive_writer = true` before changing or deleting an existing object.

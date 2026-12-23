@@ -1,0 +1,32 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{if eq .Name "mtncloud_restore_snapshot"}}Backup and recovery{{else}}Kubernetes{{end}}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+Use Terraform 1.14 or later. Replace the example values with verified
+identifiers before invoking the action.
+
+{{ tffile .ExampleFile }}
+
+{{ if eq .Name "mtncloud_restore_snapshot" -}}
+Set `confirm` to `RESTORE <instance_id>/<snapshot_id>`. Follow the
+[rollback procedure](../guides/snapshot-recovery.md)
+and verify completion before starting the VM. A successful submission
+does not confirm recovery.
+{{- else -}}
+Supply either `update_id` and `target_version` for an upgrade or
+`worker_group`, `min_workers` and `max_workers` for autoscaling. Use the
+[maintenance procedure](../guides/kubernetes.md)
+to confirm the change and verify workloads. Check MTN Cloud activity
+before repeating an interrupted request.
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}

@@ -68,9 +68,7 @@ func (r *jobResource) Metadata(_ context.Context, req resource.MetadataRequest, 
 func (r *jobResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	presenceReplace := []planmodifier.Int64{requiresReplaceOnPresenceChange()}
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud job: runs a workflow or a task on a schedule against targets. " +
-			"Exactly one of `workflow_id` or `task_id` must be set. Server targets are unsupported on MTN " +
-			"(the /servers API is restricted); use instance or instance-label targets.",
+		Description: "Manages a manual or scheduled MTN Cloud job. Specify exactly one of `workflow_id` or `task_id`. Use `instance` or `instance-label` to target VMs. Server targets are unsupported.",
 		Attributes: map[string]rschema.Attribute{
 			"id":   computedIDAttribute("Numeric identifier of the job."),
 			"name": rschema.StringAttribute{Required: true, Description: "Name of the job."},
@@ -100,10 +98,10 @@ func (r *jobResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Computed:    true,
 				Default:     stringdefault.StaticString("manual"),
 				Validators:  []validator.String{stringvalidator.OneOf(client.JobScheduleModes...)},
-				Description: "When the job runs: `manual`, `date_time` (set `date_time`), or `schedule` (set `execute_schedule_id`).",
+				Description: "Defaults to `manual`. Set `date_time` for a one-off run or `schedule` for a recurring job.",
 			},
-			"date_time":           rschema.StringAttribute{Optional: true, Description: "RFC3339 timestamp for a one-off run (when `schedule_mode = date_time`)."},
-			"execute_schedule_id": rschema.Int64Attribute{Optional: true, Description: "Execute schedule ID (when `schedule_mode = schedule`)."},
+			"date_time":           rschema.StringAttribute{Optional: true, Description: "RFC 3339 timestamp. Required when `schedule_mode = \"date_time\"`."},
+			"execute_schedule_id": rschema.Int64Attribute{Optional: true, Description: "Execute schedule ID. Required when `schedule_mode = \"schedule\"`."},
 			"target_type": rschema.StringAttribute{
 				Required:    true,
 				Validators:  []validator.String{stringvalidator.OneOf(client.JobTargetTypes...)},
@@ -114,7 +112,7 @@ func (r *jobResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				ElementType: types.Int64Type,
 				Description: "Instance IDs to target (when `target_type = instance`).",
 			},
-			"instance_label": rschema.StringAttribute{Optional: true, Description: "Instance label to target (when `target_type = instance-label`)."},
+			"instance_label": rschema.StringAttribute{Optional: true, Description: "Instance label to target. Required when `target_type = \"instance-label\"`."},
 			"custom_options": rschema.MapAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
@@ -231,18 +229,18 @@ func (r *jobResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 	switch {
 	case wf && task:
 		resp.Diagnostics.AddError("Conflicting Job Target",
-			"Set only one of `workflow_id` or `task_id`, not both.")
+			"Remove either `workflow_id` or `task_id`.")
 	case !wf && !task:
 		resp.Diagnostics.AddError("Missing Job Target",
 			"Exactly one of `workflow_id` or `task_id` must be set.")
 	}
 	if task && attrPresent(cfg.CustomOptions) {
 		resp.Diagnostics.AddAttributeError(path.Root("custom_options"), "Attribute Not Valid For Task Job",
-			"`custom_options` applies to workflow jobs; use `custom_config` for a task job.")
+			"Use `custom_config` for task jobs. Remove `custom_options`.")
 	}
 	if wf && attrPresent(cfg.CustomConfig) {
 		resp.Diagnostics.AddAttributeError(path.Root("custom_config"), "Attribute Not Valid For Workflow Job",
-			"`custom_config` applies to task jobs; use `custom_options` for a workflow job.")
+			"Use `custom_options` for workflow jobs. Remove `custom_config`.")
 	}
 	if attrSet(cfg.ScheduleMode) {
 		switch cfg.ScheduleMode.ValueString() {
@@ -271,8 +269,8 @@ func (r *jobResource) setJobLabelsAll(ctx context.Context, data *jobResourceMode
 	return diags
 }
 
-// setJobState reconciles stable metadata and the workflow/task reference; the
-// schedule, target, and custom_* fields are config-authoritative.
+// Refresh reads the target type and instance label. Keep the configured
+// schedule, target IDs, labels and custom options in state.
 func setJobState(data *jobResourceModel, job *client.Job) {
 	data.ID = types.StringValue(strconv.FormatInt(job.ID, 10))
 	data.Name = types.StringValue(job.Name)

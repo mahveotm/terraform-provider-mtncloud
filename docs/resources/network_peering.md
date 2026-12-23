@@ -12,11 +12,15 @@ Connects router networks through the MTN Network Peering catalog workflow. Membe
 ## Example Usage
 
 ```terraform
+# Use existing, dedicated routers with non-overlapping internal networks.
+variable "hub_router_id" { type = number }
+variable "spoke_router_id" { type = number }
+
 resource "mtncloud_network_peering" "private" {
   name          = "private"
-  router_ids    = [tonumber(mtncloud_router.app.id), tonumber(mtncloud_router.db.id)]
+  router_ids    = [var.hub_router_id, var.spoke_router_id]
   design        = "hub_and_spoke"
-  hub_router_id = tonumber(mtncloud_router.app.id)
+  hub_router_id = var.hub_router_id
 }
 ```
 

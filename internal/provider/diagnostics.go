@@ -12,13 +12,12 @@ import (
 	"github.com/mahveotm/terraform-provider-mtncloud/internal/client"
 )
 
-// parseID converts a string state ID into the numeric ID the API uses. On failure
-// it records a diagnostic and returns ok=false so the caller can bail out.
+// parseID validates a positive numeric API ID stored as a Terraform string.
 func parseID(id types.String, label string, diags *diag.Diagnostics) (int64, bool) {
 	parsed, err := strconv.ParseInt(id.ValueString(), 10, 64)
 	if err != nil || parsed <= 0 {
 		diags.AddError(fmt.Sprintf("Invalid %s ID", label),
-			"Expected a positive numeric ID.")
+			"Expected a positive numeric ID. Check the MTN Cloud identifier and the import format for this resource.")
 		return 0, false
 	}
 	return parsed, true

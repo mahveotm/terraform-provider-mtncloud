@@ -46,18 +46,19 @@ func (r *LBPolicy) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 
 		return a
 	}
-	resp.Schema = schema.Schema{Description: "Append an enabled HTTP policy. Host and path conditions must both match when supplied together. Chain policies in position order using depends_on. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.", Attributes: map[string]schema.Attribute{
+	actions := []string{"REJECT", "REDIRECT_TO_POOL", "REDIRECT_TO_URL"}
+	resp.Schema = schema.Schema{Description: "Appends an enabled HTTP policy. Supply `host`, `path_prefix` or both. When supplied together, both conditions must match. Chain policies in position order using `depends_on`. Changing a policy replaces it and can interrupt traffic. Remove later policies before replacing earlier ones. Requires access to the lboperate.terraform task.", Attributes: map[string]schema.Attribute{
 		"network_id":       lbNetwork(),
 		"load_balancer_id": lbFixed("Parent load balancer ID."),
 		"listener_id":      lbFixed("Parent HTTP listener ID."),
 		"id":               computedIDAttribute("Cloud identifier."),
 		"name":             lbFixed("Policy name."),
 		"position":         schema.Int64Attribute{Required: true, Description: "One-based append position.", Validators: []validator.Int64{int64validator.AtLeast(1)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}},
-		"action":           lbFixed("Action on match.", "REJECT", "REDIRECT_TO_POOL", "REDIRECT_TO_URL"),
+		"action":           lbFixed("Action on a matching request. Choose from "+joinQuoted(actions)+".", actions...),
 		"host":             optional("Exact request hostname."),
 		"path_prefix":      optional("Request path starting with /."),
-		"redirect_url":     optional("Absolute HTTP or HTTPS URL for REDIRECT_TO_URL."),
-		"redirect_pool_id": optional("HTTP pool for REDIRECT_TO_POOL.")}}
+		"redirect_url":     optional("Absolute HTTP or HTTPS URL without credentials. Set only for `REDIRECT_TO_URL`."),
+		"redirect_pool_id": optional("HTTP pool ID. Set only for `REDIRECT_TO_POOL`.")}}
 }
 
 func (d LBPolicyModel) ref() client.LBRef {
@@ -112,7 +113,7 @@ func (r *LBPolicy) ValidateConfig(ctx context.Context, q resource.ValidateConfig
 		}
 	}
 	if !d.Action.IsUnknown() && !d.RedirectPoolID.IsUnknown() && !d.RedirectURL.IsUnknown() && ((d.Action.ValueString() == "REDIRECT_TO_POOL") != (!d.RedirectPoolID.IsNull()) || (d.Action.ValueString() == "REDIRECT_TO_URL") != (!d.RedirectURL.IsNull())) {
-		o.Diagnostics.AddError("Invalid redirect", "Supply only the destination required by action.")
+		o.Diagnostics.AddError("Invalid redirect", "For REDIRECT_TO_POOL supply redirect_pool_id. For REDIRECT_TO_URL supply redirect_url. For REJECT omit both.")
 	}
 }
 

@@ -65,7 +65,7 @@ func (r *networkDomainResource) Schema(_ context.Context, _ resource.SchemaReque
 			"public_zone":       rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether this is a public DNS zone. Defaults to `false`."},
 			"domain_controller": rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether this domain is joined to an Active Directory controller. Defaults to `false`."},
 			"domain_username":   rschema.StringAttribute{Optional: true, Description: "Username for the Active Directory domain controller."},
-			"domain_password":   rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Password for the Active Directory domain controller. Write-only."},
+			"domain_password":   rschema.StringAttribute{Optional: true, Sensitive: true, Description: "Active Directory domain controller password. Terraform stores this sensitive value in state. Refresh cannot detect password changes and import cannot recover it."},
 		},
 	}
 }
@@ -177,5 +177,5 @@ func setNetworkDomainState(data *networkDomainResourceModel, domain *client.Netw
 	data.PublicZone = mergeAPIBool(data.PublicZone, domain.PublicZone)
 	data.DomainController = mergeAPIBool(data.DomainController, domain.DomainController)
 	data.DomainUsername = mergeAPIString(data.DomainUsername, domain.DomainUsername)
-	// domain_password is write-only; keep prior state.
+	// The API omits the password. Preserve the configured sensitive value in state.
 }

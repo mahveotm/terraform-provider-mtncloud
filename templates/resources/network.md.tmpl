@@ -18,7 +18,9 @@ description: |-
 ## Lifecycle
 
 Changing the group, project or network type replaces the network. Check attached VMs
-and routers before planning the change.
+and routers before planning the change. Creation uses the first cloud
+reported for the group. Choose a group with one cloud to avoid ambiguity.
+The provider's `cloud_id` filter does not select that cloud.
 
 ## Confirming deletion
 

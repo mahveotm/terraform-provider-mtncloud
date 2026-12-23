@@ -86,8 +86,8 @@ unverified. There were no eligible independent block storage servers.
 
 ## 2026-12-23 — Lifecycle review and onboarding
 
-The [lifecycle audit](lifecycle-audit.md) covers the 55 managed resources
-in scope. Terraform 1.14 installed the signed v0.6.5 package selected by
+The original [lifecycle audit](lifecycle-audit.md) covered 55 managed
+resources. Terraform 1.14 installed the signed v0.6.5 package selected by
 the README. Both that package and the local candidate returned the same
 group inventory without proposing managed changes. A separate plan
 rejected a mismatched tenant and the correctly scoped read succeeded.
@@ -109,10 +109,6 @@ The S3 fixture returned both an HTML gateway 404 and a structured
 `NoSuchKey` response. Only the latter confirmed object absence. There
 were no existing MOS credentials for a live write test.
 
-The combined local race suite covered 6,028 of 13,865 Go statements
-(43.48%). Ten of 212 files had no covered statements. The coverage
-summary in CI uses the same profile and excludes live acceptance runs.
-
 ## 2026-12-23 — Saved plans, retries and operational reads
 
 The optional replacement checker ran against Terraform 1.14 saved plans
@@ -122,17 +118,7 @@ destroy plan. Zero spending and Terraform's destruction protection each
 rejected replacement in separate checks. No network plan was applied.
 Direct apply bypasses the checker.
 
-### Floating IP retries and statement coverage
-
-Two uncached local runs of `go test -count=1 -coverprofile=coverage.out ./...`
-passed with Terraform 1.14.0. On the reviewed starting tree, 5,960 of
-13,846 statements ran (43.04%). With only the floating IP safeguard and
-its regression test, 5,976 of 13,855 ran (43.13%). Both profiles contained
-212 files. Files with no covered statements fell from 12 to 11. These
-figures exclude live probes and code in other packages exercised indirectly.
-The remaining uncovered client files include object storage, schedules,
-messaging and database operations. Prioritize object deletion and
-interrupted workflow recovery when those services are available.
+### Floating IP retries
 
 A simulated rate limit followed by an address change previously produced
 two detach requests. The focused regression passed under the race detector
@@ -141,7 +127,6 @@ address before each attach or detach attempt. A transport limited to GET
 requests rejected the stale VM operation at the live 404 for a deleted
 test VM. Neither test VM remained in inventory. No live address was
 attached, detached or reassigned.
-
 
 ### Inventory reconciliation
 

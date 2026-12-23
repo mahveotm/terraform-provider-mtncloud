@@ -2,12 +2,12 @@
 page_title: "mtncloud_ipv4_ip_pool Resource - mtncloud"
 subcategory: "Networking"
 description: |-
-  Manages a Morpheus-managed IPv4 address pool in MTN Cloud.
+  Manages an MTN Cloud IPv4 address pool.
 ---
 
 # mtncloud_ipv4_ip_pool (Resource)
 
-Manages a Morpheus-managed IPv4 address pool in MTN Cloud.
+Manages an MTN Cloud IPv4 address pool.
 
 ## Example Usage
 

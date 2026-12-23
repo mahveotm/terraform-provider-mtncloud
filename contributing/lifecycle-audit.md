@@ -1,7 +1,8 @@
 # Managed resource lifecycle audit
 
-December 23, 2026 · v0.7.0 candidate · 55 resources reviewed. The independent
-Container Engine workstream is excluded. Names omit the `mtncloud_` prefix.
+The December 23, 2026 review covered 55 resources. The table also includes
+the subsequent source review of the Container Engine order. Names omit
+the `mtncloud_` prefix.
 
 This is a source review of the resource handlers in `internal/provider` and
 the corresponding operations in `internal/client`. It records review targets
@@ -17,7 +18,7 @@ for dated live evidence and [support limits](../docs/guides/support.md).
   Inspect the remote inventory before repeating creation.
 - **Import** is available except for the two rows marked *no import*. Check
   the resource's import syntax and inspect the first plan, especially
-  when the API omits write-only settings. An import does not confer proof
+  for credentials and settings the API cannot return. An import does not confer proof
   of ownership or approval to delete an associated workload.
 - The shared HTTP client can retry throttling and renew authentication.
   Network failures and server errors do not trigger automatic write retries.
@@ -82,6 +83,7 @@ After a workflow timeout inspect membership before resubmitting a change.
 | managed_database_order | Receipt with application evidence | Inspect all members after workflow failure |
 | kafka_order | Receipt | Reconcile brokers after partial delivery |
 | rabbitmq_order | Receipt | Verify broker and retained messages |
+| container_engine_order | Receipt only, no cluster ownership | Verify service delivery and remove billable infrastructure separately in MTN Cloud |
 | kubernetes_order | Receipt and cluster evidence | Verify initial roles and worker drift separately |
 
 ## Identity, monitoring and automation

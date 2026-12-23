@@ -19,9 +19,7 @@ type Role struct {
 	MultitenantLocked *Flag  `json:"multitenantLocked"`
 }
 
-// RoleTypes are the role types the provider accepts. "account" (tenant) roles
-// need admin-accounts access, which the customer-admin token lacks, so creating
-// them is expected to fail; "user" roles are the supported default.
+// RoleTypes includes account roles, which require admin-accounts access.
 var RoleTypes = []string{"user", "account"}
 
 // RoleInput is the create/update payload. PermissionSet is a raw JSON document in

@@ -7,6 +7,7 @@ repository root.
 | I want to… | Guide |
 |---|---|
 | Build the provider or change a resource | [Development](contributing/development.md) |
+| Edit Registry pages, examples or guides | [Documentation sources and conventions](contributing/development.md#change-documentation) |
 | Run local checks and reproduce CI | [Testing](contributing/testing.md) |
 | Choose a fixture or add a regression test | [Writing tests](contributing/writing-tests.md) |
 | Test against MTN Cloud or clean up an interrupted run | [Acceptance testing](contributing/acceptance-testing.md) |

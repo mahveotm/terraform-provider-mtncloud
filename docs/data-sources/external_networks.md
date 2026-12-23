@@ -33,19 +33,19 @@ Confirm the gateway network in the target project, then use its ID on the
 
 ### Optional
 
-- `cloud_id` (Number) Cloud/zone ID. Inferred only when the selected group has exactly one cloud.
-- `group` (String) Group name. Defaults to the provider group.
-- `resource_pool` (String) Resource pool name or code. Defaults to the provider resource_pool. Options are scoped to this project.
+- `cloud_id` (Number) Cloud ID. Set it here if the group has multiple clouds. This lookup does not inherit the provider’s `cloud_id`.
+- `group` (String) Group name. Required here or on the provider.
+- `resource_pool` (String) Project name or pool code. Required here or as the provider project.
 
 ### Read-Only
 
 - `id` (String) Identifier of the group, cloud, and resource pool used for discovery.
-- `networks` (Attributes List) Available external networks. IDs are Morpheus network IDs suitable for mtncloud_router.external_network_id, not OpenStack UUIDs. (see [below for nested schema](#nestedatt--networks))
+- `networks` (Attributes List) Available external networks. Use the numeric network ID for `mtncloud_router.external_network_id`. (see [below for nested schema](#nestedatt--networks))
 
 <a id="nestedatt--networks"></a>
 ### Nested Schema for `networks`
 
 Read-Only:
 
-- `id` (Number) Morpheus external network ID.
+- `id` (Number) Numeric MTN Cloud network ID for a router gateway.
 - `name` (String) External network name.

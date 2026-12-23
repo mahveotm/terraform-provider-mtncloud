@@ -33,5 +33,5 @@ notification addresses.
 
 - `email_address` (String) Email notification address.
 - `id` (String) Numeric identifier of the contact.
-- `slack_hook` (String) Slack incoming-webhook URL.
+- `slack_hook` (String) Slack incoming webhook URL. Terraform stores this URL in state and can display it in plan output. Restrict access to both.
 - `sms_address` (String) SMS notification address.

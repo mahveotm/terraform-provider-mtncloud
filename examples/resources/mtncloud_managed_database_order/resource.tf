@@ -1,4 +1,10 @@
 # Set MTN_CLOUD_MANAGED_DATABASE_PASSWORD on the Terraform runner.
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+variable "plan" { type = string }
+
 resource "mtncloud_managed_database_order" "service" {
   name                = "orders"
   group               = var.group

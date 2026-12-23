@@ -40,7 +40,9 @@ Identity and access
 {{- else if eq .Name "mtncloud_contact" "mtncloud_monitoring_alert" "mtncloud_monitoring_check"
     "mtncloud_monitoring_group" -}}
 Monitoring
-{{- else if eq .Name "mtncloud_budget" "mtncloud_wiki_page" -}}
+{{- else if eq .Name "mtncloud_billing_summary" "mtncloud_budget" "mtncloud_invoices" "mtncloud_resource_costs" -}}
+Billing
+{{- else if eq .Name "mtncloud_wiki_page" -}}
 Administration
 {{- else -}}
 General
@@ -66,7 +68,7 @@ Require both `complete` and an empty `conflicts` list. If the review is incomple
 compare `unresolved` with the independent roster before approving access.
 {{- else if eq .Name "mtncloud_placement_review" -}}
 Compare `policy_sha256` with the approved policy digest. Require `complete` and an
-empty `exceptions` list. See [placement controls](../index.md#tenant-and-placement-controls).
+empty `exceptions` list. See [placement controls](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs#tenant-and-placement-controls).
 {{- else if eq .Name "mtncloud_privileged_activity" -}}
 Check both `unapproved_event_ids` and `missing_event_ids`. If coverage is
 incomplete, inspect `unresolved` and retry with a smaller time window.
@@ -75,7 +77,7 @@ Inspect `unresolved` before accepting an empty `violations` list. Require `compl
 and test actual connectivity separately. See the [exposure review](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/vm-exposure-review).
 {{- else if eq .Name "mtncloud_recovery_readiness" -}}
 Require `ready` before deployment. Use `unresolved` for missing evidence and
-`violations` for failed checks. See [recovery objectives and signed records](../guides/snapshot-recovery.md#verify-recovery-readiness).
+`violations` for failed checks. See [recovery objectives and signed records](../guides/snapshot-recovery.md).
 {{- else if eq .Name "mtncloud_app" -}}
 Supply `expected_instance_ids` from a trusted baseline. Without it, null membership
 differences mean no comparison was made.
@@ -86,21 +88,33 @@ original order if multiple applications share a name.
 Match the job ID to the configured [backup job](../resources/backup_job.md). Check
 the assigned sources separately before relying on its schedule.
 {{- else if eq .Name "mtncloud_backup_types" -}}
-Use the IDs to identify available backup types. Check [snapshot support](../guides/snapshot-recovery.md#check-snapshot-support) separately before
+Use the IDs to identify available backup types. Check [snapshot support](../guides/snapshot-recovery.md) separately before
 planning a VM rollback.
 {{- else if eq .Name "mtncloud_backups" -}}
 Match the IDs to the sources assigned to the job. Check [backup results](backup_results.md) for individual runs and verify that the expected data
 can be restored.
 {{- else if eq .Name "mtncloud_backup_results" -}}
-Investigate failed or missing runs in MTN Cloud. Check [restore history](backup_restores.md) and run a [restore drill](../guides/recovery.md#restore-drill) before relying on a recovery point.
+Investigate failed or missing runs in MTN Cloud. Check [restore history](backup_restores.md) and run a [restore drill](../guides/recovery.md) before relying on a recovery point.
 {{- else if eq .Name "mtncloud_backup_restores" -}}
 Check the restore ID and status against MTN activity before retrying a request.
 Verify the application data on the target after the restore completes.
 {{- else if eq .Name "mtncloud_instance_snapshots" -}}
-Confirm the snapshot ID, source VM and completion status before [rolling back a stopped VM](../guides/snapshot-recovery.md#roll-back-a-stopped-vm).
+Confirm the snapshot ID, source VM and completion status before [rolling back a stopped VM](../guides/snapshot-recovery.md).
+{{- else if eq .Name "mtncloud_billing_summary" -}}
+Use `total_price` for the monthly account amount. Compare prices only within one
+currency and convert the decimal strings with `tonumber()` for numeric comparisons.
+See [billing and spending controls](../guides/billing.md).
+{{- else if eq .Name "mtncloud_invoices" -}}
+Use [billing summary](billing_summary.md) for one tenant total. Filtering only
+on `summary_invoice = true` can include summaries for several levels of the same
+usage. Restrict access to plans and state containing financial records.
+{{- else if eq .Name "mtncloud_resource_costs" -}}
+Check `unattributed_count` before interpreting a project total. If it is positive,
+some matching invoices lack project IDs and cannot be assigned to that project.
+See [billing and spending controls](../guides/billing.md).
 {{- else if eq .Name "mtncloud_budget" -}}
-Check the year, interval and currency before comparing budgets. A budget lookup
-cannot establish the price of a [catalog order](../guides/support.md#catalog-orders).
+Check the year, interval and currency before comparing budgets. Use
+[billing summary](billing_summary.md) to review reported charges.
 {{- else if eq .Name "mtncloud_catalog_item" -}}
 Inspect the product inputs before querying [field choices](catalog_options.md).
 Confirm that the product is enabled for the intended project.
@@ -112,7 +126,7 @@ Use the selected value for the same product and project. Keep credentials out of
 `form_values`, which can appear in request URLs and state.
 {{- else if eq .Name "mtncloud_catalog_order" -}}
 Compare `execution_status` with the inventory receipt. If the workflow is missing or
-failed, check for [partial delivery](../guides/support.md#catalog-orders) before
+failed, check for [partial delivery](../guides/support.md) before
 retrying.
 {{- else if eq .Name "mtncloud_catalog_orders" -}}
 Inspect the [individual receipt](catalog_order.md) by ID before retrying a purchase.
@@ -172,7 +186,7 @@ provisioning a VM.
 Inspect the selected [cluster](kubernetes_cluster.md) by ID to verify its UUID and
 node roles. A reported status alone cannot confirm workload readiness.
 {{- else if eq .Name "mtncloud_kubernetes_cluster" -}}
-Compare the UUID and node roles with the original order before requesting [access or maintenance](../guides/kubernetes.md#access-and-maintenance).
+Compare the UUID and node roles with the original order before requesting [access or maintenance](../guides/kubernetes.md).
 {{- else if eq .Name "mtncloud_load_balancer" -}}
 Confirm the virtual address and status on the selected network. Check backend health
 separately before directing traffic to the listener.
@@ -226,7 +240,9 @@ the code where a resource expects a resource pool code.
 {{- else if eq .Name "mtncloud_role" -}}
 Verify `role_type` before assigning the role. Use an [access review](access_review.md) to check for conflicting grants.
 {{- else if eq .Name "mtncloud_routers" -}}
-Match the router to the intended network before changing attachments. See [network discovery](../guides/networking.md).
+With a group, project or cloud filter, the router must have at least one matching
+internal network. A shared external gateway cannot establish its project. See
+[network discovery](../guides/networking.md).
 {{- else if eq .Name "mtncloud_scale_threshold" -}}
 Compare the minimum and maximum counts with the capacity available for the workload.
 {{- else if eq .Name "mtncloud_security_group" -}}
@@ -235,8 +251,9 @@ Confirm the group is active in the intended project. Inspect [VM exposure](insta
 Use a project filter when names repeat. Confirm the location before using a cloud
 UUID as a security group rule target.
 {{- else if eq .Name "mtncloud_ssl_certificate" "mtncloud_ssl_certificates" -}}
-Match the certificate ID to the intended listener. Check expiry and the served
-certificate chain separately.
+Use the numeric ID for certificate inventory. A [listener](../resources/load_balancer_listener.md)
+that terminates HTTPS requires a TLS container reference from the console. Check
+expiry and the served certificate chain separately.
 {{- else if eq .Name "mtncloud_storage_servers" -}}
 Use the server ID to check [block storage eligibility](../guides/block-storage.md).
 A visible server may lack an enabled volume type.

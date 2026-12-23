@@ -28,10 +28,7 @@ func containsStr(list []string, want string) bool {
 	return false
 }
 
-// ValidateConfig enforces per-type validity for the single mtncloud_task resource:
-// fields that don't belong to the selected `type` are rejected, and the fields a
-// type requires are checked present. This gives per-type resources' strictness
-// without separate resources (the AWS ConflictsWith/CustomizeDiff approach).
+// ValidateConfig checks the required and permitted fields for each task type.
 func (r *taskResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	taskSecrets.resolve(ctx, req.Config, nil, nil, &resp.Diagnostics, nil)
 	var cfg taskResourceModel
@@ -82,7 +79,7 @@ func (r *taskResource) ValidateConfig(ctx context.Context, req resource.Validate
 	for _, a := range specific {
 		if attrPresent(a.value) && !containsStr(a.allowed, tt) {
 			resp.Diagnostics.AddAttributeError(path.Root(a.name), "Attribute Not Valid For Task Type",
-				fmt.Sprintf("`%s` is not valid when `type = %q`; it applies to: %s.", a.name, tt, joinQuoted(a.allowed)))
+				fmt.Sprintf("`%s` is invalid for `type = %q`. Supported task types are %s.", a.name, tt, joinQuoted(a.allowed)))
 		}
 	}
 

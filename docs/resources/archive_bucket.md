@@ -26,7 +26,8 @@ resource "mtncloud_archive_bucket" "vault" {
 Changing `storage_provider` replaces the archive bucket. Confirm that you can
 recover the archived data before approving replacement or deletion.
 
-Terraform records the backing registration in `storage_provider_id` on
+Version 0.6.5 lacks the registration ID checks described here.
+This build records the backing registration in `storage_provider_id` on
 creation or import. For older state, refresh with the original provider
 name before saving a new plan. Check the ID against MTN if that name
 has been reused.

@@ -23,10 +23,11 @@ commit and update `content_path`. For a connected private repository,
 use `source_type = "repository"`, set `repository_id` and `content_ref`,
 and use `examples/scheduled-batch-processing/summary.sh` as the path.
 
-Use Terraform 1.5 or later with a provider build from this checkout.
-Set `MTN_CLOUD_TOKEN` in the environment and use a separate state from
-the worker. Adapt these inputs in `terraform.tfvars`. The instance lookup
-checks that the worker is visible in the selected project.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to read the worker and manage tasks, schedules and jobs.
+Use a separate state from the worker. Choose a group with one cloud and
+adapt these inputs in `terraform.tfvars`. The lookup checks that the
+worker is visible in the selected project.
 
 ```hcl
 group     = "MTNNG_CLOUD_AZ_1"

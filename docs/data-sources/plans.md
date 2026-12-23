@@ -27,13 +27,13 @@ are reported in bytes. Check the plan again if you change the VM type.
 
 ### Required
 
-- `type` (String) Instance type code, for example MTN-CS10.
+- `type` (String) Instance type code, for example `MTN-CS10`. The type must have a default layout.
 
 ### Optional
 
-- `group` (String) Group name. Defaults to the provider group. Required for project and plan discovery.
+- `group` (String) Group name. Defaults to the provider group. A group with an associated cloud is required here or on the provider. If the group spans multiple clouds, select one with the provider's `cloud_id`.
 - `name_regex` (String) Regular expression to match against names.
-- `resource_pool` (String) Project name or code. Defaults to the provider resource_pool. Requires a group for name resolution.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Both forms require a group with one cloud after applying the provider’s `cloud_id` filter.
 
 ### Read-Only
 

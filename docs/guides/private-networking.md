@@ -34,8 +34,7 @@ mkdir -p "$HOME/mtn-labs"
 mkdir "$lab" && cp examples/three-tier-application/main.tf "$lab/" && cd "$lab"
 ```
 
-Stop if the directory already exists. To reproduce the v0.6.4 configuration,
-add `version = "= 0.6.4"` below `source` in the copied provider requirement.
+Stop if the directory already exists. Keep the version constraints in the example.
 
 Check that the `demo-*` names and `10.42.10.0/24`, `10.42.20.0/24` and
 `10.42.30.0/24` are free. To change the ranges, edit `local.tiers` in
@@ -47,6 +46,7 @@ and can grant wider access than the tier rules.
 
 Save your own placement and sizing values in `terraform.tfvars`. Use
 [network discovery](networking.md) to confirm the project and cloud.
+Choose a [plan](../data-sources/plans.md) available for your instance type.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"

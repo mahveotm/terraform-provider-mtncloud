@@ -12,7 +12,7 @@ import (
 
 // Generate provider documentation under docs/ from the schema descriptions and
 // the examples/ directory. Run with `go generate ./...` or `make docs`.
-//go:generate go tool tfplugindocs generate --provider-name mtncloud --tf-version 1.11.4
+//go:generate go tool tfplugindocs generate --provider-name mtncloud --tf-version 1.14.0
 
 var version = "dev"
 

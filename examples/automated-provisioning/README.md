@@ -13,13 +13,14 @@ commit and update `content_path`. For a connected private repository,
 use `source_type = "repository"`, set `repository_id` and `content_ref`,
 and use `examples/automated-provisioning/prepare.sh` as the path.
 
-Use Terraform 1.5 or later and a provider build from this checkout. Choose a
-Linux image with `sh`, `install` and `awk`. The network must allow the MTN
-management agent to connect. Review the default security group and the
-[script](prepare.sh) before granting it elevated access on the new VM.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to manage tasks, workflows and VMs. Choose an existing
+private network in a test project and a Linux image with `sh`, `install`
+and `awk`. The network must allow the MTN management agent to connect.
+Review the default security group and the [script](prepare.sh) before
+granting it elevated access on the new VM.
 
-Supply `MTN_CLOUD_TOKEN` through the environment. Adapt these values in
-`terraform.tfvars` in this directory, using a dedicated state.
+Use a dedicated state. Adapt these values in `terraform.tfvars`.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"
@@ -36,8 +37,9 @@ terraform apply
 terraform output -raw worker_id
 ```
 
-If VM creation fails, run `terraform destroy` here to remove any task and
-workflow already created before discarding the state.
+If provisioning fails, keep the state and [reconcile the VM](../../docs/guides/recovery.md)
+against MTN Cloud before retrying or destroying anything. A timeout can
+leave a billable VM even if Terraform has no ID for it.
 
 Check the workflow history in MTN Cloud and confirm that
 `/var/lib/report-example/results.csv` contains three lines on the VM.

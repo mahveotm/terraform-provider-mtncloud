@@ -45,7 +45,7 @@ func (r *messagingOrder) Metadata(_ context.Context, q resource.MetadataRequest,
 
 func (r *messagingOrder) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
 	a := receiptOrderAttributes(r.code)
-	desc := "Preview a billable " + r.label + " catalog order. Inputs are immutable. Terraform tracks only the inventory receipt. Forgetting it leaves infrastructure and charges in place."
+	desc := "Submits a billable " + r.label + " catalog order on apply. This preview resource tracks only the inventory receipt. Order inputs are immutable. Removing the receipt from state leaves infrastructure and charges in place."
 	if r.code == client.KafkaCode {
 		addAdminOrderAttributes(a, kafkaEnv, true)
 		a["root_volume_size_gb"] = schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(client.KafkaMinRootGB)}, Description: "Request at least 100 GB. MTN adds a separate 60 GB data disk automatically. Account for both disks when estimating charges."}

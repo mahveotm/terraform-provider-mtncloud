@@ -13,8 +13,8 @@ Manages an MTN Cloud network (DNS / Active Directory) domain.
 
 ```terraform
 resource "mtncloud_network_domain" "corp" {
-  name        = "corp.example.ng"
-  fqdn        = "corp.example.ng"
+  name        = "corp.example.org"
+  fqdn        = "corp.example.org"
   description = "Corporate DNS domain"
   visibility  = "private"
   active      = true
@@ -38,7 +38,7 @@ name. Protect state if you supply a domain password.
 - `active` (Boolean) Whether the domain is active. Defaults to `true`.
 - `description` (String) Description of the network domain.
 - `domain_controller` (Boolean) Whether this domain is joined to an Active Directory controller. Defaults to `false`.
-- `domain_password` (String, Sensitive) Password for the Active Directory domain controller. Write-only.
+- `domain_password` (String, Sensitive) Active Directory domain controller password. Terraform stores this sensitive value in state. Refresh cannot detect password changes and import cannot recover it.
 - `domain_username` (String) Username for the Active Directory domain controller.
 - `fqdn` (String) Fully qualified domain name.
 - `public_zone` (Boolean) Whether this is a public DNS zone. Defaults to `false`.
@@ -50,8 +50,10 @@ name. Protect state if you supply a domain password.
 
 ## Import
 
-Use the numeric ID from MTN Cloud. Replace the resource address below with the
-address in your configuration, then run `terraform plan` to check for changes.
+Use the numeric domain ID. If MTN Cloud omits the fully qualified domain name,
+this build also accepts `ID/FQDN`. Version 0.6.5 accepts only the numeric ID.
+Verify the name independently and supply any
+required domain credentials separately.
 
 ```shell
 terraform import mtncloud_network_domain.corp 123

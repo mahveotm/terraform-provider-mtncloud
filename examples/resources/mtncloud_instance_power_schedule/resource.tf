@@ -1,3 +1,4 @@
+# Use the office schedule from the mtncloud_power_schedule example.
 variable "existing_vm_id" {
   type = string
 }

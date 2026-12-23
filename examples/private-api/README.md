@@ -5,10 +5,11 @@ Confirm the gateway can reach both placements. Check the default security
 group first. It stays attached and a broader allow rule can still expose
 the servers.
 
-Use a provider build with `mtncloud_networks` and instance `network_id`.
-Supply `MTN_CLOUD_TOKEN` through your secret store. Replace these example
-values in a local `terraform.tfvars`. Use the source IP the servers see
-after gateway address translation.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to list networks, manage VMs and security groups and run
+the Security Groups catalog workflow. Choose a group with one cloud.
+Replace these values in a local `terraform.tfvars`. Use the source IP the
+servers see after gateway address translation.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"
@@ -28,8 +29,13 @@ Reordering the zones replaces VMs.
 No floating IP is requested. If MTN reports one after creation, Terraform
 stops without rolling back the VM. Isolate it and investigate.
 
-After applying, configure private administration and patching since the
-management agent is disabled. Install the application and TLS certificates,
+After reviewing the plan, run `terraform apply`. The management agent is
+disabled. Arrange private administration and patching for each VM.
+Install the application and TLS certificates,
 then register both backends with the gateway. Verify HTTPS from the gateway
 and confirm an unrelated host cannot connect. Drain each backend in turn
 and check that the other continues serving requests.
+
+To clean up, drain and unregister both servers at the gateway. Save any
+required data, then run `terraform destroy` and verify that the VMs and
+security group are gone. The existing gateway and network remain.

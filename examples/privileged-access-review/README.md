@@ -6,14 +6,13 @@ pairs and event IDs from an access review outside Terraform.
 
 ## Run a read-only review
 
-Use Terraform 1.11+ and a dedicated principal with read access to the authenticated identity, tenant users, roles, effective permissions and activity.
+Use Terraform 1.11 or later. Give the review principal read access to the
+authenticated identity, tenant users, roles, effective permissions and activity.
 Set `MTN_CLOUD_TOKEN_FILE` to a protected token file. Verify the console
 endpoint and supply the expected tenant ID independently of the token.
 
-Adapt these illustrative values in a private file outside the repository.
-Before v0.7.0 is published, use the [development checkout instructions](../../contributing/development.md#validate-review-examples-before-release)
-to validate and plan with the local provider. Replace the example directory
-in both commands with `examples/privileged-access-review`.
+Save the following as `/secure/review.tfvars` outside the repository.
+Replace the sample values with independently verified inputs.
 
 ```hcl
 tenant_id         = 1001
@@ -28,16 +27,16 @@ window = {
 approved_event_ids = []
 ```
 
-With v0.7.0 or later available from the Registry, run from this directory.
+Run the review from an isolated copy of this directory.
 
 ```sh
 terraform init
 terraform plan -input=false -var-file=/secure/review.tfvars
 ```
 
-Use lowercase UUIDs for event IDs. An empty approval list expects no events. The plan fails on conflicts,
-incomplete evidence, missing expected users, missing approved events or
-unapproved events. A passing plan reports the number of approvals.
+Use lowercase UUIDs for event IDs. An empty approval list expects no events.
+The plan fails on conflicts, incomplete evidence, missing expected users,
+missing approved events or unapproved events. A passing plan reports the number of approvals.
 Current assignments cannot establish historical privileges or log retention.
 
 ## Cleanup

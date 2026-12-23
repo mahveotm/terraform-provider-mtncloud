@@ -2,7 +2,8 @@ terraform {
   required_version = ">= 1.5"
   required_providers {
     mtncloud = {
-      source = "mahveotm/mtncloud"
+      source  = "mahveotm/mtncloud"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -46,9 +47,10 @@ resource "mtncloud_network" "site" {
 }
 
 data "mtncloud_network" "site" {
-  for_each = mtncloud_network.site
-  name     = each.value.name
-  cloud_id = each.value.cloud_id
+  for_each         = mtncloud_network.site
+  name             = each.value.name
+  cloud_id         = each.value.cloud_id
+  resource_pool_id = each.value.resource_pool_id
 }
 
 resource "mtncloud_router" "site" {

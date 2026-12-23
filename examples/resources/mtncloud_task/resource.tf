@@ -1,16 +1,19 @@
-# Shell script task (inline content), run on the provisioned resource.
+# Supply a reviewed, idempotent shell script. Terraform saves its contents in state.
+variable "script_path" {
+  type = string
+}
 resource "mtncloud_task" "deploy" {
   name           = "deploy-app"
   type           = "shell"
   source_type    = "local"
-  content        = file("${path.module}/deploy.sh")
+  content        = file(var.script_path)
   execute_target = "resource"
-  sudo           = true
+  sudo           = false
   retryable      = true
   retry_count    = 3
 }
 
-# Ansible playbook task sourced from a git integration/repository.
+# Replace the Git integration ID and reference with an approved playbook source.
 resource "mtncloud_task" "configure" {
   name     = "configure-web"
   type     = "ansible"
@@ -30,16 +33,14 @@ resource "mtncloud_task" "notify" {
   subject       = "Deployment finished"
 }
 
-# Write-attributes task: set custom attributes on the target during a workflow.
-# `attributes` is a JSON object string; if the WAF rejects the JSON body, have it
-# allow the payload.
+# Encode custom attributes as a JSON object for the write_attributes task.
 resource "mtncloud_task" "tag" {
   name       = "tag-environment"
   type       = "write_attributes"
   attributes = jsonencode({ environment = "production" })
 }
 
-# Nested-workflow task: run an existing operational workflow as a task.
+# Supply the name of an existing operational workflow to run as a task.
 data "mtncloud_workflow" "ops" {
   name = "operational-maintenance"
 }

@@ -2,12 +2,12 @@
 page_title: "mtncloud_instance Data Source - mtncloud"
 subcategory: "Compute"
 description: |-
-  Looks up an MTN Cloud instance by numeric ID or exact name. Specify exactly one.
+  Looks up a single MTN Cloud instance by numeric ID or exact name. Specify exactly one of id or name.
 ---
 
 # mtncloud_instance (Data Source)
 
-Looks up an MTN Cloud instance by numeric ID or exact name. Specify exactly one.
+Looks up a single MTN Cloud instance by numeric ID or exact name. Specify exactly one of `id` or `name`.
 
 ## Example Usage
 
@@ -27,10 +27,10 @@ selected settings, follow the [adoption guide](../guides/adoption.md).
 
 ### Optional
 
-- `group` (String) Group name. Defaults to the provider group. Required for project and plan discovery.
-- `id` (Number) Numeric identifier. Omit if using name.
-- `name` (String) Exact name. Omit if using id.
-- `resource_pool` (String) Project name or code. Defaults to the provider resource_pool. Requires a group for name resolution.
+- `group` (String) Group name. Defaults to the provider group.
+- `id` (Number) Positive numeric identifier. Returned when looking up by `name`.
+- `name` (String) Exact name. Returned when looking up by `id`.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Both forms require a group with one cloud after applying the provider’s `cloud_id` filter.
 
 ### Read-Only
 

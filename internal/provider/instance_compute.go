@@ -116,7 +116,7 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 		resp.Diagnostics.AddError("Instance has attached data disks", "Resizing or replacing this instance could remove data disks. Back up and migrate the disks before continuing.")
 	}
 	if !plan.FloatingIPPool.IsUnknown() && !plan.FloatingIPPool.IsNull() && !state.FloatingIPPool.IsNull() && !plan.FloatingIPPool.Equal(state.FloatingIPPool) {
-		resp.Diagnostics.AddError("Floating IP already managed", "Remove floating_ip_pool and apply to release the address before requesting a different pool.")
+		resp.Diagnostics.AddError("Floating IP already managed", "Remove floating_ip_pool and apply to detach the address before requesting a different pool. Check whether the project still holds the previous address.")
 	}
 }
 

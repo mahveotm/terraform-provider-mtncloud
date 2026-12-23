@@ -42,10 +42,7 @@ func (r *roleResource) Metadata(_ context.Context, req resource.MetadataRequest,
 
 func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud role. `permission_set` is a JSON document in the Morpheus role " +
-			"API shape (global access defaults plus per-feature/cloud/instance-type/task/blueprint/… permission " +
-			"lists); it is config-authoritative and not read back. Note: creating `account` (tenant) roles needs " +
-			"admin-accounts access, which the customer-admin token typically lacks.",
+		Description: "Manages an MTN Cloud role. Creating an `account` role requires `admin-accounts` access. Verify permissions in MTN Cloud after each change because refresh cannot detect changes to `permission_set`.",
 		Attributes: map[string]rschema.Attribute{
 			"id":          computedIDAttribute("Numeric identifier of the role."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name (authority) of the role."},
@@ -67,10 +64,8 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Description: "Whether sub-tenants are prevented from modifying the role.",
 			},
 			"permission_set": rschema.StringAttribute{
-				Optional: true,
-				Description: "JSON document of role permissions in the Morpheus role API shape, e.g. " +
-					"`jsonencode({ globalSiteAccess = \"all\", featurePermissions = [{ code = \"admin-users\", access = \"full\" }] })`. " +
-					"Config-authoritative (not read back).",
+				Optional:    true,
+				Description: "Role permission fields encoded with `jsonencode`. The provider merges these fields into the API request and ignores malformed JSON. Include only permission fields. Import cannot reconstruct this argument.",
 			},
 		},
 	}

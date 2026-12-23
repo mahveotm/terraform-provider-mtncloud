@@ -1,4 +1,4 @@
-# Operational workflow: runs the referenced tasks on demand.
+# This workflow runs the deploy and notify tasks from the mtncloud_task example.
 resource "mtncloud_workflow" "maintenance" {
   name = "nightly-maintenance"
   type = "operation"
@@ -13,7 +13,7 @@ resource "mtncloud_workflow" "maintenance" {
   }
 }
 
-# Provisioning workflow: tasks run at specific provisioning phases.
+# Use the configure task from the same example after provisioning a Linux VM.
 resource "mtncloud_workflow" "provision" {
   name     = "web-provision"
   type     = "provision"

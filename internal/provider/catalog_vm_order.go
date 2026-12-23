@@ -67,7 +67,8 @@ type vmOrderModel interface {
 	request(ctx context.Context, c *client.Client, group, password string) (client.CatalogOrderRequest, error)
 }
 
-// This lifecycle owns an immutable inventory receipt, never the VM or disks.
+// All orders track an inventory receipt. Only eligible standalone orders
+// can authorize VM deletion with a separately confirmed creation ID.
 type vmOrderResource struct {
 	provisioningBase
 	label, code, passwordAttr string
@@ -81,7 +82,7 @@ func vmOrderAttributes(code string) map[string]schema.Attribute {
 		"catalog_item_id":       schema.Int64Attribute{Computed: true, Description: "Product ID resolved from " + code + "."},
 		"order_status":          schema.StringAttribute{Computed: true, Description: "Inventory status. ORDERED alone does not indicate completion."},
 		"execution_status":      schema.StringAttribute{Computed: true, Description: "Raw MTN workflow status. A successful workflow can contain a rejected request."},
-		"provisioning_status":   schema.StringAttribute{Computed: true, Description: "Provider verification result (pending, failed, unverified or running). Running confirms a linked VM, not service connectivity."},
+		"provisioning_status":   schema.StringAttribute{Computed: true, Description: "Provider verification result (`pending`, `failed`, `unverified` or `running`). A `running` result confirms a linked VM. Verify service connectivity separately."},
 		"name":                  schema.StringAttribute{Required: true, Description: "Service name submitted to MTN."},
 		"group":                 schema.StringAttribute{Optional: true, Description: "Placement group name. Defaults to the provider group."},
 		"resource_pool":         schema.StringAttribute{Required: true, Description: "Project name, ID or pool code."},
@@ -92,8 +93,8 @@ func vmOrderAttributes(code string) map[string]schema.Attribute {
 		"instance_id":           schema.Int64Attribute{Computed: true, Description: "VM verified running at creation or refresh. Null if unverified."},
 		"creation_instance_id":  schema.Int64Attribute{Computed: true, Description: "VM pinned at verified creation with a structured execution link."},
 		"creation_execution_id": schema.Int64Attribute{Computed: true, Description: "Workflow pinned at verified creation. Imported and legacy orders cannot authorize VM deletion."},
-		"delete_instance_id":    schema.Int64Attribute{Optional: true, Validators: positive, Description: "Danger. Apply the verified instance_id separately to authorize permanent VM and disk deletion at destroy. Keeps the catalog receipt. Conflicts with allow_forget."},
-		"allow_forget":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Set true in a separate apply before removing the order from state. Does not delete the service or stop billing."},
+		"delete_instance_id":    schema.Int64Attribute{Optional: true, Validators: positive, Description: "Apply the verified `creation_instance_id` separately to authorize permanent VM and disk deletion on destroy. MTN Cloud retains the receipt. Conflicts with `allow_forget = true`."},
+		"allow_forget":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Defaults to `false`. Set to `true` in a separate apply before destroying the Terraform resource to stop tracking the order. The service remains billable."},
 	}
 }
 

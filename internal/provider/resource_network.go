@@ -73,13 +73,13 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 	inheritString := []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud network using human-friendly group/zone/type/pool names.",
+		Description: "Manages a network in an MTN Cloud group. Use a private network to connect VMs and attach its subnets to a router.",
 		Attributes: map[string]rschema.Attribute{
 			"id":            computedIDAttribute("Numeric identifier of the network."),
 			"name":          rschema.StringAttribute{Required: true, Description: "Name of the network."},
-			"group":         rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Group/site name. Defaults to the provider's `group`. The group's first cloud is used as the network's zone (see cloud_id). Changing it forces a new network."},
+			"group":         rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Group name. Required here or on the provider at creation. The provider uses the group's first cloud. With a placement policy the group must have exactly one cloud. Changing the group replaces the network."},
 			"type":          rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Network type name or code (e.g. an OpenStack network type). Changing it forces a new network."},
-			"resource_pool": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Resource pool name or code. Defaults to the provider's `resource_pool`. Required for OpenStack networks. Changing it forces a new network."},
+			"resource_pool": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: inheritString, Description: "Project name or pool code. Defaults to the provider project. Set a project for OpenStack networks. Changing the project replaces the network."},
 			"description":   rschema.StringAttribute{Optional: true, Description: "Human-readable description of the network."},
 			"cidr": rschema.StringAttribute{
 				Optional:    true,
@@ -106,7 +106,7 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 			"labels": rschema.ListAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Labels applied to the network. Merged with the provider's default_labels into `labels_all`.",
+				Description: "Labels combined with the provider’s `default_labels` in `labels_all`. The prefix `pcx-group:` is reserved for network peering.",
 			},
 			"labels_all": rschema.ListAttribute{
 				Computed:    true,

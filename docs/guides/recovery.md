@@ -23,12 +23,12 @@ or repeat a restart.
 
 | Symptom | Check | Safe next step |
 |---|---|---|
-| Authentication rejected | Token expiry, final URL and file permissions | Rotate the token file and repeat a read-only plan. |
+| Authentication rejected | Token expiry, final console URL and file permissions | Check the [sign-in method](getting-started.md), clear conflicting credentials and repeat the inventory plan. |
 | Ambiguous inventory | Duplicate names, cloud, group and project | Select an exact ID or narrow the scope. |
 | Order submitted without an ID | Catalog inventory and workflow events | Pause retries. Reconcile the receipt and import the verified item. |
 | Workflow successful but provisioning failed | Event failures, spending limits and VM status | Check for partial services before ordering again. |
 | Disk resize unconfirmed | Attached disk IDs, sizes and primary NIC | Refresh and inspect the guest filesystem before another write. |
-| Missing state after load balancer timeout | Request ID, network and pool identity | Import the matching object before retrying creation. |
+| Missing state after load balancer timeout | Request ID, network and pool identity | Check [import support](support.md) for the component. Reconcile any existing allocation or member group with MTN Cloud before retrying. |
 | VM waiting for an agent | Retained VM and disk IDs, process status and the last event | Wait for provisioning to settle. If MTN refuses deletion, escalate privately with the IDs. Verify both resources disappear before replacing them. |
 | Floating IP changed during a retry | Current VM, server ID and address | Stop and establish who owns the new binding before planning another detach. |
 | Archive registration mismatch | Backing registration ID in state and MTN | Pause writes. Confirm any reassignment independently before considering a new import. |
@@ -45,13 +45,13 @@ If the response is inconclusive, check proxy and IP access policies. A 403 alone
 does not establish a geographic restriction. The provider omits query strings
 and raw denial bodies from these diagnostics.
 
-## Boolean responses
+## Interpreting API errors
 
-MTN may return a flag as a JSON boolean, a numeric 1 or 0, or a string such as
-`"on"`, `"off"`, `"yes"`, `"no"`, `"true"`, `"false"`, `"1"` or `"0"`.
-The provider accepts mixed case and surrounding whitespace in these strings.
-An unrecognized value raises a decoding error. If MTN explicitly reports
-failure, Terraform reports the refusal even when the HTTP status is 200.
+An HTTP 200 response can contain an explicit API refusal. Treat it as a
+failed request and check for partial changes. An `invalid MTN flag` error
+means the provider could not interpret a response field. Check the object's
+current status and report the operation, provider version and redacted
+diagnostic. Repeating a write can duplicate a request that already succeeded.
 
 ## Restore drill
 

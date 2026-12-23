@@ -39,14 +39,15 @@ and check the default group for broader permissions.
 
 ## Enforcement
 
-New enabled rules use MTN’s Security Groups catalog workflow. The group
-must be active with one available project location. The API token needs
+New rules are enabled by default and use the MTN Cloud Security Groups catalog
+workflow. The group must be active with one available project location. The token needs
 access to order the workflow and read inventory and job execution details.
 Terraform verifies the resulting cloud rule against the requested settings.
 Check connectivity from both an allowed and an excluded address. Other
 attached groups may grant additional access.
 
-Use `policy = "accept"` with one explicit remote.
+Set `protocol` to `tcp`, `udp` or `icmp`. Use `policy = "accept"` with one
+explicit remote. Override the default `source_type = "all"` for every enabled rule.
 
 - For ingress set `source_type` and `source`. Leave `destination_type` at
   `instance` and omit `destination`.
@@ -70,7 +71,10 @@ Explicitly disabled rules use the console API and do not grant access.
 The provider adds an ownership marker to the cloud description. Preserve
 it so import and removal can identify the rule. Create, import and destroy
 produce catalog inventory records. Refresh reads the group without submitting
-orders. After creation `cloud_synced` is false. It becomes true when refresh
+orders.
+
+The `cloud_synced` attribute is unavailable in v0.6.5. In this build it
+starts as false for new catalog rules. It becomes true when refresh
 confirms the cloud rule UUID through the group API. Legacy rules report null.
 While synchronization is pending Terraform warns and retains the last
 settings. It cannot detect a missing rule during this interval.
@@ -110,19 +114,19 @@ applying. MTN can reject duplicate rules even when descriptions differ.
 
 ### Optional
 
-- `destination` (String) Destination matched by the rule; meaning depends on `destination_type`.
-- `destination_port_range` (String) Destination port or range (0-65535), e.g. `22` for SSH, `443` for HTTPS or `8000-9000`. Required for enabled TCP or UDP rules, using ports 1-65535.
-- `destination_type` (String) How `destination` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `instance`.
+- `destination` (String) For enabled egress, supply a canonical CIDR or the remote security group’s `external_id` UUID. Omit for enabled ingress.
+- `destination_port_range` (String) Enabled TCP and UDP rules require a port or ascending range within 1–65535, such as `443` or `8000-9000`. Omit for ICMP.
+- `destination_type` (String) Defaults to `instance` for ingress. For enabled egress set `cidr` or `group`. Only disabled records can be created with `all`.
 - `direction` (String) Traffic direction the rule applies to: `ingress` or `egress`. Defaults to `ingress`.
 - `enabled` (Boolean) New rules default to enabled and use the Security Groups workflow. Explicitly disabled rules are console records only.
-- `ethertype` (String) Ethernet frame type: `IPv4` or `IPv6`.
-- `name` (String) Human-readable name for the rule.
-- `policy` (String) Action for matching traffic: `accept` or `deny`. Defaults to `accept`.
-- `port_range` (String) Source port or range (0-65535). For TCP and UDP rules with an explicit `destination_port_range`, omitting this argument sets the source range to `1-65535`.
-- `priority` (Number) Rule evaluation priority; lower values are evaluated first. Must be >= 0.
-- `protocol` (String) IP protocol the rule matches: `tcp`, `udp`, `icmp`, or `any`.
-- `source` (String) Source matched by the rule; meaning depends on `source_type` (e.g. a CIDR like `203.0.113.0/24`).
-- `source_type` (String) How `source` is interpreted: `cidr`, `group`, `instance`, or `all`. Defaults to `all`.
+- `ethertype` (String) Address family for the rule, `IPv4` or `IPv6`. Enabled rules infer it from the CIDR or default to `IPv4` for group references.
+- `name` (String) Optional rule name. Enabled rules accept up to 200 ASCII letters, digits, spaces and `._/-` characters. Omit leading and trailing spaces.
+- `policy` (String) Defaults to `accept`, the only supported policy for new enabled rules. `deny` is available for disabled records.
+- `port_range` (String) Omit for enabled rules. For TCP and UDP with a destination port, the provider sets omitted source ports to `1-65535`.
+- `priority` (Number) Nonnegative priority for disabled records. Omit for enabled rules.
+- `protocol` (String) Required for enabled rules. Set `tcp`, `udp` or `icmp`. Only disabled records can be created with `any`.
+- `source` (String) For enabled ingress, supply a canonical CIDR or the remote security group’s `external_id` UUID. Omit for enabled egress.
+- `source_type` (String) Defaults to `all`, which enabled rules reject. For enabled ingress set `cidr` or `group`. For enabled egress set `instance`.
 
 ### Read-Only
 
@@ -132,8 +136,11 @@ applying. MTN can reject duplicate rules even when descriptions differ.
 
 ## Import
 
-Use `<security_group_id>:<id>` with the complete Terraform ID, for example
-`42:catalog-123-0123456789abcdef01234567`. Keep the ownership marker intact.
+Use `<security_group_id>:<id>`. For a catalog rule, use the complete Terraform
+rule ID, for example `42:catalog-123-0123456789abcdef01234567`. The cloud UUID
+cannot substitute for this ID. Keep the ownership marker intact. Import submits
+a catalog request to list the rules and checks that marker.
+
 Legacy and disabled rules use numeric IDs as shown below.
 
 ```shell

@@ -1,8 +1,8 @@
-# A check group: several checks rolled up to one health status.
+# Set webUrl to an HTTPS endpoint you control.
 resource "mtncloud_monitoring_check" "home" {
   name       = "home-page"
   check_type = "webGetCheck"
-  config     = jsonencode({ webUrl = "https://www.example.ng" })
+  config     = jsonencode({ webUrl = "https://www.example.org/health" })
 }
 
 resource "mtncloud_monitoring_group" "frontends" {

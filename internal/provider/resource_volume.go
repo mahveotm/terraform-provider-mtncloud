@@ -51,11 +51,11 @@ func (*volumeResource) Schema(_ context.Context, _ resource.SchemaRequest, o *re
 	group := fixedPositiveID("Storage group ID when required by the server.")
 	group.Required = false
 	group.Optional = true
-	o.Schema = schema.Schema{Description: "Preview for independent block storage on eligible storage servers. VM data disks use the instance configuration instead. Expansion requires a detached resizeable volume. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.", Attributes: map[string]schema.Attribute{
+	o.Schema = schema.Schema{Description: "Manages independent block storage on eligible storage servers. This preview resource requires a detached, resizable volume for expansion. Use the instance configuration for VM data disks. Destroy is blocked until the exact volume ID has been applied separately. Back up the disk first.", Attributes: map[string]schema.Attribute{
 		"id": computedIDAttribute("Volume ID."), "name": fixed("Unique volume name."), "type_code": fixed("Enabled block volume type code."),
 		"storage_server_id": fixedPositiveID("Eligible storage server ID."), "storage_group_id": group,
 		"size_gib":         schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.Between(1, (1<<33)-1)}, Description: "Size in whole GiB. Shrink is prohibited."},
-		"delete_volume_id": schema.Int64Attribute{Optional: true, Description: "Danger. Apply the existing numeric volume ID before permanent removal. Omit during creation."},
+		"delete_volume_id": schema.Int64Attribute{Optional: true, Description: "Apply the existing numeric volume ID separately to authorize permanent deletion on destroy. Omit during creation."},
 		"uuid":             schema.StringAttribute{Computed: true, Description: "Pinned MTN volume UUID."}, "status": schema.StringAttribute{Computed: true, Description: "Observed status."}, "encrypted": schema.BoolAttribute{Computed: true, Description: "Reported encryption state when known."},
 	}}
 }
@@ -212,7 +212,7 @@ func (*attachmentResource) Metadata(_ context.Context, q resource.MetadataReques
 }
 
 func (*attachmentResource) Schema(_ context.Context, _ resource.SchemaRequest, o *resource.SchemaResponse) {
-	o.Schema = schema.Schema{Description: "Preview for stopped HVM servers. Requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.", Attributes: map[string]schema.Attribute{
+	o.Schema = schema.Schema{Description: "Manages a volume attachment on a stopped HVM server. This preview resource requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.", Attributes: map[string]schema.Attribute{
 		"id": computedIDAttribute("Server and volume ID."), "server_id": fixedPositiveID("Compute server ID, distinct from the instance ID."), "volume_id": fixedPositiveID("Independent volume ID."), "volume_uuid": schema.StringAttribute{Computed: true, Description: "Pinned disk UUID."},
 	}}
 }

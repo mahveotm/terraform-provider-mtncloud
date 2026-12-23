@@ -28,14 +28,14 @@ func (*resourceCostsDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 		return schema.Int64Attribute{Optional: true, Description: description, Validators: []validator.Int64{int64validator.AtLeast(1)}}
 	}
 	resp.Schema = schema.Schema{
-		Description: "Lists resource invoices for one billing period and one resource view. Instance summaries and ComputeServer charges can overlap. Never add these views together or combine currencies. For tenant spending use mtncloud_billing_summary. An empty result does not prove zero spend.",
+		Description: "Lists invoices for one month and one resource type. `Instance` summaries and `ComputeServer` charges can overlap. Never add these views together or combine currencies. Use `mtncloud_billing_summary` for tenant spending. An empty result does not prove zero spend.",
 		Attributes: map[string]schema.Attribute{
 			"period": invoicePeriodAttribute(true),
 			"ref_type": schema.StringAttribute{
-				Required: true, Description: "Select Instance for instance summaries or ComputeServer for individual server invoices.",
+				Required: true, Description: "Select `Instance` for instance summaries or `ComputeServer` for individual server invoices.",
 				Validators: []validator.String{stringvalidator.OneOf("Instance", "ComputeServer")},
 			},
-			"resource_id":        id("Optional ref_id in the selected view. Server IDs may differ from instance IDs."),
+			"resource_id":        id("Filter by `ref_id` in the selected view. Server IDs can differ from instance IDs."),
 			"project_id":         id("Only include invoices explicitly attributed to this project by MTN. No project is inferred from current inventory."),
 			"unattributed_count": catalogNumber("Number of matching invoices missing a project ID before project filtering. A positive count means a project review may be incomplete."),
 			"costs":              catalogList(invoiceFields(), "Matching invoices in invoice ID order. Check estimate, currency and the reference ID on each row."),

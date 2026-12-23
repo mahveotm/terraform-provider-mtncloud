@@ -35,10 +35,11 @@ mkdir -p "$HOME/mtn-labs"
 mkdir "$lab" && cp examples/disaster-recovery-drill/main.tf "$lab/" && cd "$lab"
 ```
 
-Stop if the directory already exists. To reproduce the v0.6.4 configuration,
-add `version = "= 0.6.4"` below `source` in the copied provider requirement.
+Stop if the directory already exists. Keep the version constraints in the example.
 
-Save your own placement and sizing values in `terraform.tfvars`.
+Save your own placement and sizing values in `terraform.tfvars`. Choose
+a [group and project](networking.md) and a [plan](../data-sources/plans.md)
+available for the instance type in that project.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"
