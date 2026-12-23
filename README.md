@@ -62,8 +62,7 @@ For an empty result or a failed request, see [troubleshooting](docs/guides/getti
 Start with the [deployment checklist and private web reference architecture](docs/guides/getting-started.md#production-checklist).
 Review [support levels](docs/guides/support.md#support-levels) for each
 operation before adopting existing infrastructure. For failures, see
-[troubleshooting and support](SUPPORT.md). Follow [security reporting](SECURITY.md)
-for suspected vulnerabilities.
+[troubleshooting and support](SUPPORT.md).
 
 ## Deployment tutorials
 
@@ -114,6 +113,11 @@ and use a test project for billable resources.
   [require both before promotion](examples/production-readiness).
 - [Protect a VM against deletion or replacement](docs/resources/instance.md#recovery-protection)
   by requiring current, signed recovery records.
+
+## Security
+
+Report vulnerabilities privately using the [security policy](SECURITY.md).
+Keep sensitive details out of public issues and pull requests.
 
 ## Local development
 
