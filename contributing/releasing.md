@@ -27,3 +27,24 @@ and signature. Verify the signature with the trusted public key, then verify
 the archive checksums. In a clean Terraform directory without development
 overrides, pin `mahveotm/mtncloud` to the release and run `terraform init`.
 Confirm the Registry resolves the expected version and signing identity.
+
+## Candidate checklist
+
+Record the commit, CLI version and test date with the results. Keep
+provider credentials, plans and inventory details out of release notes.
+
+- [ ] Run the compatibility fixture against the selected baseline.
+      Separately import representative disposable objects and check for
+      unexpected replacement. Upgrade tests alone missed import defects.
+- [ ] Review the [support levels](../docs/guides/support.md#support-levels)
+      against the [dated evidence](verification-records.md). Identify
+      earlier-build evidence, quota blocks and simulation-only results.
+- [ ] Rehearse the [first plan](../docs/guides/getting-started.md) and
+      confirm that the documented version constraint selects the intended
+      release. Use an exact version in the post-publication check.
+- [ ] For each authorized live run, reconcile resource IDs and dependent
+      objects against the initial inventory. Document unresolved ownership
+      or charges before proceeding.
+- [ ] After publication, verify the signed tag target, checksum signature,
+      archives and Registry installation. Run validation and a read-only
+      plan using the installed package with development overrides disabled.

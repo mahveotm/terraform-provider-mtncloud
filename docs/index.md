@@ -14,6 +14,10 @@ of MTN Nigeria.
 For application integration, scripting, and operational automation,
 see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
 
+Before a production deployment, review the [deployment checklist](guides/getting-started#production-checklist)
+and [support levels](guides/support#support-levels) for the operations
+you intend to use.
+
 ## First plan
 
 Save the example as `main.tf` in an empty directory. It lists the groups
@@ -77,6 +81,7 @@ work with v0.6.4. Production readiness requires the development build.
 | Adopt a VM without managing its deletion | [Import existing infrastructure](guides/adoption) |
 | Choose a project, network and subnet | [Network discovery](guides/networking) |
 | Work with storage | [Object storage](guides/mos), [block storage](guides/block-storage) or [file share discovery](guides/file-storage) |
+| Review invoices or block new provisioning at a spending threshold | [Billing and spending controls](guides/billing) |
 | Check recovery points or roll back a VM | [Backup and recovery](guides/snapshot-recovery) |
 | Resolve an interrupted operation | [Recovery and troubleshooting](guides/recovery) |
 | Check deletion rules and test coverage | [Lifecycle and verification matrix](guides/support) |
@@ -254,6 +259,7 @@ store secret values in Terraform state.
 - `expected_tenant_id` (Number) Require this tenant account ID on initial authentication and every token renewal. Must match the placement policy tenant when both are set. Requires verified HTTPS.
 - `group` (String) Default group/site name used by resources that omit `group`. May also be set with MTN_CLOUD_GROUP.
 - `insecure` (Boolean) Disable TLS certificate verification. MTN_CLOUD_VERIFY_SSL=false also enables this.
+- `monthly_spending_limit` (Attributes) Opt in to blocking new infrastructure when current UTC month account charges reach this threshold. Requires expected_tenant_id or a tenant placement policy. Missing, ambiguous, wrong-currency or stale cost evidence blocks provisioning. Estimates can lag and concurrent creates can exceed the limit. See the billing guide for scope. (see [below for nested schema](#nestedatt--monthly_spending_limit))
 - `password` (String, Sensitive) MTN Cloud password for password authentication. May also be set with MTN_CLOUD_PASSWORD.
 - `placement_policy_file` (String) Path to the approved JSON placement policy on the Terraform runner. Restricts the console, tenant and permitted placements. Requires verified HTTPS and placement_policy_sha256.
 - `placement_policy_sha256` (String) Trusted SHA-256 digest of the exact placement policy file bytes, as 64 hexadecimal characters. Supply this independently of the file.
@@ -265,3 +271,11 @@ store secret values in Terraform state.
 - `token_file` (String) Path to a file containing one bearer token. Re-read once on HTTP 401. May also be set with MTN_CLOUD_TOKEN_FILE.
 - `url` (String) MTN Cloud console URL. May also be set with MTN_CLOUD_URL.
 - `username` (String) MTN Cloud username for password authentication. May also be set with MTN_CLOUD_USERNAME.
+
+<a id="nestedatt--monthly_spending_limit"></a>
+### Nested Schema for `monthly_spending_limit`
+
+Required:
+
+- `amount` (String) Nonnegative decimal string with up to six fractional digits. Zero blocks all covered creates.
+- `currency` (String) Three-letter uppercase currency of the account invoice, for example NGN. No conversion is performed.

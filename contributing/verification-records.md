@@ -4,6 +4,192 @@ These dated observations came from separate exercises in a test tenant.
 The [verification matrix](../docs/guides/support.md) summarizes coverage.
 The [acceptance guide](acceptance-testing.md) lists the repeatable suites.
 
+## 2026-12-23 — Lifecycle review and onboarding
+
+The [lifecycle audit](lifecycle-audit.md) covers the 55 managed resources
+in scope. Terraform 1.14 installed the signed v0.6.5 package selected by
+the README. Both that package and the local candidate returned the same
+group inventory without proposing managed changes. A separate plan
+rejected a mismatched tenant and the correctly scoped read succeeded.
+
+A temporary manual backup job with no sources passed creation, a retention
+change from two to three and a clean repeat plan. A private network and
+router without an external gateway also converged to a clean plan. After
+teardown all three IDs returned 404 and the inventories matched their
+baselines.
+
+Rate-limit simulations reproduced unsafe retries after a backup source
+assignment or a disk attachment, and a router delete replay without a
+new peering check. The corrected tests allowed only one delete request.
+A GET-only live check confirmed an earlier test disk was absent from
+detail and inventory. The tenant still offered no eligible block storage
+servers. Resize, attachment and snapshot writes were not tested live.
+
+The S3 fixture returned both an HTML gateway 404 and a structured
+`NoSuchKey` response. Only the latter confirmed object absence. There
+were no existing MOS credentials for a live write test.
+
+The combined local race suite covered 6,028 of 13,865 Go statements
+(43.48%). Ten of 212 files had no covered statements. The coverage
+summary in CI uses the same profile and excludes live acceptance runs.
+
+## 2026-12-23 — Saved plans, retries and operational reads
+
+The optional replacement checker ran against Terraform 1.14 saved plans
+for an imported network. It rejected a forced destroy-first replacement
+and a project move. It allowed a create-first plan and a standalone
+destroy plan. Zero spending and Terraform's destruction protection each
+rejected replacement in separate checks. No network plan was applied.
+Direct apply bypasses the checker.
+
+### Floating IP retries and statement coverage
+
+Two uncached local runs of `go test -count=1 -coverprofile=coverage.out ./...`
+passed with Terraform 1.14.0. On the reviewed starting tree, 5,960 of
+13,846 statements ran (43.04%). With only the floating IP safeguard and
+its regression test, 5,976 of 13,855 ran (43.13%). Both profiles contained
+212 files. Files with no covered statements fell from 12 to 11. These
+figures exclude live probes and code in other packages exercised indirectly.
+The remaining uncovered client files include object storage, schedules,
+messaging and database operations. Prioritize object deletion and
+interrupted workflow recovery when those services are available.
+
+A simulated rate limit followed by an address change previously produced
+two detach requests. The focused regression passed under the race detector
+with one request. The client now verifies the VM's container and external
+address before each attach or detach attempt. A transport limited to GET
+requests rejected the stale VM operation at the live 404 for a deleted
+test VM. Neither test VM remained in inventory. No live address was
+attached, detached or reassigned.
+
+
+### Inventory reconciliation
+
+The filtered catalog list matched 69 security group receipts. A separate
+lookup matched one receipt by ID and status. A three-hour closed interval
+on December 22 returned 24 visible events. Event IDs, actors and outcomes
+matched the API. Both price fields and the estimate flag matched all
+119 December invoices. The two VM invoices were still provisional.
+
+An empty, unscheduled backup job appeared in an exact-name lookup with
+the expected ID. The repeat plan was clean. After deletion the job returned
+404 and inventory matched the empty baseline. No backup was executed.
+Application, backup, backup result, restore and certificate lists were
+still empty.
+
+### Active monitoring and automation
+
+An isolated HTTP check timed out and opened an incident. Terraform
+changed the URL to a reachable endpoint. MTN reported success, group
+health rose from zero to one and the incident closed automatically.
+The last error still described the previous timeout after recovery.
+No alert contacts were subscribed.
+
+The gateway denied an inline echo task with HTTP 403. A local comment-only
+task and an operation workflow both completed via MTN's API. The check,
+group, task, workflow and manual job matched their data-source IDs and
+repeat plans were clean. All five returned 404 after teardown. Six
+inventories matched their original ID sets. Incident and execution history
+remained. This exercise did not verify guest execution, a scheduled job
+or notification delivery.
+
+## 2026-12-23 — Running prices and archive registration checks
+
+All 145 invoices, 58 December instance summaries, 58 December server
+invoices and the monthly account summary matched MTN for both price
+fields. All 60 zero running prices remained zero. The API returned no
+missing running prices, so a local test verified that missing values
+produce null. A limit between the account's running and total prices
+blocked provisioning during planning. No billing test created resources.
+
+A temporary empty private archive retained its backing registration ID
+through import, a refresh from older state containing just the registration
+name, and a description update. A local copy of state with a different
+registration ID caused refresh and saved update and destroy plans to fail
+against the live API. The actual registration was unchanged. A simulated
+rate limit followed by reassignment blocked the second delete attempt.
+
+With the original state, clearing the description produced a clean plan.
+After deletion the archive returned 404. Both inventories matched the
+original three archives and three storage registrations.
+
+## 2026-12-23 — Security group synchronization review
+
+All ten visible projects rejected security group creation because of quota.
+Inventory remained unchanged at 22 groups. Importing a legacy rule returned
+a null `cloud_synced`. Refresh-only plans used a synthetic catalog identity
+in a local copy of the import against the live group API. A matching cloud
+UUID returned true. An unmatched prefix returned false with a pending
+synchronization warning. Neither plan was applied. These checks did not
+exercise a new catalog rule or clearing a group description.
+
+## 2026-12-23 — Billing reconciliation and project replacement review
+
+Terraform matched all 145 visible invoice IDs, currencies, estimate flags
+and `totalPrice` amounts. The December resource view matched all 58 instance
+invoices and the account view matched the monthly summary.
+Across 58 server invoices, the sums of `totalPrice` and `runningPrice`
+matched their respective account fields independently. The ten
+line items for the two test servers added up to their `runningPrice`.
+The last item ended more than five hours before the VM end times. Both
+invoices were still estimates. The final charge and MTN's calculation
+of `totalPrice` remain unverified.
+
+A live network import produced a clean plan with matching configuration.
+Deferring the project name until apply proposed replacement. After the
+guard was added, Terraform rejected that plan and omitting the expression
+restored the clean plan. A zero spending limit blocked a move to another
+project and a higher threshold allowed the replacement plan. No network
+change was applied.
+
+## 2026-12-23 — Stabilization and load balancer failover
+
+After a runner interruption, both test VMs imported with clean plans,
+including their shutdown and expiry intervals. The first set of 16 HTTP
+requests split evenly between Apache and Nginx. After stopping Nginx,
+Apache answered all 12 probes. After restarting Nginx, each backend
+answered six. Repeating the drill with Apache stopped sent all 12 to
+Nginx. Restarting Apache restored the six-six split.
+
+The listener matched a random test path. Distinct 404 responses identified
+the backends and the unmatched control returned 503. Sampling began 32
+seconds after each confirmed stop and 38 seconds after each restart.
+The exercise did not measure downtime or verify application health.
+
+A project network, a domain and an empty archive bucket imported with
+clean plans. MTN omitted the domain FQDN, so the configured name could
+not be independently confirmed. The archive registration stayed intact.
+A security group accepted an empty description and an update. An inventory
+timeout interrupted that run and quota blocked a repeat. Clearing the
+description and verifying the UDP rule's sync status still need a live run.
+
+The public address was released. The policy, listener, members, health
+monitor, pools and load balancer were deleted. A subsequent inventory
+check confirmed the load balancer was absent. Both VMs, both disks, the
+security group, network, domain and archive bucket returned 404 and were
+absent from inventory. Both instance invoices recorded end times, but the
+estimated totals differed from the reported `totalPrice` fields.
+
+## 2026-12-22 — Billing and spending controls
+
+Terraform matched direct MTN reads for all 133 visible invoice IDs and
+decimal amounts. Three account summaries covered three separate months.
+The December views included 52 instance summaries and 52 server invoices.
+Neither view supplied project IDs. A project filter excluded unattributed
+rows and preserved the missing attribution count. A single-resource
+query matched its reference ID. A second plan was empty. An absent month
+failed the summary lookup.
+
+A zero limit blocked 15 resource types in live plans, including a MySQL
+order. A currency mismatch also blocked creation. With a higher limit,
+a saved plan created one unattached security group. Restoring the zero
+limit allowed a no-change plan and deletion. The group was absent by
+inventory and its ID returned HTTP 404. No billable catalog order was sent.
+A second saved plan used an ephemeral limit. Lowering that limit to zero
+before apply blocked creation and left no matching group. Negative limits
+and missing tenant bindings failed configuration. Stale costs and equality
+at the threshold were tested locally.
+
 ## 2026-12-19 — VM recovery protection
 
 The pre-protection provider created a disposable G1S1 VM on an isolated

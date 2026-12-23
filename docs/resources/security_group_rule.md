@@ -70,8 +70,10 @@ Explicitly disabled rules use the console API and do not grant access.
 The provider adds an ownership marker to the cloud description. Preserve
 it so import and removal can identify the rule. Create, import and destroy
 produce catalog inventory records. Refresh reads the group without submitting
-orders. Until MTN synchronizes the cloud rule, Terraform warns and retains
-the last state. It cannot detect a missing rule during this interval.
+orders. After creation `cloud_synced` is false. It becomes true when refresh
+confirms the cloud rule UUID through the group API. Legacy rules report null.
+While synchronization is pending Terraform warns and retains the last
+settings. It cannot detect a missing rule during this interval.
 An empty inventory or one containing only console rules also retains state.
 Refresh stops for review if a synchronized rule conflicts with the managed
 protocol, service port, direction, policy or remote. MTN can omit fields or
@@ -125,6 +127,7 @@ applying. MTN can reject duplicate rules even when descriptions differ.
 ### Read-Only
 
 - `cloud_rule_id` (String) Cloud rule ID prefix, expanded to the UUID after MTN synchronizes the group.
+- `cloud_synced` (Boolean) Whether the latest group read confirmed the cloud rule UUID. False while unconfirmed, null for legacy rules. This does not prove packet delivery.
 - `id` (String) Catalog rule identity or legacy numeric rule ID.
 
 ## Import

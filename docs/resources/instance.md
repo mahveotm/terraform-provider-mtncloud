@@ -109,8 +109,10 @@ including the failed step when available. If the process list is restricted
 or unavailable, the provider can use instance history. Optional lookups
 have a short timeout. Failure to read them does not remove a VM from state.
 Reading the instance and its managed security group membership still requires
-permission. A timeout includes the last observed status. Review the activity in
-MTN Cloud and the next Terraform plan before retrying.
+permission. A timeout includes the last observed status. Near the deadline,
+the provider checks the VM history for a process waiting for agent connectivity.
+Use the process ID to review activity in MTN Cloud. Confirm the primary route
+and firewall access, then check the next Terraform plan before retrying.
 
 ## Recovery protection
 
@@ -178,6 +180,11 @@ the provider polls its status and retries deletion once the VM settles.
 If removal starts in the meantime, the provider only checks for completion.
 The original `timeouts.delete` limit covers the entire operation, including
 this wait and the single retry. The default is 20 minutes.
+
+During status polling, transient gateway errors (502, 503, 504) retry only
+the read within the operation deadline. If MTN continues to refuse deletion,
+keep the state and check provisioning activity with MTN support. Verify
+the VM and its disks are gone before ordering a replacement.
 
 ## Additional networks and storage
 
@@ -322,7 +329,7 @@ Use the numeric VM ID. Import grants Terraform control over deletion.
 terraform import mtncloud_instance.web 123
 ```
 
-Use the instance type code, service plan name, group name and project name
+Use the instance type code, service plan name and group name
 returned by MTN Cloud. Import stops if the instance response lacks the name,
 type, plan or group. Give the provider read access to the project and the
 instance's security groups.
@@ -332,6 +339,18 @@ Import puts a single custom group in `security_group`. With several custom
 groups, use `security_group = "default"` and list the others in
 `security_groups` in alphabetical order. Updates keep the project's default
 group attached.
+
+When the provider's `project` or `resource_pool` matches the observed project
+code, import keeps that code. Otherwise it uses the project name. Use the
+same spelling in the resource or omit `resource_pool` to retain placement.
+A plan that switches between equivalent spellings stops before replacement.
+When keeping the same group, resolve any new `resource_pool` expression
+before planning so Terraform can verify the project before replacement.
+
+Import restores positive `shutdown_days` and `expire_days` values returned by
+MTN Cloud. Keep these settings in the configuration. Adding, changing or
+removing them can replace the VM. If MTN omits a setting, verify the actual
+schedule before applying a replacement.
 
 When the API omits `create_user`, import assumes `true`. Review the first
 plan before applying, especially for provisioning options MTN Cloud does not

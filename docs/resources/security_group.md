@@ -20,6 +20,10 @@ resource "mtncloud_security_group" "web" {
 
 ## Lifecycle
 
+Configure both provider `group` and `project` (or `resource_pool`) for cloud
+placement. A project requires a group. Without a project, even when a group
+is set, MTN chooses the placement.
+
 Review attached VMs before changing `active` or removing the group. Check the
 project default group and [individual rules](security_group_rule.md) when verifying
 access.

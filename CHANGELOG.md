@@ -9,10 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Document [support levels](docs/guides/support.md#support-levels),
+  rollout and upgrade checks, [troubleshooting](SUPPORT.md) and
+  [security reporting](SECURITY.md). CI now summarizes local statement
+  coverage and counts files with no covered statements.
+- Check a saved plan for destroy-first replacements with the optional
+  [replacement check](docs/guides/billing.md#check-replacement-order-before-applying-a-saved-plan)
+  before applying it in a deployment pipeline.
+- Review tenant charges with `mtncloud_billing_summary`, filter invoice
+  history with `mtncloud_invoices` and inspect individual instance or
+  server invoices with `mtncloud_resource_costs`. All three expose
+  `running_price` separately from `total_price`. The optional provider
+  setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
+  covered creates when the account `total_price` reaches the threshold
+  or when current charges cannot be verified. Amounts can be estimates.
 - Add optional `recovery_protection` to `mtncloud_instance`. Verify signed
   evidence and current recovery status before deleting or replacing a
   protected VM. Changes to the policy must pass its previous checks.
-
 - Select compute, monitoring, security, automation and networking checks
   independently or run them together with `make acceptance-full`.
   The [acceptance runner](contributing/acceptance-testing.md) reports
@@ -52,7 +65,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after a price policy rejection. Cluster readiness and authenticated
   access remain unverified. Forgetting a receipt leaves any provisioned
   infrastructure and charges in place.
-
 - Check a VM's recovery objectives with `mtncloud_recovery_readiness`.
   Verify signed external recovery points and restore drills against live
   VM and disk inventory. This opt-in review makes no changes to VM deletion.
@@ -72,6 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Publish a [lifecycle audit](contributing/lifecycle-audit.md) of 55 managed
+  resources and distinguish live checks, simulations and remaining limits
+  in the [verification matrix](docs/guides/support.md).
 - Reorganize the [contributor guides](CONTRIBUTING.md) and move live test
   instructions to [Acceptance testing](contributing/acceptance-testing.md).
   The [verification matrix](docs/guides/support.md) now distinguishes the
@@ -79,6 +94,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behavior.
 
 ### Fixed
+
+- Recheck backup job ownership and source assignments before each delete
+  attempt. Recheck the identity, size and attachment state of a block
+  volume before retrying deletion. Stop automatic replay of router
+  deletion, volume resize and attachment changes, and snapshot operations.
+- Require a missing-key response from S3 before treating an object in an
+  owned bucket as absent. A gateway 404 now stops the operation.
+
+- Verify the current VM server and address before each floating IP
+  attachment or detachment attempt. Stop if either changed while waiting
+  for a retry or refreshing the session.
+
+- Restore VM shutdown and expiry intervals during import. Preserve the
+  project code when it matches the provider default and stop a replacement
+  caused solely by switching between equivalent project names and codes.
+  For an existing VM or network in the same group, require a known
+  project before planning a project change.
+- Accept an optional `ID/FQDN` import hint when MTN omits the network
+  domain name. A nonempty name returned by MTN takes precedence.
+- Require exact, unique storage bucket matches, verify returned object
+  IDs and restore archive storage provider names during import.
+- Record each archive bucket's backing registration ID. Block refresh,
+  updates and deletion if the observed ID differs, including when applying
+  saved update or destroy plans.
+- Preserve empty descriptions for archive buckets and security groups.
+  Reject project-only security group placement before creation.
+- Report pending rule synchronization through `cloud_synced` and improve
+  timeout diagnostics for VM agent registration and deletion. Retry
+  transient status reads without replaying uncertain writes.
+- Validate the format of spending limit amounts and currencies during
+  Terraform configuration validation.
 
 - Check for already satisfied Kubernetes upgrades and autoscaler changes.
   Submit each change at most once per invocation and wait up to 30 minutes

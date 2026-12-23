@@ -5,6 +5,10 @@ description: "Check a provider upgrade before rotating credentials or changing e
 
 # Upgrading from v0.6.4
 
+The baseline procedure also applies to v0.6.5. Its schema and upgrade
+fixture were tested separately from the earlier live v0.6.4 exercises.
+See the [verification matrix](support.md#separate-live-exercises).
+
 Evaluate the changes planned for v0.7.0 in a test workspace. Select
 the new version only after it appears in the Registry. Keep the provider upgrade and any secret migration
 in separate plans.
@@ -17,7 +21,7 @@ in separate plans.
 2. Save your configuration and lock file. Take a versioned backend snapshot
    or use `terraform state pull` to a restricted, encrypted location outside
    the repository. State and saved plans can contain plaintext credentials.
-3. With the existing v0.6.4 configuration, run `terraform init -lockfile=readonly`
+3. With the existing configuration, run `terraform init -lockfile=readonly`
    and `terraform plan -detailed-exitcode`. Resolve existing drift before
    changing versions. Record IDs for any critical resources and attachments.
 
@@ -42,11 +46,17 @@ resolve an import or refresh error.
 
 | Existing state | What to verify |
 |---|---|
+| Network or VM project | Keep the existing project spelling. Switching between an equivalent name and code can block the plan. Resolve project expressions before replacing infrastructure. |
+| Archive bucket | Refresh before saving a plan. Compare the new `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
 | VM and instance settings | Keep the original VM ID, private interfaces, disks and power state. Avoid managing the same VM with both resources. |
 | Power schedule | Verify the schedule ID, enabled flag, time zone and VM assignment. |
 | Security group rule | Compare the rule identity, direction, protocol, ports and remote. A pending synchronization warning limits drift detection even with an empty plan. |
 | Load balancer | Confirm the parent ID, listener port and target pool remain unchanged. |
 | Storage registration | Review both keys after import. Keep the backing bucket separate from the registration. |
+
+Check the VM shutdown and expiry intervals against MTN after import.
+For a [saved replacement plan](billing.md#check-replacement-order-before-applying-a-saved-plan),
+review the order of deletion and creation even with spending controls enabled.
 
 If adopting existing resources, follow the
 [adoption guide](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs/guides/adoption).

@@ -14,6 +14,10 @@ of MTN Nigeria.
 For application integration, scripting, and operational automation,
 see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
 
+Before a production deployment, review the [deployment checklist](guides/getting-started#production-checklist)
+and [support levels](guides/support#support-levels) for the operations
+you intend to use.
+
 ## First plan
 
 Save the example as `main.tf` in an empty directory. It lists the groups
@@ -60,6 +64,7 @@ work with v0.6.4. Production readiness requires the development build.
 | Adopt a VM without managing its deletion | [Import existing infrastructure](guides/adoption) |
 | Choose a project, network and subnet | [Network discovery](guides/networking) |
 | Work with storage | [Object storage](guides/mos), [block storage](guides/block-storage) or [file share discovery](guides/file-storage) |
+| Review invoices or block new provisioning at a spending threshold | [Billing and spending controls](guides/billing) |
 | Check recovery points or roll back a VM | [Backup and recovery](guides/snapshot-recovery) |
 | Resolve an interrupted operation | [Recovery and troubleshooting](guides/recovery) |
 | Check deletion rules and test coverage | [Lifecycle and verification matrix](guides/support) |

@@ -29,6 +29,11 @@ or repeat a restart.
 | Workflow successful but provisioning failed | Event failures, spending limits and VM status | Check for partial services before ordering again. |
 | Disk resize unconfirmed | Attached disk IDs, sizes and primary NIC | Refresh and inspect the guest filesystem before another write. |
 | Missing state after load balancer timeout | Request ID, network and pool identity | Import the matching object before retrying creation. |
+| VM waiting for an agent | Retained VM and disk IDs, process status and the last event | Wait for provisioning to settle. If MTN refuses deletion, escalate privately with the IDs. Verify both resources disappear before replacing them. |
+| Floating IP changed during a retry | Current VM, server ID and address | Stop and establish who owns the new binding before planning another detach. |
+| Archive registration mismatch | Backing registration ID in state and MTN | Pause writes. Confirm any reassignment independently before considering a new import. |
+| Group quota exceeded | Project capacity and any group created by the previous request | Reconcile IDs before retrying. Keep existing groups intact and request capacity. |
+| Rule synchronization pending | Cloud rule ID and current group inventory | Refresh after synchronization and test both allowed and denied traffic. A clean plan cannot confirm delivery. |
 | Accepted restart timed out | VM status history and guest uptime | Check completion before changing the trigger again. |
 
 ## Troubleshooting HTTP 403

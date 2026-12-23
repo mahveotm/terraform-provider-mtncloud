@@ -110,7 +110,14 @@ Use the numeric network ID.
 terraform import mtncloud_network.app 99
 ```
 
-Use the network type code, group name and project name reported by MTN Cloud.
+Use the network type code and group name reported by MTN Cloud.
+When the provider's `project` or `resource_pool` matches the observed project
+code, import keeps that code. Otherwise it uses the project name. Use the
+same spelling in the resource or omit `resource_pool` to retain placement.
+A plan that switches between equivalent spellings stops before replacement.
+When keeping the same group, resolve any new `resource_pool` expression
+before planning so Terraform can verify the project before replacement.
+
 The provider reads network settings and resolves placement during import.
 Review the first plan before applying. If Terraform proposes replacement,
 check the group, type and project against the imported state.

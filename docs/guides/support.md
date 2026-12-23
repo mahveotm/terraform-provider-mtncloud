@@ -26,6 +26,25 @@ schema for replacement rules.
 with permissions, quotas and network access. Some checks used a development
 build. See the [upgrade guide](upgrading.md) for changes since v0.6.4.
 
+## Support levels
+
+Choose a level for the **operation** you intend to use. A successful
+inventory read does not qualify a related write. These levels describe
+evidence from the test environment. They carry no uptime or response-time
+commitment. Treat operations without a matching result as unverified.
+
+| Level | Evidence | Scope and limits |
+|---|---|---|
+| Live verified | The named outcome was observed against MTN. | Private VM and network import with matching configuration, router updates, automatic VM power transitions, archive registration checks, credential rotation and invoice reads. Confirm your tenant supports the same operations. |
+| Preview | A live test covered part of the workflow. | HTTP traffic reached surviving backends after convergence. This leaves downtime and application success open. Recovery protection used signed synthetic evidence. Security group policy changes need separate packet tests. |
+| Experimental | Evidence covers plans, workflow receipts or simulations. | Managed database, messaging and cache delivery, peering traffic and storage registration key rotation need independent verification before deployment. |
+| Environment blocked | A required permission, capability or quota was unavailable. | Certificate upload, independent disk attachment, native snapshot restore and the latest isolated rule lifecycle need another live run. Check the current tenant before retrying. |
+
+For an operational decision, check the detailed results below and the
+[dated records](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/verification-records.md).
+Older evidence may come from a different build. Repeat the relevant checks
+against the exact release, permissions and network you intend to use.
+
 ## Recovery checks
 
 | Question | What the test showed | Limits |
@@ -63,12 +82,18 @@ describe the test conditions and cleanup for these checks.
 
 | Area | Verified live | Limits |
 |---|---|---|
+| Onboarding | Terraform 1.14 returned the same group inventory with signed v0.6.5 and the local build. A mismatched tenant was rejected. | The local build was tested before publication. |
+| Network replacement | A matching import produced a clean plan. An unknown project name blocked planning. The optional saved-plan checker rejected destroy-first replacement and allowed create-first replacement. | Direct apply bypasses the checker. The replacement plans were never applied. |
+| Deletion safeguards | A manual backup job, private network and router returned 404 after teardown. Inventories matched their baselines. A mismatched archive registration ID blocked deletion. | Assignment changes during rate limiting and MOS object deletion errors were simulated. No backup ran. |
+| Monitoring and automation | An HTTP timeout opened an incident. Changing the URL restored group health and MTN closed the incident. A local no-op task and workflow completed through the API. | This exercise excluded notifications, guest execution and scheduled workloads. |
+| Rule synchronization | An imported legacy rule returned null for `cloud_synced`. Refreshes with synthetic catalog identities in local state returned true and false against live group data. | Quotas blocked fresh group creation in all ten visible projects. Synchronization of a newly ordered rule remains unverified. |
+| [Billing and spending controls](billing.md) | Both `running_price` and `total_price` matched live API reads. A limit between them blocked creation based on the account total. A zero limit and a currency mismatch blocked provisioning. An allowed security group was deleted under a zero limit. | Observed resource invoices lacked project IDs. Estimated charges can lag usage. Wallet credit and effective MTN allowances remain unknown. |
 | [Upgrade from v0.6.4](upgrading.md) | Empty plans for a VM, imported settings, schedules, assignment, credential, security group and rule, private load balancer, pool and listener. Credential migration preserved the ID. | Pending rule synchronization limited drift checks. Storage key migration used a simulated API. |
 | Production readiness | Exposure and combined checks blocked promotion on unexpected permits and unresolved references even when recovery evidence passed. | A clean promotion used simulated data. |
 | Tenant and placement controls | Invalid tenant, principal, approval or CIDR blocked plans. Withdrawing network approval blocked VM refresh and preserved state. | Identity renewal under cross-tenant throttling was simulated. |
 | Instance exposure | Matched 12 rule IDs on a private VM and checked policy violations against an allowlist. | Two peer references remained unresolved. Reviewing rules cannot establish packet delivery. |
 | Access review | Detected conflicting grants and a missing roster entry. Rejected a wrong tenant. | Covers visible permissions only. No assignments changed. |
-| Privileged activity | Reconciled 19 events across four API pages for a fixed window. | Missing object evidence leaves the review incomplete. Historical privileges and audit retention remain unverified. |
+| Privileged activity | Reconciled 19 events across four API pages for a fixed window. A separate check matched IDs, actors and outcomes for 24 events. | Missing object evidence leaves the review incomplete. Historical privileges and audit retention remain unverified. |
 | Cypher and credentials | Rotated four credential types in place. Checked plans, state, backups, logs and diagnostics for synthetic values. | A loopback application used a test helper. Native application integration remains unverified. |
 
 ## Catalog orders
@@ -104,6 +129,10 @@ only. Neither product has a managed share resource.
 
 ## Resource lifecycle and limits
 
+The [lifecycle audit](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/lifecycle-audit.md)
+records source review findings for 55 managed resources. The tables above
+identify which operations were exercised live.
+
 | Resource family | Terraform ownership | Evidence and limits |
 |---|---|---|
 | MTN Object Storage | Direct buckets and dedicated object keys | Public lifecycle and import verified. Private endpoint requires internal DNS and routing. Reserve each managed key for a single writer. |
@@ -116,12 +145,13 @@ only. Neither product has a managed share resource.
 | Network | Private network | Disposable network created and removed. Remove dependants first. |
 | Power schedules | Schedule and instance assignment | Automatic stop and start verified live on a disposable VM. |
 | Security group rules | Managed firewall entries | Live TCP and ICMP probes confirmed blocking, allowance and revocation. IPv4 and IPv6 UDP rule lifecycle verified. UDP delivery and IPv6 packet enforcement remain unverified. |
-| Private load balancer | Separate parent and component resources | Live provisioning, clean plan and deletion verified. TCP health checks tracked firewall changes on one backend. Price policy prevented a second backend for failover. |
+| Private load balancer | Separate parent and component resources | Live provisioning, clean plan and deletion verified. TCP health checks tracked firewall changes on one backend. Live HTTP probes reached both backends, routed to the survivor after either VM stopped and split evenly again after each restart. The probes verified routing using distinct 404 responses. |
 | Public load balancing | Allocated IP, listener and policies | Live public IP, HTTPS passthrough configuration and HTTP redirect checked. Certificate upload blocked by the gateway. TLS termination tested locally. |
 | Backend groups | Instance or cluster role in one pool | Instance membership verified live. Cluster membership tested with a simulated API. |
 | Environment, task, workflow and security group | Managed object | Representative imports verified against live IDs. |
 | Credentials, key pairs and Cypher | Managed secret or key | Live credential rotation and encrypted SSH key replacement verified. Review replacement plans and protect historical state. |
 | User and task passwords | Versioned write-only inputs | Saved plans, state and imports checked live. New user password accepted and old password rejected. Guest logins and remote task execution remain unverified. |
+| Archive buckets | Archive and its backing registration ID | A live private archive rejected saved update and destroy plans with a stale registration ID. Rechecking after rate limiting was tested with a simulated API. |
 | S3 storage registrations | Registration credentials | Live import and plan omitted both keys. Rotation and migration tested against a simulated API. |
 
 For changes between releases, see the

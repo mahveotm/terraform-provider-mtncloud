@@ -51,6 +51,16 @@ description: |-
 {{ if eq .Name "mtncloud_archive_bucket" -}}
 Changing `storage_provider` replaces the archive bucket. Confirm that you can
 recover the archived data before approving replacement or deletion.
+
+Terraform records the backing registration in `storage_provider_id` on
+creation or import. For older state, refresh with the original provider
+name before saving a new plan. Check the ID against MTN if that name
+has been reused.
+
+The provider verifies the registration again before updating or deleting
+the archive, including when applying a saved plan. If the IDs differ, stop
+and verify the archive and registration in MTN. Re-import only after
+confirming the new association is intentional.
 {{- else if eq .Name "mtncloud_backup_job" -}}
 Changing `code` replaces the job. Before reducing retention, review the recovery
 points you need to keep. [Check source assignments](../guides/snapshot-recovery.md#check-backup-coverage) before deleting
@@ -141,6 +151,11 @@ and ownership checks.
 Changing the bucket or key replaces the object. Apply `exclusive_writer = true`
 separately before updating or deleting an existing object. Verify that no other
 writer uses the key.
+
+For an owned bucket, the provider requires an S3 `NoSuchKey` response with
+HTTP 404 to confirm a missing key. A blank or HTML 404 can come from a
+gateway. If that response blocks a first upload or a deletion check,
+verify the endpoint and its S3 error responses before retrying.
 {{- else if eq .Name "mtncloud_network_domain" -}}
 Review DNS clients and domain membership before changing the fully qualified domain
 name. Protect state if you supply a domain password.
@@ -157,6 +172,10 @@ Check the minimum and maximum counts before enabling automatic scaling. Addition
 instances can increase costs. Verify available capacity before increasing the
 maximum.
 {{- else if eq .Name "mtncloud_security_group" -}}
+Configure both provider `group` and `project` (or `resource_pool`) for cloud
+placement. A project requires a group. Without a project, even when a group
+is set, MTN chooses the placement.
+
 Review attached VMs before changing `active` or removing the group. Check the
 project default group and [individual rules](security_group_rule.md) when verifying
 access.

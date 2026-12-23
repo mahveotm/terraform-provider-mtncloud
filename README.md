@@ -9,6 +9,9 @@ see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
 [Provider reference](docs/index.md) · [Examples by task](examples/README.md) ·
 [What has been tested](docs/guides/support.md) · [Release notes](CHANGELOG.md)
 
+See [billing and spending controls](docs/guides/billing.md) for invoice
+reviews and optional monthly limits in v0.7.0.
+
 ## Quick start
 
 List the groups available to your account without creating infrastructure.
@@ -53,6 +56,14 @@ permissions in the [authentication guide](docs/guides/getting-started.md).
 This example selects v0.6.4 or a later v0.6 patch. The checkout also
 documents changes planned for v0.7.0. See the [upgrade guide](docs/guides/upgrading.md)
 before changing an existing workspace.
+
+## Planning a production rollout
+
+Start with the [deployment checklist and private web reference architecture](docs/guides/getting-started.md#production-checklist).
+Review [support levels](docs/guides/support.md#support-levels) for each
+operation before adopting existing infrastructure. For failures, see
+[troubleshooting and support](SUPPORT.md). Follow [security reporting](SECURITY.md)
+for suspected vulnerabilities.
 
 ## Deployment tutorials
 

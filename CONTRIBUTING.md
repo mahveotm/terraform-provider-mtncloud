@@ -23,3 +23,11 @@ repository root.
   skipped checks and explain any limits. Confirm cleanup for live tests.
 - Review the diff for credentials, state, plans and raw tenant data.
   Keep those files out of commits and pull request logs.
+
+For non-sensitive bugs, include the [reproduction details](SUPPORT.md).
+Follow [security reporting](SECURITY.md) for suspected vulnerabilities.
+Review the [managed resource lifecycle audit](contributing/lifecycle-audit.md)
+when changing lifecycle behavior. Identify the resource owner after a
+timeout, the effect of a retry and what deletion can remove. Update the
+[verification matrix](templates/guides/support.md.tmpl) when the evidence
+for a supported operation changes.
