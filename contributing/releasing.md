@@ -10,6 +10,41 @@
 3. Finalize the version and date in the changelog. Confirm the intended
    commit is on `main` and its checks passed before tagging it.
 
+## Rehearse the package layout
+
+Use a clean checkout and a fresh output directory. Choose an unpublished
+candidate version so a local build cannot be confused with a stable release.
+The temporary GoReleaser configuration overrides only the snapshot version
+and output path. Snapshot mode skips publication. GoReleaser checksums the
+manifest but only stages it under its release name when publishing, so copy
+it explicitly for this check.
+
+```sh
+set -eu
+work=$(mktemp -d)
+version=0.7.0-rc.0
+cp .goreleaser.yml "$work/candidate.yml"
+printf '\nsnapshot:\n  version_template: %s\ndist: %s/dist\n' "$version" "$work" >> "$work/candidate.yml"
+goreleaser check
+goreleaser release --snapshot --skip=sign --config "$work/candidate.yml"
+cp terraform-registry-manifest.json "$work/dist/terraform-provider-mtncloud_${version}_manifest.json"
+python3 scripts/check_packages.py "$work/dist" "$version"
+```
+
+The checker expects all 12 platform ZIPs, one correctly named provider
+executable per archive and the versioned manifest. It checks all digests,
+ZIP integrity and Unix execute permissions. It does not authenticate a
+release or run the cross-compiled binaries. Keep the platform list in
+`scripts/check_packages.py` in sync with intentional packaging changes.
+
+Install the host archive through a Terraform filesystem mirror in a fresh
+directory with an exact version constraint and no development overrides.
+Run validation and the read-only group plan. In a separate disposable
+workspace, preserve the stable lock file and state, change only the version
+constraint and run `terraform init -upgrade`. Require a clean
+`terraform plan -detailed-exitcode` before any writes. Verify cleanup and
+remove the temporary mirror, state and package directory after the run.
+
 ## Publish and verify
 
 Pushing a `v`-prefixed semantic version tag triggers the
@@ -24,7 +59,9 @@ GoReleaser builds the archives and signs the checksum file.
 
 Check that the release contains the expected platform archives, checksums
 and signature. Verify the signature with the trusted public key, then verify
-the archive checksums. In a clean Terraform directory without development
+the archive checksums. Run `python3 scripts/check_packages.py DIR VERSION`
+on the downloaded assets after signature verification, using the version
+without its leading `v`. In a clean Terraform directory without development
 overrides, pin `mahveotm/mtncloud` to the release and run `terraform init`.
 Confirm the Registry resolves the expected version and signing identity.
 

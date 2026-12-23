@@ -4,6 +4,86 @@ These dated observations came from separate exercises in a test tenant.
 The [verification matrix](../docs/guides/support.md) summarizes coverage.
 The [acceptance guide](acceptance-testing.md) lists the repeatable suites.
 
+## 2026-12-23 — Pre-release checks based on 9419905
+
+Terraform 1.14 installed signed v0.6.5 from the Registry and created one
+private network. The baseline plan, upgrade to a local snapshot of 9419905
+and independent import each returned exit code 0 with `-detailed-exitcode`.
+After the candidate destroyed the network, its ID returned 404 and the
+original 14 network IDs matched. This exercise covered one network.
+
+GoReleaser built 12 unsigned archives. Checks covered the manifest, archive
+digests, ZIP integrity, binary names and Unix execute permissions. A clean
+filesystem mirror install on macOS amd64 read the live group inventory.
+Other platforms were inspected only. Publication, signature verification
+and Registry installation of v0.7.0 remain separate release checks.
+
+Two disposable web VMs were imported into isolated v0.6.5 state. Both
+v0.6.5 and the combined snapshot proposed replacing both VMs solely for
+`create_backup = false` because the imported value was null. The saved-plan
+checker rejected the candidate's destroy-first plan. Omitting that argument
+produced clean plans on both versions, including a fresh mirror upgrade.
+No import rehearsal plan was applied.
+
+After teardown, a separate Terraform 1.14 rehearsal against the simulated
+API imported a VM with v0.6.5. That import omitted both shutdown and expiry
+intervals despite positive values in the API. Adding them proposed VM
+replacement before the fix. The updated provider blocked that plan and
+rejected explicit true, false and unresolved backup arguments with no
+recorded value. Omitting the unrecorded settings produced a clean plan.
+The new guard has not been retested on a live VM.
+
+With the recovery changes, a local proxy dropped successful MTN responses
+for a disposable monitoring group. One create reached MTN. Importing its
+verified ID produced a clean plan. After a lost update response, Terraform
+retained the ID and previous threshold. Refresh observed the new threshold
+and reversing the change planned an in-place update. One delete reached
+MTN. A subsequent read returned 404, refreshing stale state removed the
+group and an independent inventory check matched the baseline.
+
+Before the failover exercise, both account price fields matched the
+respective sums across 58 server invoices. Individual prices matched the
+119-invoice December view. MTN returned 15 fractional digits. The provider
+rejected that precision for a configured limit, which accepts up to six.
+Rounding the limit down to six places blocked a network plan. Rounding up
+allowed it. A zero limit and a currency mismatch also blocked planning.
+No billing plan was applied.
+
+### Temporary HTTP listener and two private backends
+
+An exact random hostname selected the test pool. Two unmatched probes
+returned 503. The baseline returned 12 HTTP 200 responses, six per backend,
+with distinct Apache and Nginx page hashes. The HTTP monitor used a
+six-second delay, three-second timeout and two retries.
+
+The client opened fresh connections with a four-second timeout and waited
+half a second between completions and the next request. Of 153 matched
+probes during the drill, 74 returned Apache HTTP 200, 67 returned Nginx
+HTTP 200 and 12 timed out. Each stop produced six timeouts interleaved
+with successful responses.
+
+| Stopped VM | First of 14 consecutive survivor responses after stop request | First returning backend probe after start request |
+|---|---|---|
+| Nginx | 36.68 s | 37.90 s |
+| Apache | 36.68 s | 32.59 s |
+
+Times refer to probe starts. Neither restart produced a sampled timeout.
+The samples cover static pages and cannot measure continuous downtime,
+session persistence or application transactions.
+
+The post-recovery plan was clean. Teardown requested release of the public
+address and a fresh read confirmed an empty VIP binding. Neither the VM
+nor the network pool inventories showed the address. MTN denied the
+dedicated floating IP inventory with HTTP 403, so an unassigned allocation
+could not be independently ruled out. The load balancer inventory returned
+to empty. Both VM and disk pairs returned 404 twice. VM and disk inventories
+matched their baselines. Both VM invoices were still estimates.
+
+All ten visible projects refused an isolated security group on quota.
+The 22 group IDs were unchanged. The test network offered IPv4 only.
+Fresh rule synchronization, UDP delivery and IPv6 enforcement remain
+unverified. There were no eligible independent block storage servers.
+
 ## 2026-12-23 — Lifecycle review and onboarding
 
 The [lifecycle audit](lifecycle-audit.md) covers the 55 managed resources

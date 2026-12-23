@@ -36,7 +36,7 @@ commitment. Treat operations without a matching result as unverified.
 | Level | Evidence | Scope and limits |
 |---|---|---|
 | Live verified | The named outcome was observed against MTN. | Private VM and network import with matching configuration, router updates, automatic VM power transitions, archive registration checks, credential rotation and invoice reads. Confirm your tenant supports the same operations. |
-| Preview | A live test covered part of the workflow. | HTTP traffic reached surviving backends after convergence. This leaves downtime and application success open. Recovery protection used signed synthetic evidence. Security group policy changes need separate packet tests. |
+| Preview | A live test covered part of the workflow. | HTTP requests timed out during failover before the surviving backend served all probes. Recovery protection used signed synthetic evidence. Security group policy changes need separate packet tests. |
 | Experimental | Evidence covers plans, workflow receipts or simulations. | Managed database, messaging and cache delivery, peering traffic and storage registration key rotation need independent verification before deployment. |
 | Environment blocked | A required permission, capability or quota was unavailable. | Certificate upload, independent disk attachment, native snapshot restore and the latest isolated rule lifecycle need another live run. Check the current tenant before retrying. |
 
@@ -83,6 +83,8 @@ describe the test conditions and cleanup for these checks.
 | Area | Verified live | Limits |
 |---|---|---|
 | Onboarding | Terraform 1.14 returned the same group inventory with signed v0.6.5 and the local build. A mismatched tenant was rejected. | The local build was tested before publication. |
+| Upgrade from v0.6.5 | A private network upgraded and imported with clean plans. Two imported VMs planned cleanly after omitting an unrecorded `create_backup` argument. | Before the fix, explicit `false` proposed replacement on both versions. A v0.6.5 import against a simulated API verified the new guard for missing backup, shutdown and expiry settings. The fix has no live VM retest yet. |
+| Monitoring group recovery | A proxy dropped real create and update responses. Import recovered the verified ID, refresh recovered the update and a read confirmed deletion. | A lost create response requires manual reconciliation. The drill used an empty group. |
 | Network replacement | A matching import produced a clean plan. An unknown project name blocked planning. The optional saved-plan checker rejected destroy-first replacement and allowed create-first replacement. | Direct apply bypasses the checker. The replacement plans were never applied. |
 | Deletion safeguards | A manual backup job, private network and router returned 404 after teardown. Inventories matched their baselines. A mismatched archive registration ID blocked deletion. | Assignment changes during rate limiting and MOS object deletion errors were simulated. No backup ran. |
 | Monitoring and automation | An HTTP timeout opened an incident. Changing the URL restored group health and MTN closed the incident. A local no-op task and workflow completed through the API. | This exercise excluded notifications, guest execution and scheduled workloads. |
@@ -145,7 +147,7 @@ identify which operations were exercised live.
 | Network | Private network | Disposable network created and removed. Remove dependants first. |
 | Power schedules | Schedule and instance assignment | Automatic stop and start verified live on a disposable VM. |
 | Security group rules | Managed firewall entries | Live TCP and ICMP probes confirmed blocking, allowance and revocation. IPv4 and IPv6 UDP rule lifecycle verified. UDP delivery and IPv6 packet enforcement remain unverified. |
-| Private load balancer | Separate parent and component resources | Live provisioning, clean plan and deletion verified. TCP health checks tracked firewall changes on one backend. Live HTTP probes reached both backends, routed to the survivor after either VM stopped and split evenly again after each restart. The probes verified routing using distinct 404 responses. |
+| Load balancer | Separate parent and component resources | Live provisioning, clean plan and deletion verified. TCP health checks tracked firewall changes. A temporary public listener distributed 12 successful HTTP 200 responses evenly across two backends. Continuous probes recorded timeouts during failover. These samples cannot establish an availability guarantee. |
 | Public load balancing | Allocated IP, listener and policies | Live public IP, HTTPS passthrough configuration and HTTP redirect checked. Certificate upload blocked by the gateway. TLS termination tested locally. |
 | Backend groups | Instance or cluster role in one pool | Instance membership verified live. Cluster membership tested with a simulated API. |
 | Environment, task, workflow and security group | Managed object | Representative imports verified against live IDs. |

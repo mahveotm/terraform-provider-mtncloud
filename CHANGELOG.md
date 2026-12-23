@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Verify snapshot and release archives with the
+  [package checker](contributing/releasing.md#rehearse-the-package-layout).
+  Check platform coverage, checksums, binary names and execute permissions.
 - Document [support levels](docs/guides/support.md#support-levels),
   rollout and upgrade checks, [troubleshooting](SUPPORT.md) and
   [security reporting](SECURITY.md). CI now summarizes local statement
@@ -84,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Update the [load balancer drill](docs/guides/private-load-balancing.md)
+  to check HTTP status and response bodies continuously. Live probes
+  detected request timeouts during both failover transitions.
 - Publish a [lifecycle audit](contributing/lifecycle-audit.md) of 55 managed
   resources and distinguish live checks, simulations and remaining limits
   in the [verification matrix](docs/guides/support.md).
@@ -95,6 +101,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop plans that add `create_backup`, `shutdown_days` or `expire_days`
+  to an existing VM when the corresponding value is absent from state.
+  Even `create_backup = false` could replace an imported VM. Omit
+  unrecorded arguments when [adopting a VM](docs/resources/instance.md#import).
+- Require an explicit inventory result during name lookups and cleanup.
+  Report recovery steps for uncertain creates and retain the returned
+  ID in diagnostics when the rest of the object cannot be decoded.
+- Wait for a confirming read after monitoring group deletion before
+  removing the group from state.
 - Recheck backup job ownership and source assignments before each delete
   attempt. Recheck the identity, size and attachment state of a block
   volume before retrying deletion. Stop automatic replay of router
