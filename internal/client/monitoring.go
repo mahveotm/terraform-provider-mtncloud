@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // Monitoring covers the observability surface of MTN Cloud (Morpheus): contacts
@@ -252,7 +253,14 @@ func (c *Client) UpdateMonitoringGroup(ctx context.Context, id int64, input Moni
 }
 
 func (c *Client) DeleteMonitoringGroup(ctx context.Context, id int64) error {
-	return c.delete(ctx, fmt.Sprintf("/monitoring/groups/%d", id), nil)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return deleteAndWait(ctx, "monitoring group", id, func() error {
+		return c.withoutWriteRetry().delete(ctx, fmt.Sprintf("/monitoring/groups/%d", id), nil)
+	}, func() (deletionCheck, error) {
+		_, err := c.GetMonitoringGroup(ctx, id)
+		return deletionCheck{}, err
+	})
 }
 
 func (c *Client) ListMonitoringGroups(ctx context.Context) ([]MonitoringGroup, error) {

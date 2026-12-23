@@ -359,3 +359,39 @@ func TestRotatedTokenCannotReplayWriteInAnotherTenant(t *testing.T) {
 		t.Fatalf("expected only the original refused write, got %d", writes.Load())
 	}
 }
+
+func TestMonitoringGroupReconciliationRejectsAmbiguousResponses(t *testing.T) {
+	var accepted atomic.Bool
+	c, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			if accepted.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if r.URL.Path == "/api/monitoring/groups/81" {
+				_, _ = w.Write([]byte(`{"checkGroup":{"id":81}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"success":true}`))
+		case http.MethodDelete:
+			accepted.Store(true)
+			w.WriteHeader(http.StatusAccepted)
+		case http.MethodPost:
+			_, _ = w.Write([]byte(`{"checkGroup":{"id":81,"minHappy":"invalid"}}`))
+		}
+	})
+	defer closeServer()
+	if _, err := c.GetMonitoringGroupByName(t.Context(), "probe"); err == nil || IsNotFound(err) {
+		t.Errorf("missing inventory confirmed absence: %v", err)
+	}
+	if _, err := c.ListContacts(t.Context()); err == nil {
+		t.Error("missing inventory accepted as empty")
+	}
+	if err := c.DeleteMonitoringGroup(t.Context(), 81); err == nil || !accepted.Load() {
+		t.Error("accepted delete without confirmed absence")
+	}
+	if _, err := c.CreateMonitoringGroup(t.Context(), MonitoringGroupInput{Name: "probe"}); err == nil || !strings.Contains(err.Error(), "ID 81") {
+		t.Errorf("lost recovery ID: %v", err)
+	}
+}

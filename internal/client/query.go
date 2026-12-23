@@ -52,12 +52,19 @@ func decodeObject[T any](env map[string]json.RawMessage, key string, expected in
 		ID int64 `json:"id"`
 	}
 	if err := json.Unmarshal(env[key], &identity); err != nil || identity.ID <= 0 {
+		if expected == 0 {
+			return nil, fmt.Errorf("response did not include a valid %s ID. Check MTN inventory before retrying", key)
+		}
 		return nil, fmt.Errorf("response did not include a valid %s ID", key)
 	}
 	if expected != 0 && identity.ID != expected {
 		return nil, fmt.Errorf("expected %s ID %d, got ID %d", key, expected, identity.ID)
 	}
-	return decodeEnvelope[T](env, key)
+	obj, err := decodeEnvelope[T](env, key)
+	if err != nil && expected == 0 {
+		return nil, fmt.Errorf("MTN returned %s ID %d but the object could not be decoded. Verify this ID in inventory before retrying: %w", key, identity.ID, err)
+	}
+	return obj, err
 }
 
 func getObj[T any](c *Client, ctx context.Context, collection string, id int64, key string) (*T, error) {
@@ -74,16 +81,8 @@ func getObj[T any](c *Client, ctx context.Context, collection string, id int64, 
 // firstByName fetches GET {path}?name=&max=1 and returns the first element of the
 // collection under listKey, or a 404 APIError if none match.
 func firstByName[T any](c *Client, ctx context.Context, path, listKey, name string) (*T, error) {
-	var env map[string]json.RawMessage
-	if err := c.get(ctx, path, map[string]string{"name": name, "max": "1"}, &env); err != nil {
-		return nil, err
-	}
-	raw, ok := env[listKey]
-	if !ok {
-		return nil, &APIError{StatusCode: 404, Message: fmt.Sprintf("%s %q not found", listKey, name)}
-	}
-	var list []T
-	if err := json.Unmarshal(raw, &list); err != nil {
+	list, err := queryObjects[T](c, ctx, path, listKey, map[string]string{"name": name, "max": "1"})
+	if err != nil {
 		return nil, err
 	}
 	if len(list) == 0 {
@@ -94,26 +93,33 @@ func firstByName[T any](c *Client, ctx context.Context, path, listKey, name stri
 
 // listObjects fetches a whole collection under listKey (used by test sweepers).
 func listObjects[T any](c *Client, ctx context.Context, path, listKey string) ([]T, error) {
+	return queryObjects[T](c, ctx, path, listKey, map[string]string{"max": "500"})
+}
+
+// Only an explicit empty collection can establish absence during reconciliation.
+func queryObjects[T any](c *Client, ctx context.Context, path, listKey string, query map[string]string) ([]T, error) {
 	var env map[string]json.RawMessage
-	if err := c.get(ctx, path, map[string]string{"max": "500"}, &env); err != nil {
+	if err := c.get(ctx, path, query, &env); err != nil {
 		return nil, err
 	}
-	raw, ok := env[listKey]
-	if !ok {
-		return nil, nil
-	}
-	var list []T
-	if err := json.Unmarshal(raw, &list); err != nil {
+	list, err := decodeEnvelope[[]T](env, listKey)
+	if err != nil {
 		return nil, err
 	}
-	return list, nil
+	return *list, nil
 }
 
 // createObj requires a newly assigned positive ID.
 func createObj[T any](c *Client, ctx context.Context, path, key string, body any) (*T, error) {
 	var env map[string]json.RawMessage
 	if err := c.post(ctx, path, body, &env); err != nil {
-		return nil, err
+		if api, ok := err.(*APIError); ok {
+			if api.StatusCode >= 500 {
+				api.Message = "Creation outcome unknown. Check MTN inventory before retrying."
+			}
+			return nil, err
+		}
+		return nil, fmt.Errorf("could not confirm creation of %s. Check MTN inventory before retrying: %w", key, err)
 	}
 	return decodeObject[T](env, key, 0)
 }

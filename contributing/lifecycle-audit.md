@@ -98,7 +98,7 @@ After a workflow timeout inspect membership before resubmitting a change.
 | key_pair | ID | Confirm guest key removal separately |
 | monitoring_alert | ID | Verify subscriptions and delivery |
 | monitoring_check | ID | Review group membership and open incidents |
-| monitoring_group | ID | Review linked checks and alert rules |
+| monitoring_group | ID, poll until the group returns 404 | Review linked checks and alert rules. If the create response is lost, verify ownership and import the exact ID before retrying. |
 | role | ID | Confirm effective access after changes |
 | scale_threshold | ID | Check dependent scaling configuration |
 | task | ID | Protect write-only inputs and review nested references |
