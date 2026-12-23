@@ -1,24 +1,30 @@
-# Reporting a vulnerability
+# Security policy
 
-Keep suspected vulnerabilities out of public issues, pull requests,
-Terraform logs and example configurations. The project has no confirmed
-private intake address in this checkout.
+## Supported versions
 
-1. Check the [repository security page](https://github.com/mahveotm/terraform-provider-mtncloud/security).
-   If **Report a vulnerability** is available, use that private form.
-2. Otherwise, use a verified private maintainer contact if you already
-   have one. If none is available, ask the maintainers to enable private
-   reporting in a public issue **without including any details of the
-   finding**. Wait for a verified private channel.
-3. Privately describe the affected provider and CLI versions, expected
-   behavior, impact, minimal reproduction with synthetic data and any
-   known workaround. Omit tokens, credentials, customer information,
-   state, plan files, backend locations and signing material.
+We support the `0.x.x` series of `mahveotm/mtncloud`.
 
-For an exposed credential, revoke or rotate it through the issuer and
-review account activity. Follow your organization's incident process.
-Removing the value from a configuration does not remove it from old
-plans, state snapshots or logs. For an incident affecting MTN services,
-use your organization's MTN support channel as well.
+## Report a provider vulnerability
 
-For non-sensitive configuration issues see [support](SUPPORT.md).
+Email the maintainer privately at [m@rvellous.com](mailto:m@rvellous.com).
+Keep vulnerability details out of public issues and pull requests.
+Allow up to 48 hours for an initial response.
+
+Include the provider and Terraform CLI versions, the impact, and steps
+to reproduce the problem using synthetic data. Describe the expected
+and observed behavior and any known workaround.
+
+Keep credentials, customer data, Terraform state, saved plans, raw logs,
+backend locations and signing material out of the report.
+
+## Report an MTN Cloud service vulnerability
+
+Contact MTN directly at [letstalk.ng@mtn.com](mailto:letstalk.ng@mtn.com)
+for vulnerabilities in the MTN Cloud service.
+
+## Exposed credentials
+
+Revoke or rotate exposed credentials through the issuer, review account
+activity and follow your organization's incident process. Old plans,
+state snapshots and logs can retain credentials after you remove them
+from the configuration.
