@@ -71,6 +71,28 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: go test -race -coverprofile=coverage.out ./...
+      - name: Summarize local statement coverage
+        run: |
+          awk '
+            NR == 1 { next }
+            {
+              split($1, parts, ":")
+              file = parts[1]
+              total += $2
+              covered += ($3 > 0 ? $2 : 0)
+              hits[file] += ($3 > 0 ? $2 : 0)
+            }
+            END {
+              if (!total) exit 1
+              for (file in hits) {
+                files++
+                if (!hits[file]) empty++
+              }
+              print "### Local Go statement coverage"
+              printf "**%.2f%%** (%d of %d statements)\n\n", 100 * covered / total, covered, total
+              printf "%d of %d files have no covered statements. Live acceptance tests are excluded.\n", empty, files
+            }
+          ' coverage.out >> "$GITHUB_STEP_SUMMARY"
 
   docs:
     name: Docs up to date
