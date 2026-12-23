@@ -150,6 +150,6 @@ func (r *loadBalancerListenerResource) ValidateConfig(ctx context.Context, req r
 		return
 	}
 	if (d.Protocol.ValueString() == "TERMINATED_HTTPS") != !d.TLSRef.IsNull() {
-		resp.Diagnostics.AddError("Invalid TLS configuration", "Set tls_certificate_ref only and always for TERMINATED_HTTPS.")
+		resp.Diagnostics.AddError("Invalid TLS configuration", "Supply tls_certificate_ref for TERMINATED_HTTPS. Omit it for other listener protocols.")
 	}
 }

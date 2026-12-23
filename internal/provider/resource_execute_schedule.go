@@ -40,15 +40,14 @@ func (r *executeScheduleResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *executeScheduleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud execute schedule: a cron schedule that jobs can run on. " +
-			"All attributes update in place — renaming or changing the cron never recreates the schedule.",
+		Description: "Manages a cron schedule for MTN Cloud jobs and backup jobs. All arguments update in place.",
 		Attributes: map[string]rschema.Attribute{
 			"id":          computedIDAttribute("Numeric identifier of the schedule."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name of the schedule."},
 			"description": rschema.StringAttribute{Optional: true, Computed: true, Description: "Description of the schedule."},
 			"enabled":     rschema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Whether the schedule is enabled. Defaults to `true`."},
 			"cron":        rschema.StringAttribute{Required: true, Description: "Cron expression, e.g. `0 0 * * *`."},
-			"timezone":    rschema.StringAttribute{Required: true, Description: "Schedule timezone, e.g. `Africa/Lagos`."},
+			"timezone":    rschema.StringAttribute{Required: true, Description: "Time zone for the cron expression, for example `Africa/Lagos`."},
 			"visibility": rschema.StringAttribute{
 				Optional:    true,
 				Computed:    true,

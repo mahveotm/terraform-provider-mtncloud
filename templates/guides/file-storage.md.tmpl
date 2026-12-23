@@ -6,11 +6,17 @@ description: "Inspect file share forms and access options without placing an ord
 # NFS and SMB discovery
 
 Use the catalog data sources to inspect MTN File Storage. The provider
-does not yet create, update, import or delete file shares. A catalog
+does not create, update, import or delete file shares. A catalog
 receipt, block volume or object storage bucket cannot establish ownership
 of a file share.
 
 ## Read the live forms
+
+Start with the [provider configuration](getting-started.md). The example
+requires access to both catalog products and their form definitions. If
+your account cannot see the product codes, look up the product IDs in
+[`mtncloud_catalog_items`](../data-sources/catalog_items.md) and use the
+`id` and `item_id` selectors instead of `code` and `item_code`.
 
 ```terraform
 data "mtncloud_catalog_item" "share" {
@@ -27,13 +33,21 @@ data "mtncloud_catalog_options" "ip_mode" {
     updateClientIps = "on"
   }
 }
+
+output "client_access_options" {
+  value = { for code, result in data.mtncloud_catalog_options.ip_mode : code => result.options }
+}
 ```
 
 Only pass non-secret choices in `form_values`. These values appear in URLs
 and Terraform state. The example reads metadata without executing either
 workflow.
 
-## What the forms tell us
+## Interpreting the forms
+
+These observations describe the forms in one tenant. Check your current
+inputs and choices before using the console. Terraform omits default
+values from [catalog item](../data-sources/catalog_item.md) results.
 
 | Setting | Observed behavior |
 |---|---|

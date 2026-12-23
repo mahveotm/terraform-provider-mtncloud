@@ -33,13 +33,14 @@ func (r *loadBalancerPoolResource) Metadata(_ context.Context, req resource.Meta
 }
 
 func (r *loadBalancerPoolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	algorithms := []string{"ROUND_ROBIN", "LEAST_CONNECTIONS", "SOURCE_IP"}
 	resp.Schema = schema.Schema{Description: "Distributes connections between pool members. Remove members and monitors before deleting. Requires access to the lboperate.terraform task.", Attributes: map[string]schema.Attribute{
 		"network_id":          lbNetwork(),
 		"load_balancer_id":    lbFixed("Parent load balancer ID."),
 		"id":                  computedIDAttribute("Cloud identifier."),
 		"name":                schema.StringAttribute{Required: true, Description: "Display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		"protocol":            lbFixed("HTTP, HTTPS, TCP or UDP. Use a UDP listener for a UDP pool.", "HTTP", "HTTPS", "TCP", "UDP"),
-		"algorithm":           schema.StringAttribute{Required: true, Description: "Distribution algorithm.", Validators: []validator.String{stringvalidator.OneOf("ROUND_ROBIN", "LEAST_CONNECTIONS", "SOURCE_IP")}},
+		"algorithm":           schema.StringAttribute{Required: true, Description: "Choose a distribution algorithm from " + joinQuoted(algorithms) + ".", Validators: []validator.String{stringvalidator.OneOf(algorithms...)}},
 		"enabled":             schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Allow traffic. Defaults to true."},
 		"operating_status":    schema.StringAttribute{Computed: true, Description: "Observed operational status."},
 		"provisioning_status": schema.StringAttribute{Computed: true, Description: "Provisioning state."},

@@ -1,23 +1,25 @@
 ---
-page_title: "Upgrading from v0.6.4"
+page_title: "Upgrading from v0.6.x"
 description: "Check a provider upgrade before rotating credentials or changing existing infrastructure."
 ---
 
-# Upgrading from v0.6.4
+# Upgrading from v0.6.x
 
-The baseline procedure also applies to v0.6.5. Its schema and upgrade
-fixture were tested separately from the earlier live v0.6.4 exercises.
-See the [verification matrix](support.md#separate-live-exercises).
+Start by comparing the version in `.terraform.lock.hcl` with the
+[release notes](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/CHANGELOG.md).
+Keep provider upgrades, configuration changes and secret rotation in separate
+plans. Use a test workspace before changing production.
 
-Evaluate the changes planned for v0.7.0 in a test workspace. Select
-the new version only after it appears in the Registry. Keep the provider upgrade and any secret migration
-in separate plans.
+| Version | What to check |
+|---|---|
+| v0.6.4 to v0.6.5 | Review new write-only arguments, security and recovery reviews, VM recovery protection and catalog price controls. Enable new policies separately. |
+| After v0.6.5 | The development build adds invoice data sources, `monthly_spending_limit` and safeguards for import and replacement. Check the [verification matrix](support.md) for the tested operations. |
 
 ## Establish a baseline
 
 1. Choose one workspace and suspend competing applies. Confirm the backend,
-   tenant and project. Record the Terraform CLI version and the installed
-   `mahveotm/mtncloud` version in `.terraform.lock.hcl`.
+   tenant and project. Record the CLI version from `terraform version`
+   and the `mahveotm/mtncloud` version from `.terraform.lock.hcl`.
 2. Save your configuration and lock file. Take a versioned backend snapshot
    or use `terraform state pull` to a restricted, encrypted location outside
    the repository. State and saved plans can contain plaintext credentials.
@@ -27,10 +29,10 @@ in separate plans.
 
 ## Review the upgrade
 
-Once published, set the version constraint for `mahveotm/mtncloud` to
-`= 0.7.0` in the existing `required_providers` block. Preserve any provider
-aliases, module mappings and placement controls. Pin unrelated dependencies
-before using `-upgrade` because it may update them too.
+Select a published version in the existing `required_providers` block.
+For example, `version = "= 0.6.5"` selects exactly v0.6.5. Preserve
+provider aliases, module mappings and placement controls. Pin unrelated
+dependencies before using `-upgrade` because it may update them too.
 
 ```sh
 terraform init -upgrade
@@ -47,7 +49,7 @@ resolve an import or refresh error.
 | Existing state | What to verify |
 |---|---|
 | Network or VM project | Keep the existing project spelling. Switching between an equivalent name and code can block the plan. Resolve project expressions before replacing infrastructure. |
-| Archive bucket | Refresh before saving a plan. Compare the new `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
+| Archive bucket | Refresh before saving a plan. On builds after v0.6.5, compare `storage_provider_id` with the original registration, especially if names were reused. Stop on a mismatch. |
 | VM and instance settings | Keep the original VM ID, private interfaces, disks and power state. Avoid managing the same VM with both resources. |
 | Power schedule | Verify the schedule ID, enabled flag, time zone and VM assignment. |
 | Security group rule | Compare the rule identity, direction, protocol, ports and remote. A pending synchronization warning limits drift detection even with an empty plan. |
@@ -57,15 +59,14 @@ resolve an import or refresh error.
 Check the VM shutdown and expiry intervals against MTN after import.
 For an existing VM, compare `create_backup`, `shutdown_days` and
 `expire_days` with `terraform state show`. Keep recorded values unchanged.
-Omit arguments that have no value in state. The provider stops planning
-if you add one, even `create_backup = false`, because this would replace
-the VM. Older imports can lack both intervals even when MTN reports them.
-For a [saved replacement plan](billing.md#check-replacement-order-before-applying-a-saved-plan),
+Omit arguments that have no value in state. On v0.6.5, adding even
+`create_backup = false` can propose a VM replacement. The development build
+blocks the plan when a previously unrecorded creation setting is supplied.
+Older imports can lack both intervals even when MTN Cloud reports them.
+For a [saved replacement plan](billing.md),
 review the order of deletion and creation even with spending controls enabled.
 
-If adopting existing resources, follow the
-[adoption guide](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs/guides/adoption).
-Do not reimport resources already tracked at the correct address.
+For new imports, follow the [adoption guide](adoption.md). Do not reimport resources already tracked at the correct address.
 
 ## Migrate secrets separately
 

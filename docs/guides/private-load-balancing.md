@@ -43,12 +43,11 @@ mkdir -p "$HOME/mtn-labs"
 mkdir "$lab" && cp examples/private-load-balancer/main.tf "$lab/" && cd "$lab"
 ```
 
-Stop if the directory already exists. To reproduce the v0.6.4 configuration,
-add `version = "= 0.6.4"` below `source` in the copied provider requirement.
+Stop if the directory already exists. Keep the version constraints in the example.
 
-Save `terraform.tfvars` with the actual numeric network ID and private
-addresses. Keep the backend keys stable because Terraform tracks members
-by those keys.
+Save `terraform.tfvars` with the numeric [network ID](networking.md) and
+the servers' private IPv4 addresses. Keep the backend keys stable because
+Terraform tracks members by those keys.
 
 ```hcl
 network_id   = 123
@@ -119,7 +118,7 @@ Restart the Python command in the same web-a shell and record when
 
 Count errors during each transition. These are samples. The five-second
 timeout and delay between requests can hide short outages. See the
-[live test limits](support.md#resource-lifecycle-and-limits) before using
+[live test limits](support.md) before using
 this exercise to assess availability.
 
 ## 4. Remove the load balancer

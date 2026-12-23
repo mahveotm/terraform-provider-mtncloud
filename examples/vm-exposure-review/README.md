@@ -6,19 +6,18 @@ direction approves no flows.
 
 ## Run a read-only review
 
-Use Terraform 1.11+ and a dedicated principal with read access to the authenticated identity, VM, group memberships and network rules.
+Use Terraform 1.11 or later. Give the review principal read access to the
+authenticated identity, VM, group memberships and network rules.
 Set `MTN_CLOUD_TOKEN_FILE` to a protected token file. Verify the console
 endpoint and supply the expected tenant ID independently of the token.
 
-Adapt these illustrative values in a private file outside the repository.
-Before v0.7.0 is published, use the [development checkout instructions](../../contributing/development.md#validate-review-examples-before-release)
-to validate and plan with the local provider. Replace the example directory
-in both commands with `examples/vm-exposure-review`.
+Save the following as `/secure/review.tfvars` outside the repository.
+Replace the sample values with independently verified inputs.
 
 ```hcl
 tenant_id   = 1001
 instance_id = 1002
-project_id = 101
+project_id  = 101
 permitted_ingress = [
   { protocol = "tcp", ports = "443", cidr = "10.20.0.0/24" }
 ]
@@ -27,7 +26,7 @@ permitted_egress = [
 ]
 ```
 
-With v0.7.0 or later available from the Registry, run from this directory.
+Run the review from an isolated copy of this directory.
 
 ```sh
 terraform init

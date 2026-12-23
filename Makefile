@@ -41,25 +41,21 @@ docs:
 
 # Verify docs/ is current with the schema (use in CI so stale docs fail the build).
 docs-check: docs
+	python3 scripts/check_docs.py
 	@git diff --exit-code -- docs/ && test -z "$$(git ls-files --others --exclude-standard -- docs/)" || (echo "docs/ is stale — run 'make docs' and commit"; exit 1)
 
-# Validate standalone modules against this checkout without installing a release.
-# Nested resource and data source snippets can reference other examples.
+# Validate modules and Registry snippets against this checkout without credentials.
 .PHONY: examples
 examples:
 	terraform fmt -check -recursive -diff examples
+	terraform fmt -check -recursive -diff skills
 	@set -eu; \
 	work=$$(mktemp -d); \
 	trap 'rm -rf "$$work"' EXIT; \
 	go build -o "$$work/$(BINARY)" .; \
 	export TF_CLI_CONFIG_FILE="$$work/dev.tfrc"; \
 	printf 'provider_installation {\n  dev_overrides {\n    "mahveotm/mtncloud" = "%s"\n  }\n}\n' "$$work" > "$$TF_CLI_CONFIG_FILE"; \
-	for module in examples/*/; do \
-		set -- "$$module"*.tf; \
-		[ -f "$$1" ] || continue; \
-		echo "Validating $$module"; \
-		terraform -chdir="$$module" validate -no-color; \
-	done
+	python3 scripts/check_examples.py
 
 # Compare against the latest stable release reachable from HEAD or v0.6.5,
 # excluding the tag being built.

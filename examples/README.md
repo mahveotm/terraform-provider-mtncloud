@@ -1,19 +1,37 @@
 # MTN Cloud examples
 
-Start with the [read-only first plan](../README.md#quick-start) or choose a
-[deployment tutorial](../README.md#deployment-tutorials). Check the
-provider version and inputs in each module before running it. Applying a
-deployment can create billable services. Review the cleanup instructions
-and confirm removal in MTN Cloud.
+Start with the [read-only first plan](../README.md#quick-start). Choose a
+[deployment tutorial](../README.md#deployment-tutorials) or one of the
+examples below. Check the [verification matrix](../docs/guides/support.md)
+for the operations your tenant needs.
 
-The deployment reviews, VM recovery protection, catalog price control and
-Container Engine example are unavailable in v0.6.4.
-See [local validation](../contributing/development.md#validate-review-examples-before-release).
+## Run a standalone example
+
+1. Copy one directory containing `main.tf` into a new private working
+   directory. Use the Terraform version in `required_version`. The
+   [router example](./resources/mtncloud_router/) uses `resource.tf`.
+2. [Configure a token file](../docs/guides/getting-started.md) for the
+   intended tenant. Grant only the permissions that the example needs.
+   Replace sample addresses, IDs and project names with your own values.
+3. Run `terraform init` and `terraform validate`. Check the selected
+   provider version in `.terraform.lock.hcl`. Follow the example README
+   for plan inputs and expected changes. A read-only review needs no apply.
+4. Check costs and deletion risks before applying. Keep state and saved
+   plans private. After cleanup, confirm removal in MTN Cloud. If an
+   operation times out, [reconcile it](../docs/guides/recovery.md)
+   before retrying.
+
+The [resources](./resources), [data sources](./data-sources),
+[ephemeral resources](./ephemeral-resources) and [actions](./actions)
+directories also supply snippets for the Registry reference. Add a snippet to a configured module,
+define any referenced variables and resources, and provide any local
+files it reads. Check that your installed release includes the feature.
+See [billing and spending controls](../docs/guides/billing.md) for the
+version requirements of the invoice examples.
 
 ## Deployment reviews
 
-- [Pin tenant and project approvals](./secure-tenant-baseline) and
-  [rotate a credential](./credential-rotation).
+- [Pin tenant and project approvals](./secure-tenant-baseline).
 - [Review access and reconcile activity](./privileged-access-review).
 - Check [private VM exposure](./vm-exposure-review) and
   [recovery objectives](./recovery-readiness) separately or
@@ -23,6 +41,8 @@ See [local validation](../contributing/development.md#validate-review-examples-b
 
 - [Restrict the authenticated tenant and placements](../docs/index.md#tenant-and-placement-controls)
   and [review visible infrastructure](../docs/data-sources/placement_review.md).
+- [Rotate a disabled test credential](./credential-rotation). This
+  walkthrough writes to the credential store.
 - [Read an existing Cypher secret for one operation](../docs/ephemeral-resources/cypher_secret.md)
   and pass it to a [write-only credential](../docs/resources/credential.md) using Terraform 1.11+.
 
@@ -35,24 +55,24 @@ See [local validation](../contributing/development.md#validate-review-examples-b
 - [Reconcile activity with external approvals](../docs/data-sources/privileged_activity.md)
   over a closed time window. MTN does not report historical actor privileges.
 
-Each read-only review example uses a Terraform postcondition to block promotion when evidence
-is incomplete or a policy check fails. The reviews leave infrastructure
-unchanged. Restrict access to plans and state containing IDs, permissions
-and network ranges.
+By default, the deployment reviews use postconditions to fail the plan
+on incomplete evidence or a policy violation. Require a successful fresh
+plan before promotion. The reviews leave infrastructure unchanged.
+Restrict access to plans and state containing IDs, permissions and
+network ranges.
 
 ## Existing infrastructure and private services
 
 - Start with the [adoption guide](../docs/guides/adoption.md) and
   [lifecycle matrix](../docs/guides/support.md). See [acceptance testing](../contributing/acceptance-testing.md)
   for the opt-in monitoring and catalog checks.
-
 - [Manage selected settings on an existing VM](../docs/resources/instance_settings.md)
   without taking ownership of VM deletion.
 - [Distribute private traffic across existing servers](./private-load-balancer).
   Check the backend health and the cost of the load balancer before deploying.
-
-- [Expose HTTPS services](./public-https) and manage
-  [host and path policies](../docs/resources/load_balancer_l7_policy.md).
+- [Expose an HTTPS service](./public-https) with TLS passthrough. Use
+  [host and path policies](../docs/resources/load_balancer_l7_policy.md)
+  on an `HTTP` or `TERMINATED_HTTPS` listener that can inspect the request.
   [Member groups](../docs/resources/load_balancer_member_group.md) register
   an instance or cluster role in a pool.
 
@@ -60,7 +80,6 @@ and network ranges.
 
 - [Protect VM deletion and replacement](../docs/resources/instance.md#recovery-protection)
   with signed recovery evidence and live disk and restore checks.
-
 - [Verify a PostgreSQL application restore](./disaster-recovery-drill/postgresql.md)
   on two disposable private VMs with the separate recovery verifier CLI.
 - [Check recovery readiness](../docs/data-sources/recovery_readiness.md) for a VM
@@ -82,22 +101,21 @@ for a GET-only check of the ten forms. See the [per-product evidence](../docs/gu
 - [Self-managed Kubernetes](../docs/resources/kubernetes_order.md) and
   [MTN Container Engine](../docs/resources/container_engine_order.md) use separate
   forms. Container Engine tracks the receipt only. Verify cluster readiness,
-  access and cleanup separately.
+  access and cleanup separately. For a verified existing cluster, see
+  [access and maintenance](../docs/guides/kubernetes.md#access-and-maintenance)
+  before invoking a Kubernetes change action with Terraform 1.14 or later.
 - [NFS and SMB discovery](../docs/guides/file-storage.md) reads file share
   options. Omitting client IPs would allow all clients according to MTN.
-
 - [RabbitMQ](../docs/resources/rabbitmq_order.md) and
   [Kafka](../docs/resources/kafka_order.md) are billable order previews.
   Both track inventory receipts only. Check service readiness separately
   and remove infrastructure through MTN Cloud. RabbitMQ supports one node.
   Kafka requires a security group and at least 100 GB of root storage.
   MTN adds a 60 GB data disk.
-
 - [MongoDB](../docs/resources/mongodb_order.md) requires authentication, TLS
   and explicit client prefixes. [Managed databases](../docs/resources/managed_database_order.md)
   track MySQL or PostgreSQL application membership. Forgetting an application
   leaves its infrastructure running and billable.
-
 - Preview orders for [Boost Cache](../docs/resources/boost_cache_order.md),
   [MySQL](../docs/resources/mysql_order.md), [PostgreSQL](../docs/resources/postgresql_order.md)
   and [MariaDB](../docs/resources/mariadb_order.md). Use a runner environment
@@ -125,8 +143,8 @@ check **Catalog > Inventory** and router membership before retrying.
 
 - [Review a project](./project-inventory) with read-only credentials.
   Match VMs to networks and flag reported public addresses.
-- [Run an integration test](./temporary-vm) on a VM that shuts down
-  after one day and expires after two. Clean up sooner when the test ends.
+- [Run an integration test](./temporary-vm) on a VM that requests shutdown
+  after one day and expiry after two. Clean up as soon as the test ends.
 - [Put two API servers behind an existing gateway](./private-api).
   Select separate placements and allow TCP 443 from the gateway's private IP.
 - [Build a three-tier network](./three-tier-application) with separate
@@ -147,20 +165,31 @@ check **Catalog > Inventory** and router membership before retrying.
 
 ## Basic VM example
 
-Replace the group, project, plan, VM type, network ID and administrator
-address with values appropriate for your tenant before deploying. For SSH, `destination_port_range`
-selects the server port. Leave `port_range` unset so the client can choose its
-source port. Check the default security group for broader access too.
-New enabled rules require access to MTN’s Security Groups catalog workflow.
-A numeric rule ID alone does not prove that traffic is allowed. For existing
-rules, [review the replacement steps](../docs/resources/security_group_rule.md#correcting-an-existing-rule).
+Save the following as `main.tf` in a new directory. Choose an existing
+private network in a test project and a group with one cloud. Use
+[project inventory](./project-inventory) to find the network ID and
+[plan discovery](../docs/data-sources/plans.md) to find the plans available
+for your VM type. Replace all sample values. For `source`, use the
+administrator's IPv4 address as seen by the VM over the private access
+path, with the `/32` prefix length.
+
+The security group allows SSH to destination port 22. Leave `port_range`
+unset so the client can choose its source port. Check the project default
+group for broader access. Both groups remain attached to the VM.
+
+Creating an enabled rule requires access to the Security Groups catalog workflow.
+Version 0.6.5 exposes `cloud_rule_id`. The additional `cloud_synced` field
+in the development build is unavailable in that release. Test traffic
+even after MTN Cloud reports the rule. For existing rules,
+[review the replacement steps](../docs/resources/security_group_rule.md#correcting-an-existing-rule).
 
 ```hcl
 terraform {
+  required_version = ">= 1.5"
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.4"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -204,8 +233,17 @@ resource "mtncloud_instance" "web" {
 
   security_group = mtncloud_security_group.web.name
   labels         = ["web"]
+
+  depends_on = [mtncloud_security_group_rule.ssh]
 }
 ```
+
+Run `terraform init`, `terraform validate` and `terraform plan`. Expect one
+group, one ingress rule and one VM. Check quota and price before running
+`terraform apply`. Verify SSH from the approved address and test denial
+from another host. The rule provides no login credentials or route.
+Preserve any required data, then run `terraform destroy` in this directory
+and confirm removal of all three objects.
 
 ## Import by ID
 
@@ -214,16 +252,25 @@ and replace the example IDs before running a command. Choose only the
 resource you intend to manage. Importing the full VM gives Terraform
 permission to delete it. To limit ownership, [import VM settings](../docs/guides/adoption.md).
 
+**Review replacements before applying.** With v0.6.5, adding
+`create_backup`, `shutdown_days` or `expire_days` to an existing VM
+when the setting is missing from state can cause replacement. This
+includes `create_backup = false`. Omit unrecorded settings and verify them
+in MTN Cloud. For VMs and networks, keep the project name or code exactly
+as recorded. The [additional plan checks](../docs/guides/upgrading.md)
+in the development build are absent from v0.6.5.
+
 ```bash
 terraform import mtncloud_instance.web 123
 terraform import mtncloud_network.app 99
 terraform import mtncloud_security_group.web 42
-terraform import mtncloud_security_group_rule.ssh 42:99
 terraform import mtncloud_storage_bucket.archive 7
 terraform import mtncloud_archive_bucket.vault 12
 ```
 
-Run `terraform plan` after import and investigate any unexpected changes.
+For a [security group rule](../docs/resources/security_group_rule.md#import),
+include the group ID and the complete rule identity. Run `terraform plan`
+after import and investigate any unexpected changes.
 
 ## Router gateways
 
@@ -234,42 +281,5 @@ workflow using existing networks.
 
 ## AI coding assistants
 
-The [MTN Cloud Terraform skill](../skills/mtncloud-terraform/SKILL.md) helps
-agents write and review HCL for `mahveotm/mtncloud`. It includes guidance on
-project selection, VM recovery, budgets and storage, plus two example modules.
-The [monitoring example](../skills/mtncloud-terraform/assets/monitoring/main.tf)
-works with v0.2.16. The [web VM example](../skills/mtncloud-terraform/assets/web/main.tf)
-requires a build with `mtncloud_networks`, `mtncloud_plans` and instance
-`network_id`. These are absent from v0.2.16.
-
-For [Codex](https://developers.openai.com/codex/skills/), run these commands
-from the repository root to install the skill in a Terraform project. Replace the
-example path with your project root.
-
-```sh
-project=/path/to/terraform-project
-mkdir -p "$project/.agents/skills"
-cp -R skills/mtncloud-terraform "$project/.agents/skills/"
-```
-
-For [Claude Code](https://code.claude.com/docs/en/sub-agents) or
-[Cursor](https://cursor.com/docs/context/subagents), install the skill and
-its project subagent from the repository root. Set `app` to `claude` or `cursor`.
-
-```sh
-project=/path/to/terraform-project
-app=claude
-mkdir -p "$project/.$app/skills" "$project/.$app/agents"
-cp -R skills/mtncloud-terraform "$project/.$app/skills/"
-cp "skills/mtncloud-terraform/agents/$app.md" "$project/.$app/agents/mtncloud-terraform.md"
-```
-
-In a new session, ask Claude Code or Cursor to use the `mtncloud-terraform`
-subagent. For other assistants that support skills, copy the entire
-`mtncloud-terraform` directory into their skills location.
-
-Try this prompt in Codex.
-
-> Use $mtncloud-terraform to review my VM configuration. Check the installed
-> provider version, project, network and firewall rules. Flag any replacement
-> risks. Do not apply changes.
+The optional [MTN Cloud Terraform skill](../skills/mtncloud-terraform/SKILL.md)
+helps review HCL for project selection, access, recovery and storage.

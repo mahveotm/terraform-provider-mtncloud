@@ -1,8 +1,8 @@
 # Developing the provider
 
-Use the Go version in [go.mod](../go.mod), Terraform CLI and Make. Check
-out the full Git history with tags for compatibility testing. Run commands
-from the repository root.
+Use the Go version in [go.mod](../go.mod), Terraform CLI 1.14 or later,
+Python 3 and Make. Check out the full Git history with tags for compatibility
+testing. Run commands from the repository root.
 
 ```sh
 unset TF_ACC
@@ -12,19 +12,21 @@ make test
 ```
 
 For manual development, `make install-local` installs the binary under
-version `0.1.0` in your user plugin directory. Use the
-[local version constraint](../README.md#local-development) in a separate
-test configuration. The [example checks](testing.md) use temporary overrides
-and need no installation.
+version `0.1.0` in your user plugin directory. Use `version = "= 0.1.0"`
+only in a separate local test configuration. The [example checks](testing.md)
+use temporary overrides and need no installation.
 
-## Validate review examples before release
+## Test a local build
 
-The VM, activity and recovery checks need the development checkout until
-v0.7.0 is published. Run `make examples` from the repository root to
-validate the standalone modules locally without credentials. To run a
-read-only plan, prepare the private inputs in the selected example's
-README and use a temporary CLI override. Skip `terraform init` with this
-override. Keep the override scoped to the test shell.
+Use `make examples` to validate configurations locally without credentials.
+The review examples work with the published version selected by their
+provider requirements. To test changes in this checkout, a temporary
+override can substitute a local binary for that version.
+
+The following optional plan reads a live tenant. Obtain authorization,
+[configure credentials](../docs/guides/getting-started.md) and prepare the
+[exposure review inputs](../examples/vm-exposure-review) first. Skip
+`terraform init` with the override and keep it scoped to the test shell.
 
 ```sh
 (
@@ -51,18 +53,32 @@ override. Keep the override scoped to the test shell.
    from the API. Mark immutable attributes with `RequiresReplace()` and
    describe replacement. Mark write-only secrets sensitive and keep them
    out of state.
-4. Follow the [architecture checklist](../ARCHITECTURE.md#adding-a-resource--checklist)
+4. Follow the [architecture checklist](../ARCHITECTURE.md#adding-a-resource)
    and [test writing guide](writing-tests.md). Check import and refresh
    against existing state.
 
 ## Change documentation
 
 Edit schema descriptions, [examples](../examples) or [templates](../templates).
+The [first plan](../examples/provider/provider.tf) defines the published
+provider requirement for runnable examples. Reuse it with
+`{{ tffile "examples/provider/provider.tf" }}` in guides. Keep the README
+block identical. Set `required_version` to the CLI minimum for each module.
+Distinguish published features from work on the default branch.
+
+Use relative `.md` links between Registry pages. Use `#heading` within a
+page. The Registry can return **Page Not Found** for relative links like
+`other.md#heading`. Link to the page without the fragment instead.
+Include prerequisites, expected results and cleanup in walkthroughs. Label billable operations,
+replacement, ownership limits and any values persisted in state. Keep
+historical evidence separate from instructions for the current version.
+
 For the verification matrix, edit [support.md.tmpl](../templates/guides/support.md.tmpl).
 
 The shared templates for [managed resources](../templates/resources.md.tmpl),
-[data sources](../templates/data-sources.md.tmpl) and
-[ephemeral resources](../templates/ephemeral-resources.md.tmpl) group pages
+[data sources](../templates/data-sources.md.tmpl),
+[ephemeral resources](../templates/ephemeral-resources.md.tmpl) and
+[actions](../templates/actions.md.tmpl) group pages
 by service. A template under `templates/resources/` overrides the shared
 layout for that resource.
 
@@ -73,11 +89,17 @@ layout for that resource.
   Include an `import.sh` example or state why import is unsupported.
 - For lookups and ephemeral resources, explain how to use the result and
   what it cannot establish under **Using the result**. Keep the schema last.
+- For actions, include `action.tf`, required confirmations, the effects of
+  invocation and how to verify completion before retrying.
 
-Regenerate the Registry pages and review both changed and new files.
+[main.go](../main.go) pins the CLI downloaded by `tfplugindocs`. Use a CLI
+that exposes every registered type, including actions. Regenerate the
+Registry pages and review both changed and new files.
 
 ```sh
 make docs
+python3 scripts/check_docs.py
+make examples
 git status --short -- docs
 git diff -- docs
 ```

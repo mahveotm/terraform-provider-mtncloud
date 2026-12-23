@@ -5,8 +5,14 @@ description: "Verify storage capabilities and retain data disks across server ch
 
 # Independent block storage
 
-Use `mtncloud_storage_servers` and `mtncloud_storage_volume_types` to
-identify candidate storage. A visible VM disk type does not establish
+Manage an independent disk with [`mtncloud_volume`](../resources/volume.md)
+and its connection to a stopped HVM server with
+[`mtncloud_volume_attachment`](../resources/volume_attachment.md). Use the
+compute server ID for the attachment. The VM instance ID can differ.
+
+Use [storage servers](../data-sources/storage_servers.md) and
+[volume types](../data-sources/storage_volume_types.md) to identify candidate
+storage. A visible VM disk type does not establish
 permission to create independent volumes. Planning checks the block
 storage server picker. An empty picker prevents creation. Some backends
 also require a storage group. Verify placement with your administrator.
@@ -34,8 +40,12 @@ Detach it first. Apply the exact existing ID as `delete_volume_id` in a
 separate change. Then destroy the volume. The provider checks the UUID,
 size, root and multi-attach flags, controller and references before deletion.
 If any required evidence is unavailable, inspect the volume in MTN.
-Use a Terraform removed block with destruction disabled to relinquish
-management without deleting the disk. Retained disks may still incur charges.
+
+To keep the disk outside Terraform, use Terraform 1.7 or later. Replace
+the volume resource with a [`removed` block](https://developer.hashicorp.com/terraform/language/state/remove)
+that sets `destroy = false` inside `lifecycle`. Remove references to the
+volume and confirm the plan leaves the disk intact. Retained disks may still
+incur charges.
 
 Independent writes and HVM attachment are preview features. Live checks
 covered inventory and rejected placement. Successful writes were tested

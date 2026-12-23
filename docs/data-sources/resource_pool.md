@@ -2,12 +2,12 @@
 page_title: "mtncloud_resource_pool Data Source - mtncloud"
 subcategory: "Projects and groups"
 description: |-
-  Looks up an MTN Cloud resource pool by name/code within a group.
+  Looks up a project (resource pool) in the first cloud of the selected group.
 ---
 
 # mtncloud_resource_pool (Data Source)
 
-Looks up an MTN Cloud resource pool by name/code within a group.
+Looks up a project (resource pool) in the first cloud of the selected group.
 
 ## Example Usage
 
@@ -29,7 +29,7 @@ the code where a resource expects a resource pool code.
 ### Required
 
 - `group` (String) Name of the group the resource pool belongs to.
-- `name` (String) Name of the resource pool to look up.
+- `name` (String) Exact project name or pool code.
 
 ### Read-Only
 

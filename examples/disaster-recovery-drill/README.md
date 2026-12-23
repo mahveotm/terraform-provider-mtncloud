@@ -13,15 +13,16 @@ The exercise leaves the original service and its traffic untouched.
 
 ## Prepare the standby
 
-Use Terraform 1.5 or later with a build from this checkout. Choose a test
+Use Terraform 1.5 or later. Choose a group with one cloud and a test
 project with an unused `10.56.10.0/24` range, or edit the CIDR and gateway
 together in [main.tf](main.tf). Review the project default security group.
 The example creates no router or floating IP and disables the management
 agent. Choose an image that boots offline and confirm console access.
 
-Set `MTN_CLOUD_TOKEN` in the environment. Use a dedicated state and adapt
-these values in `terraform.tfvars`. The plan checks the service plan name
-against the selected project and image type.
+[Configure a token file](../../docs/guides/getting-started.md) with
+permission to list plans and manage networks, VMs and VM power. Use a
+dedicated state and adapt these values in `terraform.tfvars`. The plan
+checks the service plan name against the selected project and VM type.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"

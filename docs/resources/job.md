@@ -2,17 +2,18 @@
 page_title: "mtncloud_job Resource - mtncloud"
 subcategory: "Automation"
 description: |-
-  Manages an MTN Cloud job: runs a workflow or a task on a schedule against targets. Exactly one of workflow_id or task_id must be set. Server targets are unsupported on MTN (the /servers API is restricted); use instance or instance-label targets.
+  Manages a manual or scheduled MTN Cloud job. Specify exactly one of workflow_id or task_id. Use instance or instance-label to target VMs. Server targets are unsupported.
 ---
 
 # mtncloud_job (Resource)
 
-Manages an MTN Cloud job: runs a workflow or a task on a schedule against targets. Exactly one of `workflow_id` or `task_id` must be set. Server targets are unsupported on MTN (the /servers API is restricted); use instance or instance-label targets.
+Manages a manual or scheduled MTN Cloud job. Specify exactly one of `workflow_id` or `task_id`. Use `instance` or `instance-label` to target VMs. Server targets are unsupported.
 
 ## Example Usage
 
 ```terraform
-# Run a workflow on a cron schedule.
+# Use the workflow, execute schedule and tasks from their respective examples.
+# Confirm the target VM and schedule before enabling the job.
 resource "mtncloud_job" "nightly_maintenance" {
   name                = "nightly-maintenance"
   workflow_id         = mtncloud_workflow.maintenance.id
@@ -20,11 +21,12 @@ resource "mtncloud_job" "nightly_maintenance" {
   execute_schedule_id = mtncloud_execute_schedule.nightly.id
   target_type         = "instance"
   targets             = [123]
+  enabled             = false
 }
 
-# Run a single task manually (triggered on demand).
-resource "mtncloud_job" "adhoc_restart" {
-  name           = "adhoc-restart"
+# Run the deploy task manually on VMs with the web label.
+resource "mtncloud_job" "adhoc_deploy" {
+  name           = "adhoc-deploy"
   task_id        = mtncloud_task.deploy.id
   schedule_mode  = "manual"
   target_type    = "instance-label"
@@ -57,12 +59,12 @@ Set the timezone on the execute schedule to make the run time explicit.
 
 - `custom_config` (String) Custom config passed to a task job.
 - `custom_options` (Map of String) Custom option key/values passed to a workflow job.
-- `date_time` (String) RFC3339 timestamp for a one-off run (when `schedule_mode = date_time`).
+- `date_time` (String) RFC 3339 timestamp. Required when `schedule_mode = "date_time"`.
 - `enabled` (Boolean) Whether the job is enabled. Defaults to `true`.
-- `execute_schedule_id` (Number) Execute schedule ID (when `schedule_mode = schedule`).
-- `instance_label` (String) Instance label to target (when `target_type = instance-label`).
+- `execute_schedule_id` (Number) Execute schedule ID. Required when `schedule_mode = "schedule"`.
+- `instance_label` (String) Instance label to target. Required when `target_type = "instance-label"`.
 - `labels` (List of String) Labels applied to the job. Merged with the provider's default_labels into `labels_all`.
-- `schedule_mode` (String) When the job runs: `manual`, `date_time` (set `date_time`), or `schedule` (set `execute_schedule_id`).
+- `schedule_mode` (String) Defaults to `manual`. Set `date_time` for a one-off run or `schedule` for a recurring job.
 - `targets` (List of Number) Instance IDs to target (when `target_type = instance`).
 - `task_id` (Number) ID of the task to run. Mutually exclusive with `workflow_id`.
 - `workflow_id` (Number) ID of the workflow to run. Mutually exclusive with `task_id`.
@@ -74,7 +76,10 @@ Set the timezone on the execute schedule to make the run time explicit.
 
 ## Import
 
-Use the numeric job ID. Check targeting and schedule before applying.
+Use the numeric job ID. Import and refresh read the target type and instance label
+but cannot reconstruct the schedule, target IDs, labels or custom configuration.
+Restore these settings before applying. Omitting the schedule can change a
+scheduled job to a manual one.
 
 ```shell
 terraform import mtncloud_job.nightly_maintenance 123

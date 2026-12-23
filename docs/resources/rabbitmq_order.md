@@ -2,17 +2,23 @@
 page_title: "mtncloud_rabbitmq_order Resource - mtncloud"
 subcategory: "Service Catalog"
 description: |-
-  Preview a billable RabbitMQ catalog order. Inputs are immutable. Terraform tracks only the inventory receipt. Forgetting it leaves infrastructure and charges in place. Only the locked single-node RabbitMQ configuration is supported.
+  Submits a billable RabbitMQ catalog order on apply. This preview resource tracks only the inventory receipt. Order inputs are immutable. Removing the receipt from state leaves infrastructure and charges in place. Only the locked single-node RabbitMQ configuration is supported.
 ---
 
 # mtncloud_rabbitmq_order (Resource)
 
-Preview a billable RabbitMQ catalog order. Inputs are immutable. Terraform tracks only the inventory receipt. Forgetting it leaves infrastructure and charges in place. Only the locked single-node RabbitMQ configuration is supported.
+Submits a billable RabbitMQ catalog order on apply. This preview resource tracks only the inventory receipt. Order inputs are immutable. Removing the receipt from state leaves infrastructure and charges in place. Only the locked single-node RabbitMQ configuration is supported.
 
 ## Example Usage
 
 ```terraform
 # Set MTN_CLOUD_RABBITMQ_PASSWORD on the Terraform runner.
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+variable "plan" { type = string }
+
 resource "mtncloud_rabbitmq_order" "service" {
   name                = "orders-rabbitmq"
   group               = var.group
@@ -83,7 +89,7 @@ billable.** Remove the service and its dependencies separately in MTN Cloud.
 
 - `admin_password_env` (String) Runner variable containing the creation password. Defaults to MTN_CLOUD_RABBITMQ_PASSWORD.
 - `admin_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Creation-only password for Terraform 1.11+. Conflicts with admin_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
-- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
+- `allow_forget` (Boolean) Defaults to `false`. Set to `true` in a separate apply before destroying the Terraform resource to stop tracking the order. The service remains billable.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
 - `group` (String) Placement group name. Defaults to the provider group.
 - `security_groups` (Set of String) Additional project security groups. The project default remains attached.

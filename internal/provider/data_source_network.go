@@ -39,9 +39,9 @@ func (d *networkDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *networkDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
-		Description: "Looks up an MTN Cloud network by name. For router public gateways, use mtncloud_external_network instead.",
+		Description: "Looks up an MTN Cloud network by name. For router gateways, use `mtncloud_external_network`.",
 		Attributes: map[string]dschema.Attribute{
-			"subnet_ids":       dschema.SetAttribute{Computed: true, ElementType: types.Int64Type, Description: "Morpheus subnet IDs belonging to this network. Empty when the network has no subnets. Use with mtncloud_router.internal_subnet_ids to attach all subnets of an internal network."},
+			"subnet_ids":       dschema.SetAttribute{Computed: true, ElementType: types.Int64Type, Description: "Subnet IDs belonging to this network. Use the intended subnet IDs in `mtncloud_router.internal_subnet_ids`."},
 			"id":               dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the network."},
 			"name":             dschema.StringAttribute{Required: true, Description: "Name of the network to look up."},
 			"code":             dschema.StringAttribute{Computed: true, Description: "Code of the network."},
@@ -49,8 +49,8 @@ func (d *networkDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"gateway":          dschema.StringAttribute{Computed: true, Description: "Gateway address of the network."},
 			"status":           dschema.StringAttribute{Computed: true, Description: "Current status of the network."},
 			"type_id":          dschema.Int64Attribute{Computed: true, Description: "ID of the network type."},
-			"resource_pool_id": dschema.Int64Attribute{Optional: true, Computed: true, Description: "Numeric project ID. Use this to disambiguate exact names across projects. Inspect mtncloud_networks for IDs."},
-			"cloud_id":         dschema.Int64Attribute{Optional: true, Computed: true, Description: "Cloud/zone ID to disambiguate networks with the same name. Get it from mtncloud_group.cloud_ids."},
+			"resource_pool_id": dschema.Int64Attribute{Optional: true, Computed: true, Description: "Numeric project ID. Supply this explicitly to limit the lookup to one project. The provider project does not filter this lookup. Returns the matched network’s project ID when available."},
+			"cloud_id":         dschema.Int64Attribute{Optional: true, Computed: true, Description: "Cloud ID. Defaults to the provider’s `cloud_id`. Returns the matched network’s cloud ID when available."},
 		},
 	}
 }

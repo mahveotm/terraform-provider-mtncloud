@@ -55,7 +55,7 @@ func (*kubeResource) Schema(_ context.Context, _ resource.SchemaRequest, o *reso
 		a[key] = schema.Int64Attribute{Computed: true, Description: "Reserved for VM orders. Always null."}
 	}
 	a["provisioning_status"] = schema.StringAttribute{Computed: true, Description: "Running requires a healthy cluster, verified placement and matching roles. Scaled indicates a worker change consistent with autoscaler bounds. Drifted indicates unexpected topology. Missing evidence leaves delivery unverified. Check workloads separately."}
-	o.Schema = schema.Schema{Description: "Preview a billable self-managed Kubernetes order. Inputs are immutable. MTN selects the initial version. Verify delivery before retrying. Apply allow_forget separately to release tracking. This leaves the cluster and its infrastructure billable.", Attributes: a}
+	o.Schema = schema.Schema{Description: "Submits a billable self-managed Kubernetes order on apply. This preview resource has immutable order inputs. MTN Cloud selects the initial version. Verify delivery before retrying. Apply `allow_forget = true` separately to stop tracking the order. The cluster and its infrastructure remain billable.", Attributes: a}
 }
 func (*kubeModel) deleteTarget() types.Int64 { return types.Int64Null() }
 func (m *kubeModel) request(ctx context.Context, c *client.Client, group, _ string) (client.CatalogOrderRequest, error) {

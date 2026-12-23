@@ -5,14 +5,20 @@ description: "Read monthly MTN invoice amounts and block covered creates when re
 
 # Billing and spending controls
 
-These features require v0.7.0 or a development build. Use a credential
-with identity and invoice read access over verified HTTPS. Protect Terraform
-state and saved plans because they can contain invoice amounts and IDs.
+**Availability.** Invoice data sources and `monthly_spending_limit` are
+planned for v0.7.0. They are unavailable in v0.6.5. Check the selected
+provider version in `.terraform.lock.hcl` before using these examples.
+Follow the [upgrade guide](upgrading.md) when a compatible release is available.
+
+Use a credential with identity and invoice read access over verified HTTPS.
+Protect state and saved plans because they can contain invoice amounts and IDs.
+The [budget resource](../resources/budget.md) records spending targets
+separately. Creating a budget does not enable this provider check.
 
 ## Read one month's charges
 
-Choose a month with an account invoice. The example uses a fixed month
-so a saved configuration keeps reviewing the same period.
+Choose a month with an account invoice and set `period` to its year and
+two-digit month (`YYYYMM`).
 
 ```terraform
 data "mtncloud_billing_summary" "month" {
@@ -30,18 +36,20 @@ output "reported_charges" {
 }
 ```
 
-- `mtncloud_billing_summary` selects exactly one consolidated Account
+- [`mtncloud_billing_summary`](../data-sources/billing_summary.md) selects exactly one consolidated Account
   invoice for the authenticated tenant. Missing or ambiguous months fail.
-- `mtncloud_invoices` lists the visible invoice history. Filter by `period`,
+- [`mtncloud_invoices`](../data-sources/invoices.md) lists the visible invoice history. Filter by `period`,
   exact `ref_type` or `summary_invoice`. Other levels also have summaries.
-- `mtncloud_resource_costs` requires one period and one view. Choose
+- [`mtncloud_resource_costs`](../data-sources/resource_costs.md) requires one period and one view. Choose
   `Instance` or `ComputeServer`. The same usage can appear in both and
   in the account invoice. Adding these views double counts charges.
   `resource_id` matches the selected view's reference ID. `project_id`
   matches explicit invoice attribution only. Check `unattributed_count`
   before interpreting an empty project result.
 
-Prices preserve the original decimal as a string. Use `tonumber()` for
+Each lookup reads and validates the visible invoice inventory before
+filtering. An incomplete or invalid invoice in another period can block
+the read. Prices preserve the original decimal as a string. Use `tonumber()` for
 numeric comparisons within one currency. Review the estimate flag and
 cost timestamp before relying on any amount. The API can report provisional
 charges. It cannot establish wallet credit, an outstanding balance or the
@@ -59,8 +67,9 @@ before attributing a charge to a short test run.
 
 ## Block new provisioning at a threshold
 
-Replace the tenant ID and limit with approved values. Configure each
-provider alias that provisions infrastructure. Omit `monthly_spending_limit`
+Replace the tenant ID and limit with approved values. Add the settings to
+each provider configuration that provisions infrastructure, including aliases.
+Omit `monthly_spending_limit`
 to disable this check. A configured limit requires `expected_tenant_id`
 or a tenant-bound placement policy.
 
@@ -98,14 +107,15 @@ This control compares already reported charges. It cannot price the next
 request, reserve funds across parallel applies, stop existing consumption
 or enforce a hard budget. In-place changes such as scaling a VM can add
 costs. Use MTN account policies for independent enforcement. To also
-block unpriced catalog orders, see [catalog spending controls](../index.md#catalog-spending-controls).
+block unpriced catalog orders, see [catalog spending controls](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs#catalog-spending-controls).
 
 ## Check replacement order before applying a saved plan
 
 Terraform sends the old object's deletion separately from creation. The
 provider cannot reliably distinguish that deletion from ordinary teardown.
 For a release pipeline, run the optional Python 3 checker from the provider
-repository in the initialized Terraform directory. Pass the same protected
+repository in the initialized Terraform directory. Set `PROVIDER_REPO` to
+the absolute path of your repository checkout. Pass the same protected
 plan artifact to both commands. Use this only after reviewing and approving
 the plan.
 

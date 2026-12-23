@@ -2,12 +2,12 @@
 page_title: "mtncloud_project Data Source - mtncloud"
 subcategory: "Projects and groups"
 description: |-
-  Looks up an MTN Cloud project by numeric ID or exact name. Specify exactly one.
+  Looks up a single MTN Cloud project by numeric ID or exact name. Specify exactly one of id or name.
 ---
 
 # mtncloud_project (Data Source)
 
-Looks up an MTN Cloud project by numeric ID or exact name. Specify exactly one.
+Looks up a single MTN Cloud project by numeric ID or exact name. Specify exactly one of `id` or `name`.
 
 ## Example Usage
 
@@ -27,9 +27,9 @@ project code where a resource expects a resource pool code.
 
 ### Optional
 
-- `group` (String) Group name. Defaults to the provider group. Required for project and plan discovery.
-- `id` (Number) Numeric identifier. Omit if using name.
-- `name` (String) Exact name. Omit if using id.
+- `group` (String) Group name. Defaults to the provider group. A group with an associated cloud is required here or on the provider.
+- `id` (Number) Positive numeric identifier. Returned when looking up by `name`.
+- `name` (String) Exact name. Returned when looking up by `id`.
 
 ### Read-Only
 

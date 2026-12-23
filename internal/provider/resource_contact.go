@@ -35,14 +35,13 @@ func (r *contactResource) Metadata(_ context.Context, req resource.MetadataReque
 
 func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud monitoring contact: a notification target (email, SMS, " +
-			"and/or Slack) that alerts can fan out to.",
+		Description: "Manages a monitoring contact for email, SMS or Slack notifications.",
 		Attributes: map[string]rschema.Attribute{
 			"id":            computedIDAttribute("Numeric identifier of the contact."),
 			"name":          rschema.StringAttribute{Required: true, Description: "Name of the contact."},
 			"email_address": rschema.StringAttribute{Optional: true, Description: "Email notification address."},
 			"sms_address":   rschema.StringAttribute{Optional: true, Description: "SMS notification address."},
-			"slack_hook":    rschema.StringAttribute{Optional: true, Description: "Slack incoming-webhook URL."},
+			"slack_hook":    rschema.StringAttribute{Optional: true, Description: "Slack incoming webhook URL. Terraform stores this URL in state and can display it in plan output. Restrict access to both."},
 		},
 	}
 }

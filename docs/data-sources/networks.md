@@ -27,9 +27,9 @@ Confirm the project and cloud before using a network ID. Look up
 
 ### Optional
 
-- `group` (String) Group name. Defaults to the provider group. Required for project and plan discovery.
+- `group` (String) Group name. Defaults to the provider group.
 - `name_regex` (String) Regular expression to match against names.
-- `resource_pool` (String) Project name or code. Defaults to the provider resource_pool. Requires a group for name resolution.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Both forms require a group with one cloud after applying the provider’s `cloud_id` filter.
 
 ### Read-Only
 

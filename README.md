@@ -3,27 +3,29 @@
 Use `mahveotm/mtncloud` to inspect and manage [MTN Cloud](https://console.cloud.mtn.ng)
 infrastructure with Terraform. This community project is independent of MTN Nigeria.
 
-For application integration, scripting, and operational automation,
-see the [MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
-
-[Provider reference](docs/index.md) · [Examples by task](examples/README.md) ·
-[What has been tested](docs/guides/support.md) · [Release notes](CHANGELOG.md)
-
-See [billing and spending controls](docs/guides/billing.md) for invoice
-reviews and optional monthly limits in v0.7.0.
+[Registry documentation](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs) ·
+[Examples by task](examples/README.md) · [Verification and limits](docs/guides/support.md) ·
+[Release notes](CHANGELOG.md)
 
 ## Quick start
 
-List the groups available to your account without creating infrastructure.
-You need Terraform CLI and an MTN Cloud token with permission to list groups.
-Save this configuration as `main.tf` in an empty directory.
+Use Terraform CLI 1.5 or later and an MTN Cloud account with permission to
+list groups. A group identifies a set of clouds available to your account.
+This example reads the group IDs and names without creating infrastructure.
+
+[Obtain an API token](docs/guides/getting-started.md#choose-one-sign-in-method)
+and store the token alone in a private file outside the project.
+Copy [the provider example](examples/provider/provider.tf) into `main.tf`
+in an empty directory.
 
 ```hcl
 terraform {
+  required_version = ">= 1.5"
+
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.4"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -37,25 +39,34 @@ output "groups_by_id" {
 }
 ```
 
-Save one bearer token in a file readable only by your account. Replace the
-path below and run these commands in the same directory.
+Check that `MTN_CLOUD_URL` is unset for the default console or points to
+your approved HTTPS console. Replace the token file path and run the
+following commands in that directory.
 
 ```sh
-unset MTN_CLOUD_TOKEN MTN_CLOUD_USERNAME MTN_CLOUD_PASSWORD
+unset MTN_CLOUD_TOKEN MTN_CLOUD_USERNAME MTN_CLOUD_PASSWORD MTN_CLOUD_VERIFY_SSL
 export MTN_CLOUD_TOKEN_FILE=/absolute/path/to/mtn-token
 terraform init
 terraform validate
 terraform plan
 ```
 
-Look for `groups_by_id` under **Changes to Outputs**. Each key is a group ID
-and each value is its name. Expect no managed resource changes. You can
-stop here without applying. If the list is empty, check your tenant and
-permissions in the [authentication guide](docs/guides/getting-started.md).
+`terraform init` installs the provider. Check the selected version in
+`.terraform.lock.hcl` and commit the lock file with your configuration.
+Look for `groups_by_id` under **Changes to Outputs**. You can stop here or
+[create and remove your first monitoring group](docs/guides/getting-started.md#create-your-first-resource).
+For an empty result or a failed request, see [troubleshooting](docs/guides/getting-started.md#check-the-result).
 
-This example selects v0.6.4 or a later v0.6 patch. The checkout also
-documents changes planned for v0.7.0. See the [upgrade guide](docs/guides/upgrading.md)
-before changing an existing workspace.
+## Which version to use
+
+The example selects the v0.6 series starting at v0.6.5. That release includes
+the deployment reviews, recovery protection and catalog price controls.
+The [reference in this checkout](docs/index.md) also covers
+[unreleased changes](CHANGELOG.md#unreleased), including
+[billing and monthly spending limits](docs/guides/billing.md).
+Use the Registry version selector to match an installed release. See
+[Terraform requirements](docs/guides/getting-started.md#terraform-versions)
+and the [upgrade guide](docs/guides/upgrading.md) before changing a workspace.
 
 ## Planning a production rollout
 
@@ -69,8 +80,8 @@ for suspected vulnerabilities.
 
 Choose one exercise. Each uses its own Terraform state. Start from a
 [repository checkout](https://github.com/mahveotm/terraform-provider-mtncloud)
-and use a test project for billable resources. The first four tutorials
-work with v0.6.4. Production readiness requires the development build.
+and use a test project for billable resources. Check the Terraform CLI
+requirement in each example before you start.
 
 | Tutorial | Infrastructure | What you will verify |
 |---|---|---|
@@ -104,11 +115,9 @@ work with v0.6.4. Production readiness requires the development build.
 
 ## Deployment reviews
 
-These examples include features planned for v0.7.0. For a local build,
-follow the [validation instructions](contributing/development.md#validate-review-examples-before-release).
-
-- [Pin tenant and project approvals](examples/secure-tenant-baseline) and
-  [rotate a credential](examples/credential-rotation).
+- [Pin tenant and project approvals](examples/secure-tenant-baseline).
+- [Rotate a credential](examples/credential-rotation) in a separate workspace.
+  Applying this example writes to the credential store.
 - [Review access and reconcile activity](examples/privileged-access-review).
 - Check [private VM exposure](examples/vm-exposure-review) and
   [recovery objectives](examples/recovery-readiness) separately or
@@ -120,8 +129,8 @@ follow the [validation instructions](contributing/development.md#validate-review
 
 See the [contributor guide](CONTRIBUTING.md) for setup and tests.
 Use `make examples` to validate standalone examples without credentials.
-`make install-local` installs the local provider as version `0.1.0`. Use
-`version = "0.1.0"` only in a separate local test configuration.
+For scripting outside Terraform, see the
+[MTN Cloud Python SDK](https://github.com/mahveotm/mtn-cloud-python).
 
 ## License
 

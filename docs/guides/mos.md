@@ -5,13 +5,17 @@ description: "Manage dedicated MOS buckets and small files through the S3 API."
 
 # MTN Object Storage
 
-Use `mtncloud_mos_bucket` and `mtncloud_mos_object` to manage storage directly.
-Console storage registrations have a separate lifecycle. Removing a registration
-does not clean up MOS objects.
+Use [`mtncloud_mos_bucket`](../resources/mos_bucket.md) to manage a bucket
+in MTN Object Storage (MOS) and [`mtncloud_mos_object`](../resources/mos_object.md)
+for individual files up to 16 MiB. A [console storage registration](../resources/storage_bucket.md)
+has a separate lifecycle. Removing a registration leaves MOS objects in place.
+The [placement policy](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs#tenant-and-placement-controls) limits
+console registrations. Its `storage_origins` list does not restrict direct
+S3 requests. Control those through the MOS credentials and endpoint.
 
 ## Configure access
 
-1. Configure the provider's normal console authentication. Verify the trusted
+1. [Configure console authentication](getting-started.md). Verify the trusted
    HTTPS origin for your storage account independently of secret metadata.
    Set `MTN_MOS_ENDPOINT` to that origin, including a port if needed.
    Do not include a bucket, path, query, credentials or fragment.
@@ -25,6 +29,14 @@ does not clean up MOS objects.
    permission, including during refresh. Use a runner with private DNS,
    routing and a trusted certificate chain for a private endpoint.
    Keep the same endpoint and owner throughout a resource's lifecycle.
+
+## Upload one file
+
+Place a non-sensitive `index.html` file alongside the Terraform configuration
+before planning. Keep the same file available on the apply runner. Replace
+the bucket name with a unique name and reserve the object key for this
+configuration. To verify access without provisioning, use just the
+[`mtncloud_mos_access`](../data-sources/mos_access.md) data source.
 
 ```terraform
 data "mtncloud_mos_access" "current" {

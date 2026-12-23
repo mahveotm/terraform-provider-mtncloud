@@ -44,9 +44,9 @@ func (*instanceSettingsResource) Metadata(_ context.Context, req resource.Metada
 }
 
 func (*instanceSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{Description: "Manage selected settings on an existing VM. Omitted fields are observed and left unchanged, including when removed from configuration. Provider default labels and tags do not apply. Destroy only stops managing settings and leaves the VM intact. Do not also manage the same VM with mtncloud_instance.", Attributes: map[string]schema.Attribute{
-		"plan":            schema.StringAttribute{Optional: true, Computed: true, Description: "Exact project plan name. Resizing restarts a running single-server VM."},
-		"timeout_minutes": schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.Between(1, 120)}, Description: "Time limit for apply, default 30 minutes."},
+	resp.Schema = schema.Schema{Description: "Manages selected settings on an existing VM. Omitted settings remain unchanged, including settings removed from configuration. Provider default labels and tags do not apply. Destroy leaves the VM intact. Avoid managing the same VM with `mtncloud_instance`.", Attributes: map[string]schema.Attribute{
+		"plan":            schema.StringAttribute{Optional: true, Computed: true, Description: "Exact project plan name. Resizing requires a running single-server VM with a verified primary network, no additional interfaces and no data disks. Plan for a restart."},
+		"timeout_minutes": schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.Between(1, 120)}, Description: "Apply timeout in minutes, from 1 to 120. Defaults to 30."},
 		"security_groups": schema.SetAttribute{Optional: true, ElementType: types.StringType, Description: "Replace non-default groups by name. An empty set retains only the project default. Omit to stop managing."},
 		"data_volumes": schema.SetNestedAttribute{Optional: true, Description: "Complete data disk set. Add disks or enlarge by name on a running single-server VM. Back up first. Omitting the set leaves disks unchanged.", NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
 			"name":    schema.StringAttribute{Required: true, Description: "Disk name used to match an existing data disk."},
@@ -60,7 +60,7 @@ func (*instanceSettingsResource) Schema(_ context.Context, _ resource.SchemaRequ
 		"description":         schema.StringAttribute{Optional: true, Computed: true, Description: "VM description. Use an empty string to clear it."},
 		"labels":              schema.SetAttribute{Optional: true, Computed: true, ElementType: types.StringType, Description: "Replace all labels. Use [] to clear."},
 		"tags":                schema.MapAttribute{Optional: true, Computed: true, ElementType: types.StringType, Description: "Replace all tags. Use {} to clear."},
-		"power_state":         schema.StringAttribute{Optional: true, Computed: true, Description: "Desired VM power state. Stopping or suspending interrupts service.", Validators: []validator.String{stringvalidator.OneOf("running", "stopped", "suspended")}},
+		"power_state":         schema.StringAttribute{Optional: true, Computed: true, Description: "Desired VM power state (`running`, `stopped` or `suspended`). Stopping or suspending interrupts service.", Validators: []validator.String{stringvalidator.OneOf("running", "stopped", "suspended")}},
 	}}
 }
 

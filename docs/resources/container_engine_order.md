@@ -2,16 +2,21 @@
 page_title: "mtncloud_container_engine_order Resource - mtncloud"
 subcategory: "Service Catalog"
 description: |-
-  Preview a billable MTN Container Engine order. Inputs are immutable. Terraform tracks only the catalog receipt. It cannot verify cluster readiness or delete the cluster.
+  Submits a billable MTN Container Engine order on apply. This preview resource tracks only the catalog receipt. Order inputs are immutable. Terraform cannot verify cluster readiness or delete the cluster.
 ---
 
 # mtncloud_container_engine_order (Resource)
 
-Preview a billable MTN Container Engine order. Inputs are immutable. Terraform tracks only the catalog receipt. It cannot verify cluster readiness or delete the cluster.
+Submits a billable MTN Container Engine order on apply. This preview resource tracks only the catalog receipt. Order inputs are immutable. Terraform cannot verify cluster readiness or delete the cluster.
 
 ## Example Usage
 
 ```terraform
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+
 resource "mtncloud_container_engine_order" "service" {
   name                = "private-platform"
   group               = var.group
@@ -96,7 +101,7 @@ billable.** Remove the service and its dependencies separately in MTN Cloud.
 
 ### Optional
 
-- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
+- `allow_forget` (Boolean) Defaults to `false`. Set to `true` in a separate apply before destroying the Terraform resource to stop tracking the order. The service remains billable.
 - `autoscaler_max_nodes` (Number) Maximum workers, at least the minimum. Required only when autoscaling is enabled. Omit otherwise.
 - `autoscaler_min_nodes` (Number) Minimum workers. Required only when autoscaling is enabled. Omit otherwise.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.

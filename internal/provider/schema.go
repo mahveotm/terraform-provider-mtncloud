@@ -6,10 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 )
 
-// computedIDAttribute returns the standard Computed numeric "id" attribute used
-// by every resource. UseStateForUnknown pins the value across in-place updates;
-// without it a Computed id plans as "known after apply", so plan.ID is unknown
-// during Update and surfaces as `Could not parse "" as a numeric ID`.
+// computedIDAttribute preserves a string ID across in-place updates so Update
+// can use the planned ID even when the API does not return it on writes.
 func computedIDAttribute(description string) rschema.StringAttribute {
 	return rschema.StringAttribute{
 		Computed:      true,

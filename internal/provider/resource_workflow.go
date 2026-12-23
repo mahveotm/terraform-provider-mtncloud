@@ -53,8 +53,7 @@ func (r *workflowResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 func (r *workflowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud workflow (task-set): an ordered set of tasks run together, " +
-			"either operational (`type = operation`) or provisioning (`type = provision`).",
+		Description: "Manages an ordered set of tasks for operations (`type = \"operation\"`) or provisioning (`type = \"provision\"`).",
 		Attributes: map[string]rschema.Attribute{
 			"id":          computedIDAttribute("Numeric identifier of the workflow."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name of the workflow."},
@@ -97,8 +96,8 @@ func (r *workflowResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						"task_id": rschema.Int64Attribute{Required: true, Description: "ID of the task to include."},
 						"phase": rschema.StringAttribute{
 							Required: true,
-							Description: "Phase the task runs in. For `operation` workflows this is `operation`; " +
-								"for `provision` workflows one of: " + joinQuoted(client.ProvisionPhases) + ".",
+							Description: "Execution phase. For operational workflows use `" + client.OperationalPhase + "`. " +
+								"For provisioning workflows choose from " + joinQuoted(client.ProvisionPhases) + ".",
 						},
 					},
 				},

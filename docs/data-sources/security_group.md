@@ -13,7 +13,8 @@ Looks up an MTN Cloud security group by name.
 
 ```terraform
 data "mtncloud_security_group" "default" {
-  name = "default"
+  name             = "default"
+  resource_pool_id = 123 # Replace with the numeric project ID.
 }
 ```
 

@@ -1,3 +1,3 @@
-data "mtncloud_instance_type" "ubuntu" {
+data "mtncloud_instance_type" "example" {
   code = "MTN-CS10"
 }

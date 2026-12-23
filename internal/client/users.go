@@ -6,9 +6,8 @@ import (
 	"sort"
 )
 
-// User is an MTN Cloud user account. The password is write-only (never returned).
-// Cross-tenant placement is not supported here: managing other accounts needs
-// admin-accounts access, which the customer-admin token lacks.
+// User models readable account metadata in the authenticated tenant.
+// Passwords and guest OS login settings are supplied through UserInput.
 type User struct {
 	ID                   int64  `json:"id"`
 	Username             string `json:"username"`

@@ -41,15 +41,15 @@ func (r *cypherSecretResource) Metadata(_ context.Context, req resource.Metadata
 func (r *cypherSecretResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replaceString := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = rschema.Schema{
-		Description: "Manages a secret in the MTN Cloud Cypher store (under the `secret/` mount). Secrets are immutable; any change forces a new resource.",
+		Description: "Manages a secret under the MTN Cloud Cypher `secret/` mount. Terraform stores the value in state. Changes to the key, value or lease replace the secret.",
 		Attributes: map[string]rschema.Attribute{
-			"id":  computedIDAttribute("Numeric identifier of the cypher entry."),
+			"id":  computedIDAttribute("Numeric identifier of the Cypher entry."),
 			"key": rschema.StringAttribute{Required: true, PlanModifiers: replaceString, Description: "The secret path under the `secret/` mount, e.g. `myapp/db-password`. Changing it forces a new secret."},
 			"value": rschema.StringAttribute{
 				Required:      true,
 				Sensitive:     true,
 				PlanModifiers: replaceString,
-				Description:   "The secret value. Changing it forces a new secret.",
+				Description:   "Secret value. Refresh retains the configured value and cannot detect changes made outside Terraform.",
 			},
 			"ttl": rschema.Int64Attribute{
 				Optional:      true,
@@ -90,7 +90,7 @@ func (r *cypherSecretResource) Read(ctx context.Context, req resource.ReadReques
 	}
 	state.ID = types.StringValue(strconv.FormatInt(result.Cypher.ID, 10))
 	state.TTL = mergeAPIInt64(state.TTL, result.LeaseDuration)
-	// value is kept from prior state (write-only, RequiresReplace).
+	// Keep the configured value in state. Import does not populate this field.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

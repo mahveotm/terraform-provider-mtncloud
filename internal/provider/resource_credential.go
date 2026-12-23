@@ -71,7 +71,7 @@ func (r *credentialResource) Metadata(_ context.Context, req resource.MetadataRe
 
 func (r *credentialResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an entry in the MTN Cloud credential store. Legacy sensitive arguments remain in Terraform state. With Terraform 1.11+ use one matching write-only argument and its version to avoid persisting the secret. Increase the version for every update, including metadata changes. Remote secret drift is not observable.",
+		Description: "Manages an entry in the MTN Cloud credential store. Legacy sensitive arguments remain in Terraform state. With Terraform 1.11 or later, pass an ephemeral value to a write-only argument matching the credential type. Omit all legacy secret arguments and increase the version on every update, including metadata changes. Refresh cannot detect remote secret changes.",
 		Attributes: map[string]rschema.Attribute{
 			"password_wo":              writeOnlySecret("password"),
 			"password_wo_version":      secretVersion("password"),

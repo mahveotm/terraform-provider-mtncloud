@@ -5,14 +5,13 @@ infrastructure in the selected projects against an approved placement policy.
 
 ## Run a read-only review
 
-Use Terraform 1.11+ and a dedicated principal with read access to the authenticated identity, projects, networks, VMs and storage registrations.
+Use Terraform 1.11 or later. Give the review principal read access to the
+authenticated identity, projects, networks, VMs and storage registrations.
 Set `MTN_CLOUD_TOKEN_FILE` to a protected token file. Verify the console
 endpoint and supply the expected tenant ID independently of the token.
 
-Adapt these illustrative values in a private file outside the repository.
-Before v0.7.0 is published, use the [development checkout instructions](../../contributing/development.md#validate-review-examples-before-release)
-to validate and plan with the local provider. Replace the example directory
-in both commands with `examples/secure-tenant-baseline`.
+Save the following as `/secure/review.tfvars` outside the repository.
+Replace the sample values with independently verified inputs.
 
 ```hcl
 tenant_id     = 1001
@@ -22,7 +21,7 @@ policy_file   = "/secure/approved-placement.json"
 policy_sha256 = "replace_with_independently_approved_sha256"
 ```
 
-With v0.7.0 or later available from the Registry, run from this directory.
+Run the review from an isolated copy of this directory.
 
 ```sh
 terraform init

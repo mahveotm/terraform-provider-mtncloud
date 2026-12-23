@@ -41,7 +41,7 @@ func (*backupJobResource) Schema(_ context.Context, _ resource.SchemaRequest, o 
 		"name":            schema.StringAttribute{Required: true, Validators: []validator.String{stringvalidator.LengthAtLeast(1)}, Description: "Job name."},
 		"schedule_id":     schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Execute schedule ID. Omit for manual execution."},
 		"backup_ids":      schema.SetAttribute{Computed: true, ElementType: types.Int64Type, Description: "IDs of backups assigned in MTN. An empty set means the job protects no sources. Null means assignment details are unavailable."},
-		"retention_count": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Number of restore points to retain."},
+		"retention_count": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Number of restore points to retain. Must be at least 1."},
 	}}
 }
 func (m *backupJobModel) set(ctx context.Context, j *client.BackupJob, d *diag.Diagnostics) {

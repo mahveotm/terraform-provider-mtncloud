@@ -1,5 +1,5 @@
-# Minimal instance: group, resource_pool, and security_group ("default") are
-# inherited from the provider / defaulted. labels/tags merge with provider defaults.
+# Configure group and project on the provider and choose a matching VM type,
+# service plan and network. This VM uses the project's default security group.
 resource "mtncloud_instance" "web" {
   name       = "web-01"
   type       = "MTN-CS10"
@@ -12,6 +12,7 @@ resource "mtncloud_instance" "web" {
   # floating_ip_pool      = "public"
   # power_state           = "running"
 
-  labels = ["web"]          # effective labels_all = ["terraform", "web"]
-  tags   = { role = "web" } # tags_all merges provider default_tags
+  # labels_all and tags_all include any provider defaults.
+  labels = ["web"]
+  tags   = { role = "web" }
 }

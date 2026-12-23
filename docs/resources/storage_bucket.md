@@ -2,12 +2,12 @@
 page_title: "mtncloud_storage_bucket Resource - mtncloud"
 subcategory: "Storage"
 description: |-
-  Manages an MTN Cloud S3-compatible storage bucket. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
+  Registers an S3-compatible bucket with MTN Cloud. Supply both an access key and a secret key. For each key, use either the legacy argument or the write-only argument and its version. Terraform stores legacy sensitive arguments in state. With Terraform 1.11 or later, pass ephemeral variables to write-only arguments to keep secrets out of saved plans and state. Rotate previously stored secrets and protect historical copies.
 ---
 
 # mtncloud_storage_bucket (Resource)
 
-Manages an MTN Cloud S3-compatible storage bucket. Legacy sensitive inputs persist in state. With Terraform 1.11+, use ephemeral variables for write-only inputs to keep values out of saved plans and state. Rotate existing secrets after migration and protect historical plans and state.
+Registers an S3-compatible bucket with MTN Cloud. Supply both an access key and a secret key. For each key, use either the legacy argument or the write-only argument and its version. Terraform stores legacy sensitive arguments in state. With Terraform 1.11 or later, pass ephemeral variables to write-only arguments to keep secrets out of saved plans and state. Rotate previously stored secrets and protect historical copies.
 
 ## Example Usage
 
@@ -79,7 +79,7 @@ direct management of MTN Object Storage, see [MOS buckets](mos_bucket.md).
 - `secret_key` (String, Sensitive) Legacy S3 secret key stored in state. Changes are applied, but drift cannot be detected.
 - `secret_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only alternative to `secret_key`. Requires `secret_key_wo_version`. Omit the matching legacy argument.
 - `secret_key_wo_version` (Number) Positive, non-secret version for `secret_key_wo`. Increase for every update, including metadata changes.
-- `storage_server` (Number) ID of the storage server backing this bucket.
+- `storage_server` (Number) Storage server ID. A placement policy prohibits this override because refresh cannot verify the destination.
 
 ### Read-Only
 

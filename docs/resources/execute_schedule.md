@@ -2,12 +2,12 @@
 page_title: "mtncloud_execute_schedule Resource - mtncloud"
 subcategory: "Automation"
 description: |-
-  Manages an MTN Cloud execute schedule: a cron schedule that jobs can run on. All attributes update in place — renaming or changing the cron never recreates the schedule.
+  Manages a cron schedule for MTN Cloud jobs and backup jobs. All arguments update in place.
 ---
 
 # mtncloud_execute_schedule (Resource)
 
-Manages an MTN Cloud execute schedule: a cron schedule that jobs can run on. All attributes update in place — renaming or changing the cron never recreates the schedule.
+Manages a cron schedule for MTN Cloud jobs and backup jobs. All arguments update in place.
 
 ## Example Usage
 
@@ -31,7 +31,7 @@ before changing its time zone or enabling it.
 
 - `cron` (String) Cron expression, e.g. `0 0 * * *`.
 - `name` (String) Name of the schedule.
-- `timezone` (String) Schedule timezone, e.g. `Africa/Lagos`.
+- `timezone` (String) Time zone for the cron expression, for example `Africa/Lagos`.
 
 ### Optional
 

@@ -90,13 +90,7 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		return rschema.StringAttribute{Optional: true, Description: desc}
 	}
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud automation task (script, playbook, email, restart, " +
-			"write-attributes, or nested-workflow). " +
-			"The `type` selects which fields apply; fields for other types are rejected at plan time. " +
-			"Remote-exec `password` is never returned by the API. " +
-			"Note: the MTN Cloud edge runs a WAF that inspects request bodies and may reject inline " +
-			"script `content` containing shell commands (HTTP 403 \"Blocked By WAF\"); if so, source the " +
-			"script from a repository or URL (`source_type = repository`/`url`), or have the WAF allow these payloads." + secretGuidance,
+		Description: "Manages an MTN Cloud automation task. The task `type` determines which arguments are required or allowed. Refresh cannot detect external changes to script content, remote passwords or most type-specific options." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
 			"password_wo":         writeOnlySecret("password"),
 			"password_wo_version": secretVersion("password"),
@@ -144,9 +138,9 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"credential_id": rschema.Int64Attribute{Optional: true, Description: "ID of a stored credential to use for remote execution (instead of inline username/password)."},
 
-			"source_type":   rschema.StringAttribute{Optional: true, Validators: []validator.String{stringvalidator.OneOf("local", "url", "repository")}, Description: "Script/template source: `local`, `url`, or `repository` (script and email types)."},
-			"content":       optStr("Inline script/template content (when `source_type = local`)."),
-			"content_path":  optStr("Source path or URL (when `source_type = url` or `repository`)."),
+			"source_type":   rschema.StringAttribute{Optional: true, Validators: []validator.String{stringvalidator.OneOf("local", "url", "repository")}, Description: "Required for `shell`, `python`, `powershell` and `email`. Choose `local`, `url` or `repository`."},
+			"content":       optStr("Inline script or template. Required for `local` sources. Keep secrets out of the content because Terraform stores it in state."),
+			"content_path":  optStr("Source path or URL. Required for `url` and `repository` sources."),
 			"content_ref":   optStr("Git reference/branch (when `source_type = repository`)."),
 			"repository_id": rschema.Int64Attribute{Optional: true, Description: "Integration/repository ID (when `source_type = repository`)."},
 
@@ -163,20 +157,19 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 
 			"git_id":    rschema.Int64Attribute{Optional: true, Description: "Ansible git integration ID (ansible type)."},
 			"git_ref":   optStr("Ansible git reference/branch (ansible type)."),
-			"playbook":  optStr("Ansible playbook to run (ansible type)."),
+			"playbook":  optStr("Playbook to run. Required for `ansible`."),
 			"tags":      optStr("Ansible tags (ansible type)."),
 			"skip_tags": optStr("Ansible skip-tags (ansible type)."),
 			"options":   optStr("Additional ansible command options (ansible type)."),
 
-			"email_address":         optStr("Recipient email address (email type)."),
+			"email_address":         optStr("Recipient address. Required for `email`."),
 			"subject":               optStr("Email subject (email type)."),
 			"skip_wrapped_template": rschema.BoolAttribute{Optional: true, Description: "Skip the wrapped email template (email type)."},
 
-			"attributes": optStr("Attributes payload to write, as a JSON object string (write_attributes type). " +
-				"Note: the WAF may reject a JSON body containing braces/quotes; if so, have the WAF allow it."),
+			"attributes": optStr("JSON object encoded as a string. Required for `write_attributes`."),
 
-			"operational_workflow_id":   rschema.Int64Attribute{Optional: true, Description: "ID of the operational workflow to run (nested_workflow type)."},
-			"operational_workflow_name": optStr("Name of the operational workflow to run (nested_workflow type)."),
+			"operational_workflow_id":   rschema.Int64Attribute{Optional: true, Description: "Workflow ID. For `nested_workflow`, supply this ID or `operational_workflow_name`."},
+			"operational_workflow_name": optStr("Workflow name. Required for `nested_workflow` if `operational_workflow_id` is omitted."),
 		},
 	}
 }

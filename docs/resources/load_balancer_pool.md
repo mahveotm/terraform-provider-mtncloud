@@ -12,6 +12,7 @@ Distributes connections between pool members. Remove members and monitors before
 ## Example Usage
 
 ```terraform
+# Use the network and load balancer from the mtncloud_load_balancer example.
 resource "mtncloud_load_balancer_pool" "web" {
   network_id       = var.network_id
   load_balancer_id = mtncloud_load_balancer.web.id
@@ -31,7 +32,7 @@ to a healthy pool before removing the old members and monitor.
 
 ### Required
 
-- `algorithm` (String) Distribution algorithm.
+- `algorithm` (String) Choose a distribution algorithm from `ROUND_ROBIN`, `LEAST_CONNECTIONS`, `SOURCE_IP`.
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
 - `name` (String) Display name.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.

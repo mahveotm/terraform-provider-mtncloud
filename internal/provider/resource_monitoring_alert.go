@@ -37,15 +37,14 @@ func (r *monitoringAlertResource) Metadata(_ context.Context, req resource.Metad
 }
 
 func (r *monitoringAlertResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	idsDesc := "Config-authoritative: managed here, not reconciled from the API."
+	idsDesc := "Refresh retains the configured IDs and cannot detect external changes."
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud monitoring alert: a notification rule that pages the listed " +
-			"contacts when a referenced check, group, or app (or all checks) crosses `min_severity`.",
+		Description: "Manages a monitoring alert that notifies contacts when a check, group or application reaches `min_severity`.",
 		Attributes: map[string]rschema.Attribute{
 			"id":           computedIDAttribute("Numeric identifier of the alert."),
 			"name":         rschema.StringAttribute{Required: true, Description: "Name of the alert."},
 			"min_severity": rschema.StringAttribute{Optional: true, Computed: true, Description: "Minimum severity that triggers the alert (e.g. `info`, `warning`, `critical`)."},
-			"all_checks":   rschema.BoolAttribute{Optional: true, Computed: true, Description: "Apply the alert to all checks rather than an explicit list."},
+			"all_checks":   rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the alert covers all checks."},
 			"check_ids":    rschema.SetAttribute{Optional: true, ElementType: types.Int64Type, Description: "IDs of checks this alert watches. " + idsDesc},
 			"group_ids":    rschema.SetAttribute{Optional: true, ElementType: types.Int64Type, Description: "IDs of check groups this alert watches. " + idsDesc},
 			"app_ids":      rschema.SetAttribute{Optional: true, ElementType: types.Int64Type, Description: "IDs of monitor apps this alert watches. " + idsDesc},

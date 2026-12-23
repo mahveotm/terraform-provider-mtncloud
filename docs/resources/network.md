@@ -2,12 +2,12 @@
 page_title: "mtncloud_network Resource - mtncloud"
 subcategory: "Networking"
 description: |-
-  Manages an MTN Cloud network using human-friendly group/zone/type/pool names.
+  Manages a network in an MTN Cloud group. Use a private network to connect VMs and attach its subnets to a router.
 ---
 
 # mtncloud_network (Resource)
 
-Manages an MTN Cloud network using human-friendly group/zone/type/pool names.
+Manages a network in an MTN Cloud group. Use a private network to connect VMs and attach its subnets to a router.
 
 ## Example Usage
 
@@ -29,7 +29,9 @@ resource "mtncloud_network" "app" {
 ## Lifecycle
 
 Changing the group, project or network type replaces the network. Check attached VMs
-and routers before planning the change.
+and routers before planning the change. Creation uses the first cloud
+reported for the group. Choose a group with one cloud to avoid ambiguity.
+The provider's `cloud_id` filter does not select that cloud.
 
 ## Confirming deletion
 
@@ -73,9 +75,9 @@ as well as the tier rules since the router connects all three subnets.
 - `dns_primary` (String) Primary DNS server for the network.
 - `dns_secondary` (String) Secondary DNS server for the network.
 - `gateway` (String) Gateway IP address for the network.
-- `group` (String) Group/site name. Defaults to the provider's `group`. The group's first cloud is used as the network's zone (see cloud_id). Changing it forces a new network.
-- `labels` (List of String) Labels applied to the network. Merged with the provider's default_labels into `labels_all`.
-- `resource_pool` (String) Resource pool name or code. Defaults to the provider's `resource_pool`. Required for OpenStack networks. Changing it forces a new network.
+- `group` (String) Group name. Required here or on the provider at creation. The provider uses the group's first cloud. With a placement policy the group must have exactly one cloud. Changing the group replaces the network.
+- `labels` (List of String) Labels combined with the provider’s `default_labels` in `labels_all`. The prefix `pcx-group:` is reserved for network peering.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Set a project for OpenStack networks. Changing the project replaces the network.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `type` (String) Network type name or code (e.g. an OpenStack network type). Changing it forces a new network.
 - `visibility` (String) Network visibility: `private` or `public`.

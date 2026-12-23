@@ -46,7 +46,7 @@ func (r *LBGroup) Schema(_ context.Context, _ resource.SchemaRequest, resp *reso
 		"id":               computedIDAttribute("Cloud identifier."),
 		"target":           target,
 		"port":             lbPort(),
-		"weight":           schema.Int64Attribute{Required: true, Description: "Relative weight per member.", Validators: []validator.Int64{int64validator.Between(0, 256)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}},
+		"weight":           schema.Int64Attribute{Required: true, Description: "Relative weight per member, from 0 to 256. Changing the weight replaces the group.", Validators: []validator.Int64{int64validator.Between(0, 256)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}},
 		"member_ids":       schema.SetAttribute{Computed: true, ElementType: types.StringType, Description: "Observed cloud member IDs."}}}
 }
 

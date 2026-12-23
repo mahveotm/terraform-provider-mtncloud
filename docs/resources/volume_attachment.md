@@ -2,16 +2,17 @@
 page_title: "mtncloud_volume_attachment Resource - mtncloud"
 subcategory: "Storage"
 description: |-
-  Preview for stopped HVM servers. Requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.
+  Manages a volume attachment on a stopped HVM server. This preview resource requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.
 ---
 
 # mtncloud_volume_attachment (Resource)
 
-Preview for stopped HVM servers. Requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.
+Manages a volume attachment on a stopped HVM server. This preview resource requires server API access. Unmount the disk and stop the server before changing the attachment. Destroy detaches the disk. Manage the volume separately and detach it before replacing the VM.
 
 ## Example Usage
 
 ```terraform
+# Use the volume from the mtncloud_volume example. Replace 123 with the server ID.
 resource "mtncloud_volume_attachment" "data" {
   server_id = 123
   volume_id = tonumber(mtncloud_volume.data.id)

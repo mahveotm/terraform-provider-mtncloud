@@ -2,17 +2,23 @@
 page_title: "mtncloud_managed_database_order Resource - mtncloud"
 subcategory: "Service Catalog"
 description: |-
-  Preview a billable managed database application. Inputs are immutable. Verify application membership and database access separately. Destroy with allow_forget only removes tracking. Remove the application and its billable dependencies separately.
+  Submits a billable managed database order on apply. This preview resource has immutable order inputs. Verify application membership and database access separately. Destroy with allow_forget only stops tracking the order. Remove the application and its billable dependencies separately.
 ---
 
 # mtncloud_managed_database_order (Resource)
 
-Preview a billable managed database application. Inputs are immutable. Verify application membership and database access separately. Destroy with allow_forget only removes tracking. Remove the application and its billable dependencies separately.
+Submits a billable managed database order on apply. This preview resource has immutable order inputs. Verify application membership and database access separately. Destroy with `allow_forget` only stops tracking the order. Remove the application and its billable dependencies separately.
 
 ## Example Usage
 
 ```terraform
 # Set MTN_CLOUD_MANAGED_DATABASE_PASSWORD on the Terraform runner.
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+variable "plan" { type = string }
+
 resource "mtncloud_managed_database_order" "service" {
   name                = "orders"
   group               = var.group
@@ -85,7 +91,7 @@ order may incur additional charges.
 
 - `admin_password_env` (String) Runner variable containing the creation password. Defaults to MTN_CLOUD_MANAGED_DATABASE_PASSWORD.
 - `admin_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Creation-only password for Terraform 1.11+. Conflicts with admin_password_env. Use an ephemeral variable. Terraform omits this argument from plan and state. Changes do not rotate credentials.
-- `allow_forget` (Boolean) Set true in a separate apply before removing the order from state. Does not delete the service or stop billing.
+- `allow_forget` (Boolean) Defaults to `false`. Set to `true` in a separate apply before destroying the Terraform resource to stop tracking the order. The service remains billable.
 - `cloud_id` (Number) Cloud ID when placement is ambiguous.
 - `group` (String) Placement group name. Defaults to the provider group.
 

@@ -25,9 +25,10 @@ web, application and database software.
   requests no external gateway or floating IPs and disables the management
   agent. Use an image that can start without internet access.
 
-Use Terraform 1.5 or later and a provider build from this checkout. Set
-`MTN_CLOUD_TOKEN` in the environment. Adapt these values in a local
-`terraform.tfvars` and use a dedicated state.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to manage networks, routers, security groups and VMs and
+run the Security Groups catalog workflow. Choose a group with one cloud.
+Adapt these values in a local `terraform.tfvars` and use a dedicated state.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"

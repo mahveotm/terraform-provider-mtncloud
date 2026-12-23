@@ -40,11 +40,11 @@ func (d *servicePlanDataSource) Metadata(_ context.Context, req datasource.Metad
 
 func (d *servicePlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
-		Description: "Looks up an MTN Cloud service plan by name/code for a group and instance type.",
+		Description: "Looks up a service plan in the first cloud of the selected group using the instance type’s default layout.",
 		Attributes: map[string]dschema.Attribute{
-			"resource_pool": dschema.StringAttribute{Optional: true, Description: "Project name or pool code. Defaults to the provider resource_pool. Set this for OpenStack plans because IDs differ by project."},
+			"resource_pool": dschema.StringAttribute{Optional: true, Description: "Project name or pool code. Defaults to the provider project. Supply a project for OpenStack plans because plan IDs can differ by project."},
 			"id":            dschema.StringAttribute{Computed: true, Description: "Numeric identifier of the service plan."},
-			"name":          dschema.StringAttribute{Required: true, Description: "Name of the service plan to look up (e.g. `G2S4`)."},
+			"name":          dschema.StringAttribute{Required: true, Description: "Service plan name, code or numeric ID supplied as a string."},
 			"group":         dschema.StringAttribute{Required: true, Description: "Name of the group the plan is available in."},
 			"type":          dschema.StringAttribute{Required: true, Description: "Instance type code the plan applies to (e.g. `MTN-CS10`)."},
 			"code":          dschema.StringAttribute{Computed: true, Description: "Code of the service plan."},

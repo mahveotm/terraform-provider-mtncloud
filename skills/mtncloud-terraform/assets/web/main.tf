@@ -1,9 +1,9 @@
-# Requires mtncloud_networks, mtncloud_plans and instance.network_id.
 terraform {
-  required_version = ">= 1.2"
+  required_version = ">= 1.5"
   required_providers {
     mtncloud = {
-      source = "mahveotm/mtncloud"
+      source  = "mahveotm/mtncloud"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -78,6 +78,7 @@ resource "mtncloud_instance" "web" {
   plan           = local.selected
   network_id     = try(local.networks[0].id, null)
   security_group = mtncloud_security_group.web.name
+  depends_on     = [mtncloud_security_group_rule.https]
 
   lifecycle {
     precondition {

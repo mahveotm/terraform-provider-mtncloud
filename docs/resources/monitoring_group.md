@@ -2,21 +2,21 @@
 page_title: "mtncloud_monitoring_group Resource - mtncloud"
 subcategory: "Monitoring"
 description: |-
-  Manages an MTN Cloud monitoring check group: several checks rolled up to one health status (healthy while at least min_happy members are happy).
+  Groups monitoring checks into one health status. The group is healthy when at least min_happy checks pass.
 ---
 
 # mtncloud_monitoring_group (Resource)
 
-Manages an MTN Cloud monitoring check group: several checks rolled up to one health status (healthy while at least `min_happy` members are happy).
+Groups monitoring checks into one health status. The group is healthy when at least `min_happy` checks pass.
 
 ## Example Usage
 
 ```terraform
-# A check group: several checks rolled up to one health status.
+# Set webUrl to an HTTPS endpoint you control.
 resource "mtncloud_monitoring_check" "home" {
   name       = "home-page"
   check_type = "webGetCheck"
-  config     = jsonencode({ webUrl = "https://www.example.ng" })
+  config     = jsonencode({ webUrl = "https://www.example.org/health" })
 }
 
 resource "mtncloud_monitoring_group" "frontends" {
@@ -43,10 +43,10 @@ applying.
 ### Optional
 
 - `active` (Boolean) Whether the check group is active.
-- `check_ids` (Set of Number) IDs of the member checks. Config-authoritative: managed here, not reconciled from the API (membership changed outside Terraform is not detected as drift).
+- `check_ids` (Set of Number) IDs of the member checks. Refresh retains the configured IDs and cannot detect external membership changes.
 - `description` (String) Description of the check group.
 - `in_uptime` (Boolean) Whether this group affects account-wide availability calculations.
-- `min_happy` (Number) Minimum number of member checks that must be happy to keep the group healthy.
+- `min_happy` (Number) Minimum number of passing checks for a healthy group.
 - `severity` (String) Maximum severity this group can incur when failing (e.g. `info`, `warning`, `critical`).
 
 ### Read-Only

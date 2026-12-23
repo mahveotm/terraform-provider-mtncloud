@@ -43,10 +43,7 @@ func (r *monitoringCheckResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *monitoringCheckResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud monitoring check: an individual monitor (HTTP, ping, SNMP, …). " +
-			"`check_type` selects the monitor implementation and is immutable. Per-type settings go in " +
-			"`config` as a JSON document (config-authoritative, not read back). Use the " +
-			"`mtncloud_monitoring_check` data source or the Morpheus check-types reference to find a `check_type` code.",
+		Description: "Manages an MTN Cloud monitoring check. Use the `mtncloud_monitoring_check` data source to inspect the `check_type` of an existing check.",
 		Attributes: map[string]rschema.Attribute{
 			"id":   computedIDAttribute("Numeric identifier of the check."),
 			"name": rschema.StringAttribute{Required: true, Description: "Name of the check."},
@@ -56,14 +53,13 @@ func (r *monitoringCheckResource) Schema(_ context.Context, _ resource.SchemaReq
 				Description:   "Check-type code (e.g. `webGetCheck`, `pingCheck`). Changing it forces a new check.",
 			},
 			"description":    rschema.StringAttribute{Optional: true, Computed: true, Description: "Description of the check."},
-			"check_interval": rschema.Int64Attribute{Optional: true, Computed: true, Description: "Milliseconds between check executions (minimum is one minute, subject to your plan)."},
+			"check_interval": rschema.Int64Attribute{Optional: true, Computed: true, Description: "Milliseconds between checks. For example, `60000` means one minute. Confirm the minimum interval allowed by your plan."},
 			"in_uptime":      rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether this check affects account-wide availability calculations."},
 			"active":         rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the check is scheduled to execute."},
 			"severity":       rschema.StringAttribute{Optional: true, Computed: true, Description: "Severity threshold for notifications (e.g. `info`, `warning`, `critical`)."},
 			"config": rschema.StringAttribute{
-				Optional: true,
-				Description: "Per-type configuration as a JSON object, e.g. " +
-					"`jsonencode({ webUrl = \"https://example.com\" })`. Config-authoritative (not read back).",
+				Optional:    true,
+				Description: "Settings for the selected check type, for example `jsonencode({ webUrl = \"https://example.com\" })`. Keep credentials out of this JSON object. Terraform stores it in state and cannot detect external changes.",
 			},
 		},
 	}

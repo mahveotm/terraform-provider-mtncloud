@@ -38,7 +38,7 @@ func (d *contactDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"name":          dschema.StringAttribute{Required: true, Description: "Name of the contact to look up."},
 			"email_address": dschema.StringAttribute{Computed: true, Description: "Email notification address."},
 			"sms_address":   dschema.StringAttribute{Computed: true, Description: "SMS notification address."},
-			"slack_hook":    dschema.StringAttribute{Computed: true, Description: "Slack incoming-webhook URL."},
+			"slack_hook":    dschema.StringAttribute{Computed: true, Description: "Slack incoming webhook URL. Terraform stores this URL in state and can display it in plan output. Restrict access to both."},
 		},
 	}
 }

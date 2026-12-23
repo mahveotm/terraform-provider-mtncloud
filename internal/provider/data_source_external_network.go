@@ -36,17 +36,17 @@ func (d *externalNetworkDataSource) Metadata(_ context.Context, req datasource.M
 
 func (d *externalNetworkDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	attributes := map[string]dschema.Attribute{
-		"id":            dschema.StringAttribute{Computed: true, Description: "Morpheus external network ID."},
-		"group":         dschema.StringAttribute{Optional: true, Computed: true, Description: "Group name. Defaults to the provider group."},
-		"cloud_id":      dschema.Int64Attribute{Optional: true, Computed: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Cloud/zone ID. Inferred only when the selected group has exactly one cloud."},
-		"resource_pool": dschema.StringAttribute{Optional: true, Computed: true, Description: "Resource pool name or code. Defaults to the provider resource_pool. Options are scoped to this project."},
+		"id":            dschema.StringAttribute{Computed: true, Description: "Numeric MTN Cloud network ID for a router gateway."},
+		"group":         dschema.StringAttribute{Optional: true, Computed: true, Description: "Group name. Required here or on the provider."},
+		"cloud_id":      dschema.Int64Attribute{Optional: true, Computed: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, Description: "Cloud ID. Set it here if the group has multiple clouds. This lookup does not inherit the provider’s `cloud_id`."},
+		"resource_pool": dschema.StringAttribute{Optional: true, Computed: true, Description: "Project name or pool code. Required here or as the provider project."},
 	}
-	description := "Looks up an external network by exact name for an MTN router. Uses router gateway options, which can include networks unavailable through mtncloud_network."
+	description := "Looks up an external network by exact name for an MTN router. Gateway options can include networks unavailable through `mtncloud_network`."
 	if d.plural {
 		description = "Lists external networks available to an MTN router in the selected group, cloud, and resource pool."
 		attributes["id"] = dschema.StringAttribute{Computed: true, Description: "Identifier of the group, cloud, and resource pool used for discovery."}
-		attributes["networks"] = dschema.ListNestedAttribute{Computed: true, Description: "Available external networks. IDs are Morpheus network IDs suitable for mtncloud_router.external_network_id, not OpenStack UUIDs.", NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
-			"id":   dschema.Int64Attribute{Computed: true, Description: "Morpheus external network ID."},
+		attributes["networks"] = dschema.ListNestedAttribute{Computed: true, Description: "Available external networks. Use the numeric network ID for `mtncloud_router.external_network_id`.", NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+			"id":   dschema.Int64Attribute{Computed: true, Description: "Numeric MTN Cloud network ID for a router gateway."},
 			"name": dschema.StringAttribute{Computed: true, Description: "External network name."},
 		}}}
 	} else {

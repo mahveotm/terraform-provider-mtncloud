@@ -20,7 +20,8 @@ The [settings resource](../resources/instance_settings.md) leaves the VM
 intact on removal. Importing the full [instance](../resources/instance.md)
 gives Terraform control over VM deletion and replacement.
 
-Use Terraform 1.5 or later and [configure a token file](getting-started.md).
+Use Terraform 1.6 or later for the variable in the `import` block and
+[configure a token file](getting-started.md).
 From the repository root, copy the [adopt-vm-settings example](https://github.com/mahveotm/terraform-provider-mtncloud/tree/main/examples/adopt-vm-settings)
 into a new, private directory. Keep this directory and its state until cleanup.
 
@@ -38,11 +39,11 @@ selects the object to import and the VM whose settings Terraform manages.
 
 ```terraform
 terraform {
-  required_version = ">= 1.5"
+  required_version = ">= 1.6"
   required_providers {
     mtncloud = {
       source  = "mahveotm/mtncloud"
-      version = "~> 0.6.4"
+      version = "~> 0.6.5"
     }
   }
 }
@@ -131,7 +132,16 @@ state. Its usual charges continue.
 
 ## Resource-specific import notes
 
-- For Cypher, import the relative path below `secret/`. The prior secret value cannot be recovered from state created by import. Even supplying the same required value can delete and recreate the secret on the first apply. Stop if the plan shows replacement and coordinate rotation first.
-- Restore external credentials from the original secret manager. Key pairs cannot recover an existing private key through import.
-- For catalog orders, import the inventory item ID. Reconcile the original inputs before applying. Import cannot authorize VM deletion.
-- For security group rules, preserve the complete composite identifier. A numeric legacy rule and a cloud rule have different ownership records.
+- For [Cypher secrets](../resources/cypher_secret.md), import the path
+  below `secret/`. Import cannot recover the original value. Supplying even
+  the same value can replace the secret on the first apply. Coordinate
+  rotation with consumers before approving a replacement.
+- Restore [credential](../resources/credential.md) inputs from the
+  original secret manager. Importing a [key pair](../resources/key_pair.md)
+  cannot recover its private key.
+- For [catalog orders](support.md), import the inventory item
+  ID. Reconcile the original inputs before applying. Import cannot authorize
+  VM deletion.
+- For [security group rules](../resources/security_group_rule.md),
+  include both the group ID and the full rule ID. Importing a catalog rule
+  can create an inventory record.

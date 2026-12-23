@@ -1,14 +1,11 @@
-# A user role with a permission set in the Morpheus role API shape.
+# Verify the effective grants in MTN Cloud before assigning this role.
 resource "mtncloud_role" "operators" {
   name        = "operators"
-  description = "Day-to-day operators"
+  description = "Review tenant users"
 
   permission_set = jsonencode({
-    globalSiteAccess         = "all"
-    globalInstanceTypeAccess = "full"
     featurePermissions = [
-      { code = "admin-users", access = "full" },
-      { code = "infrastructure-network", access = "read" },
+      { code = "admin-users", access = "read" }
     ]
   })
 }

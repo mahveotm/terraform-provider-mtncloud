@@ -12,6 +12,7 @@ Periodically probes the pool. Each pool can have one monitor. HTTP probes use MT
 ## Example Usage
 
 ```terraform
+# Use the load balancer and TCP pool from their respective examples.
 resource "mtncloud_load_balancer_health_monitor" "web" {
   network_id       = var.network_id
   load_balancer_id = mtncloud_load_balancer.web.id
@@ -34,18 +35,18 @@ after the change and before restoring traffic.
 
 ### Required
 
-- `delay` (Number) Seconds between checks.
+- `delay` (Number) Seconds between checks. Must be at least 2.
 - `load_balancer_id` (String) Parent load balancer ID. Changing this replaces the object.
-- `max_retries` (Number) Consecutive successful checks to mark a backend up.
+- `max_retries` (Number) Consecutive successful checks to mark a backend up, from 1 to 10.
 - `name` (String) Display name.
 - `network_id` (Number) MTN network ID. Changing this replaces the object.
 - `pool_id` (String) Parent pool ID. Changing this replaces the object.
-- `timeout` (Number) Timeout in seconds, less than delay.
+- `timeout` (Number) Probe timeout in seconds. Must be at least 1 and less than `delay`.
 - `type` (String) Use HTTP, TCP, PING or UDP-CONNECT. UDP-CONNECT requires a UDP pool and relies on ICMP Destination Unreachable replies. A blocked UDP packet or ICMP reply can leave a member ONLINE even when traffic cannot reach the application. PING checks ICMP reachability only. Allow ICMP from the monitor subnet on the backend security group. Use HTTP or TCP to check the application. Changing this replaces the object.
 
 ### Optional
 
-- `enabled` (Boolean) Allow traffic. Defaults to true.
+- `enabled` (Boolean) Whether to enable health monitoring. Defaults to `true`.
 
 ### Read-Only
 

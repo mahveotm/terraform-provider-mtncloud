@@ -40,8 +40,8 @@ func invoiceFields() map[string]schema.Attribute {
 		"ref_id":          schema.Int64Attribute{Computed: true, Description: "ID in the reference type's namespace."},
 		"project_id":      schema.Int64Attribute{Computed: true, Description: "Project ID when reported, otherwise null."},
 		"currency":        text("Three-letter currency code."),
-		"total_price":     text("MTN totalPrice as an exact decimal string in the invoice currency. The monthly spending limit checks this field on the account summary."),
-		"running_price":   text("MTN runningPrice as an exact decimal string, or null when absent. This amount can lag usage and differ from total_price. Do not add the two amounts."),
+		"total_price":     text("The API’s `totalPrice` as an exact decimal string in the invoice currency. The monthly spending limit checks this field on the account summary."),
+		"running_price":   text("The API’s `runningPrice` as an exact decimal string, or null when absent. This amount can lag usage and differ from `total_price`. Do not add the two amounts."),
 		"estimate":        schema.BoolAttribute{Computed: true, Description: "True when MTN marks the amount as estimated."},
 		"summary_invoice": schema.BoolAttribute{Computed: true, Description: "MTN summary flag. Multiple levels can report true."},
 		"last_updated":    text("RFC 3339 update timestamp."),
@@ -74,11 +74,11 @@ func invoiceRow(v client.Invoice) invoiceState {
 }
 
 func (d *invoicesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	resp.Schema = schema.Schema{Description: "Lists visible monthly invoices in the authenticated tenant over verified HTTPS. Omitted filters include all values. Account, group, instance and server invoices overlap. Do not add prices across levels. Amounts do not represent wallet credit or available funds.",
+	resp.Schema = schema.Schema{Description: "Lists monthly invoices visible to the authenticated tenant over verified HTTPS. The provider reads the complete inventory before applying filters. Account, group, instance and server invoices overlap. Do not add prices across levels. Amounts do not represent wallet credit or available funds.",
 		Attributes: map[string]schema.Attribute{
 			"period":          invoicePeriodAttribute(false),
 			"ref_type":        schema.StringAttribute{Optional: true, Description: "Exact case-sensitive MTN reference type, for example Account.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
-			"summary_invoice": schema.BoolAttribute{Optional: true, Description: "Filter by the summary flag. Use ref_type = \"Account\" to select tenant-level invoices."},
+			"summary_invoice": schema.BoolAttribute{Optional: true, Description: "Filter by the summary flag. Use `ref_type = \"Account\"` to select tenant-level invoices."},
 			"invoices":        schema.ListNestedAttribute{Computed: true, Description: "Matching invoices ordered by ascending ID.", NestedObject: schema.NestedAttributeObject{Attributes: invoiceFields()}},
 		}}
 }

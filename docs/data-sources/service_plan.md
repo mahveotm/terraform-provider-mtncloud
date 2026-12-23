@@ -2,12 +2,12 @@
 page_title: "mtncloud_service_plan Data Source - mtncloud"
 subcategory: "Compute"
 description: |-
-  Looks up an MTN Cloud service plan by name/code for a group and instance type.
+  Looks up a service plan in the first cloud of the selected group using the instance type’s default layout.
 ---
 
 # mtncloud_service_plan (Data Source)
 
-Looks up an MTN Cloud service plan by name/code for a group and instance type.
+Looks up a service plan in the first cloud of the selected group using the instance type’s default layout.
 
 ## Example Usage
 
@@ -31,12 +31,12 @@ are reported in bytes. Check the plan again if you change the VM type.
 ### Required
 
 - `group` (String) Name of the group the plan is available in.
-- `name` (String) Name of the service plan to look up (e.g. `G2S4`).
+- `name` (String) Service plan name, code or numeric ID supplied as a string.
 - `type` (String) Instance type code the plan applies to (e.g. `MTN-CS10`).
 
 ### Optional
 
-- `resource_pool` (String) Project name or pool code. Defaults to the provider resource_pool. Set this for OpenStack plans because IDs differ by project.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Supply a project for OpenStack plans because plan IDs can differ by project.
 
 ### Read-Only
 

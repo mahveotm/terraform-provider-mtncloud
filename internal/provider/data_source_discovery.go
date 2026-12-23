@@ -81,20 +81,27 @@ func (d *discoverySource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	attrs := map[string]schema.Attribute{}
 	desc := "Lists MTN Cloud " + d.kind + " sorted by name and ID."
 	if d.single() {
-		desc = "Looks up an MTN Cloud " + d.kind + " by numeric ID or exact name. Specify exactly one."
+		desc = "Looks up a single MTN Cloud " + d.kind + " by numeric ID or exact name. Specify exactly one of `id` or `name`."
 		attrs = d.fields()
-		attrs["id"] = schema.Int64Attribute{Optional: true, Computed: true, Description: "Numeric identifier. Omit if using name."}
-		attrs["name"] = schema.StringAttribute{Optional: true, Computed: true, Description: "Exact name. Omit if using id."}
+		attrs["id"] = schema.Int64Attribute{Optional: true, Computed: true, Description: "Positive numeric identifier. Returned when looking up by `name`."}
+		attrs["name"] = schema.StringAttribute{Optional: true, Computed: true, Description: "Exact name. Returned when looking up by `id`."}
 	} else {
 		attrs["name_regex"] = schema.StringAttribute{Optional: true, Description: "Regular expression to match against names."}
 		attrs[d.kind] = schema.ListNestedAttribute{Computed: true, Description: "Matching " + d.kind + ".", NestedObject: schema.NestedAttributeObject{Attributes: d.fields()}}
 	}
-	attrs["group"] = schema.StringAttribute{Optional: true, Description: "Group name. Defaults to the provider group. Required for project and plan discovery."}
-	if d.usesPool() {
-		attrs["resource_pool"] = schema.StringAttribute{Optional: true, Description: "Project name or code. Defaults to the provider resource_pool. Requires a group for name resolution."}
+	group := "Group name. Defaults to the provider group."
+	if d.kind == "project" || d.kind == "projects" || d.kind == "plans" {
+		group += " A group with an associated cloud is required here or on the provider."
 	}
 	if d.kind == "plans" {
-		attrs["type"] = schema.StringAttribute{Required: true, Description: "Instance type code, for example MTN-CS10."}
+		group += " If the group spans multiple clouds, select one with the provider's `cloud_id`."
+	}
+	attrs["group"] = schema.StringAttribute{Optional: true, Description: group}
+	if d.usesPool() {
+		attrs["resource_pool"] = schema.StringAttribute{Optional: true, Description: "Project name or pool code. Defaults to the provider project. Both forms require a group with one cloud after applying the provider’s `cloud_id` filter."}
+	}
+	if d.kind == "plans" {
+		attrs["type"] = schema.StringAttribute{Required: true, Description: "Instance type code, for example `MTN-CS10`. The type must have a default layout."}
 	}
 	resp.Schema = schema.Schema{Attributes: attrs, Description: desc}
 }
@@ -234,7 +241,7 @@ func (d *discoverySource) inventory(ctx context.Context, f inventoryFilter) ([]i
 	switch d.kind {
 	case "plans":
 		if len(group.CloudIDs) != 1 {
-			return nil, fmt.Errorf("plan discovery requires a group with one cloud")
+			return nil, fmt.Errorf("plan discovery requires a single cloud. Set cloud_id on the provider for a group with multiple clouds")
 		}
 		it, err := d.client.GetInstanceTypeByCode(ctx, f.instanceType)
 		if err != nil {
@@ -404,7 +411,7 @@ func (d *dataSourceBase) discoveryGroup(ctx context.Context, name string) (*clie
 }
 func (d *dataSourceBase) discoveryPool(ctx context.Context, group *client.Group, name string) (*client.ResourcePool, error) {
 	if group == nil || len(group.CloudIDs) != 1 || group.CloudIDs[0] <= 0 {
-		return nil, fmt.Errorf("resource_pool requires a group with one cloud")
+		return nil, fmt.Errorf("resource_pool requires a group with one cloud. Set group and use the provider cloud_id to select a cloud if needed")
 	}
 	pools, err := d.client.ListResourcePools(ctx, group.CloudIDs[0], group.ID)
 	if err != nil {

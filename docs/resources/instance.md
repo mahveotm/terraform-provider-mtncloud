@@ -2,18 +2,18 @@
 page_title: "mtncloud_instance Resource - mtncloud"
 subcategory: "Compute"
 description: |-
-  Manages an MTN Cloud compute instance using human-friendly provisioning inputs.
+  Manages the lifecycle of an MTN Cloud virtual machine (VM), including deletion.
 ---
 
 # mtncloud_instance (Resource)
 
-Manages an MTN Cloud compute instance using human-friendly provisioning inputs.
+Manages the lifecycle of an MTN Cloud virtual machine (VM), including deletion.
 
 ## Example Usage
 
 ```terraform
-# Minimal instance: group, resource_pool, and security_group ("default") are
-# inherited from the provider / defaulted. labels/tags merge with provider defaults.
+# Configure group and project on the provider and choose a matching VM type,
+# service plan and network. This VM uses the project's default security group.
 resource "mtncloud_instance" "web" {
   name       = "web-01"
   type       = "MTN-CS10"
@@ -26,8 +26,9 @@ resource "mtncloud_instance" "web" {
   # floating_ip_pool      = "public"
   # power_state           = "running"
 
-  labels = ["web"]          # effective labels_all = ["terraform", "web"]
-  tags   = { role = "web" } # tags_all merges provider default_tags
+  # labels_all and tags_all include any provider defaults.
+  labels = ["web"]
+  tags   = { role = "web" }
 }
 ```
 
@@ -38,6 +39,10 @@ disks before replacement. To manage settings without owning VM deletion, use
 [instance settings](instance_settings.md).
 
 ## Placement
+
+VM creation uses the first cloud reported for the group. The provider's
+`cloud_id` filter affects discovery only. Select a group with a single
+cloud for unambiguous placement.
 
 The service plan is resolved in the instance's project. Two projects can have
 different IDs for the same plan name. The initial root disk uses the plan's
@@ -240,34 +245,34 @@ server in the console and refresh the instance before retrying.
 ### Required
 
 - `name` (String) Name of the instance. Changing it forces a new instance.
-- `plan` (String) Service plan name/code (e.g. `G2S4`) sizing the instance.
+- `plan` (String) Service plan name, code or numeric ID in the target project, for example `G2S4`. Changing the plan can restart the VM.
 - `type` (String) Instance type code (e.g. `MTN-CS10`). Changing it forces a new instance.
 
 ### Optional
 
 - `additional_network_ids` (Set of Number) Secondary network IDs in the same project. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing interfaces.
 - `availability_zone` (String) Availability zone. Defaults to the provider's `availability_zone`. Changing it forces a new instance.
-- `create_backup` (Boolean) Whether to enable backups at create time. Changing it forces a new instance.
+- `create_backup` (Boolean) Request backups during provisioning. Changing a recorded value replaces the VM. If absent from state for an existing VM, omit this argument even when the desired value is `false`.
 - `create_user` (Boolean) Whether to create a cloud-init user on provisioning. Defaults to `true`. Changing it forces a new instance.
 - `data_volumes` (Attributes Set) Data disks provisioned alongside the root disk. Additions require one running server and can interrupt service. Removal and edits are blocked. Omit to preserve existing disks. (see [below for nested schema](#nestedatt--data_volumes))
 - `description` (String) Human-readable description of the instance.
 - `environment` (String) Environment the instance belongs to (e.g. `production`).
-- `expire_days` (Number) Number of days after which the instance automatically expires. Changing it forces a new instance.
+- `expire_days` (Number) Positive number of days before automatic expiry. Changing a recorded value replaces the VM. Omit if the existing VM has no recorded value.
 - `floating_ip_pool` (String) Project floating IP pool name. Removing this detaches the managed address from the VM. Requires wait_for_ready.
-- `group` (String) Group/site name. Defaults to the provider's `group`. Changing it forces a new instance.
+- `group` (String) Group name. Required here or on the provider at creation. The provider uses the group's first cloud. With a placement policy the group must have exactly one cloud. Changing the group replaces the VM.
 - `install_agent` (Boolean) Install the management agent. When omitted, the provider checks the primary network for a router with an external network at creation. Set `true` or `false` to override detection. Changing the value replaces the instance.
 - `labels` (List of String) Labels applied to the instance. Merged with the provider's default_labels into `labels_all`.
 - `network_id` (Number) Primary network ID in the selected project. Required for new instances. Changing the network replaces the instance.
 - `os_external_network_id` (String) ID of the external (OpenStack) network to attach. Changing it forces a new instance.
 - `power_state` (String) Desired power state (running, stopped or suspended). Omit to leave power unmanaged. Requires wait_for_ready.
 - `recovery_protection` (Block List) Require signed recovery evidence before Terraform deletes or replaces this VM. Set MTN_CLOUD_RECOVERY_REVIEW_ID independently for the destructive run. Changing or removing this block requires a separate apply under the saved policy. (see [below for nested schema](#nestedblock--recovery_protection))
-- `resource_pool` (String) Resource pool name/code. Defaults to the provider's `resource_pool`; if neither is set and the group has exactly one pool, that pool is used. Changing it forces a new instance.
+- `resource_pool` (String) Project name or pool code. Defaults to the provider project. Without a default, the provider can select a project automatically only when exactly one is available. Changing the project replaces the VM.
 - `security_group` (String) Primary security group name. Defaults to `default`.
 - `security_groups` (List of String) Additional security group names to attach to the instance.
-- `shutdown_days` (Number) Number of days after which the instance is automatically shut down. Changing it forces a new instance.
+- `shutdown_days` (Number) Positive number of days before automatic shutdown. Changing a recorded value replaces the VM. Omit if the existing VM has no recorded value.
 - `tags` (Map of String) Tags applied to the instance. Merged with the provider's default_tags into `tags_all`.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
-- `wait_for_ready` (Boolean) Wait for the instance to reach a running state before completing. Defaults to `true`.
+- `wait_for_ready` (Boolean) Wait for the new VM to reach `running` before applying any requested power state. Defaults to `true`. Required for placement policy checks, `power_state` and `floating_ip_pool`.
 - `workflow_id` (Number) ID of a provisioning workflow to run at create time. Changing it forces a new instance.
 
 ### Read-Only
@@ -323,6 +328,12 @@ Optional:
 ## Import
 
 Use the numeric VM ID. Import grants Terraform control over deletion.
+
+**Upgrading from v0.6.5.** The replacement checks below are absent from
+v0.6.5. Adding a missing creation setting, even `create_backup = false`,
+can replace an imported VM on that release.
+[Check the recorded settings](../guides/upgrading.md)
+and inspect the plan before applying.
 
 ```shell
 # Instances are imported by their numeric ID.

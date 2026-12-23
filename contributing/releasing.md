@@ -7,8 +7,13 @@
    changes, migration steps and any remaining live verification limits.
 2. Run the [local checks](testing.md) from a checkout with release tags.
    Review the generated documentation and the [GoReleaser configuration](../.goreleaser.yml).
-3. Finalize the version and date in the changelog. Confirm the intended
-   commit is on `main` and its checks passed before tagging it.
+3. Move shipped entries from `Unreleased` into the dated version section.
+   Update the comparison links. Check [provider requirements](../examples/provider/provider.tf)
+   against the features used by each example. Keep the first plan installable
+   from the Registry before publication. Update version-specific notes in
+   the [README](../README.md#which-version-to-use) and [upgrade guide](../templates/guides/upgrading.md.tmpl).
+4. Confirm the intended commit is on `main` and its checks passed before
+   tagging it.
 
 ## Rehearse the package layout
 

@@ -27,7 +27,7 @@ numeric ID to avoid duplicate names.
 
 ### Optional
 
-- `group` (String) Group name. Defaults to the provider group. Required for project and plan discovery.
+- `group` (String) Group name. Defaults to the provider group. A group with an associated cloud is required here or on the provider.
 - `name_regex` (String) Regular expression to match against names.
 
 ### Read-Only

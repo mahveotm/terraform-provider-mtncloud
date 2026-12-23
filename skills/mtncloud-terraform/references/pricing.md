@@ -1,14 +1,18 @@
 # Check pricing and spending limits
 
-Use the same console, identity, project and plan as Terraform. Check at plan review and refresh before apply if the target, price, usage or billing period may have changed. A successful plan does not check admission.
+Use the same console, identity, project and plan as Terraform. Check costs at plan review and again before apply if the target, price, usage or billing period changes. A successful plan cannot guarantee approval by MTN Cloud.
 
 ## Read-only checks
 
-Prefer an existing authenticated client or supported provider lookup. With authorized API access, use GET on the verified console. Keep bearer tokens out of command arguments and logs. Limit output to relevant fields. Do not create a resource to test admission.
+1. Confirm the effective MTN Cloud price policies, scope, currency and billing period with the account administrator. If access is restricted, report the gap. An empty list cannot establish unrestricted spending.
+2. Obtain a current quote for the exact configuration, including disks, networking, quantities and any overlap during replacement. For a VM, use `mtncloud_plans` to identify the project plan and capacity. The lookup cannot quote a price.
+3. Confirm the remaining allowance under each applicable policy. Compare charges, reservations and usage only when their scopes, units, currencies and periods match. A budget records a target. An invoice reports charges that may lag usage. Neither establishes remaining credit.
 
-1. **Policy.** Read `/api/policies?max=100&offset=0`. Follow `meta.total` by advancing the offset by the returned page size. If a page is empty or repeats before reaching the total, mark coverage incomplete and stop paging. Check enabled price limits, their configuration, currency, period and scope, including inherited tenant, site, cloud, project, role and per-user rules. A partial or empty list cannot establish unrestricted spending. On 403, report restricted visibility. If necessary, inspect only the relevant `permissions` entries from `/api/whoami` (such as `admin-policies`, `admin-global-policies` and `billing`). Never dump the user record.
-2. **Price.** Get a current quote for the exact configuration from the tenant console or a supported pricing API. For a VM, match the selected project plan ID from `/api/instances/service-plans` using `zoneId`, `siteId`, `layoutId` and `resourcePoolId`. This may return capacity only. Where accessible, inspect `/api/service-plans/{id}` and related rates in `/api/prices`. Require a verified rate mapping, quantities, disk and other billable options. Include temporary overlap for replacements.
-3. **Available amount.** Look for an explicit remaining allowance for each applicable policy in its details or the tenant console. Otherwise subtract usage and reservations only when the policy defines that calculation and all inputs cover the same scope, period, units and currency. `/api/usage` can show historical prices for visible resources. `/api/budgets` can show configured targets. Neither alone establishes remaining purchasing power. Never infer it from a proposed Terraform budget or an earlier rejection amount.
+Check the installed provider schema for these optional controls.
+
+- `require_verified_catalog_price = true` blocks new `*_order` purchases while the provider cannot verify catalog prices. It leaves receipt reads and other resource types available.
+- If the provider supports `monthly_spending_limit`, review the tenant, currency, threshold and covered resources for each alias. It checks reported account charges before covered creates. It cannot price a new request, reserve funds or limit in-place updates.
+- If available, `mtncloud_billing_summary` reports the tenant's monthly invoice. Check `total_price`, `currency`, `estimate` and `last_cost_date` together. Never add the running price, resource invoices or overlapping views to the account total.
 
 ## Report with the plan
 

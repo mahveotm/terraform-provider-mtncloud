@@ -39,7 +39,7 @@ the expected backends.
 - `pool_id` (String) Parent pool ID. Changing this replaces the object.
 - `port` (Number) Transport port, 1–65535. Changing this replaces the object.
 - `target` (String) Use instance:ID or cluster:ID:ROLE, for example cluster:42:kube-worker. Changing this replaces the object.
-- `weight` (Number) Relative weight per member.
+- `weight` (Number) Relative weight per member, from 0 to 256. Changing the weight replaces the group.
 
 ### Read-Only
 

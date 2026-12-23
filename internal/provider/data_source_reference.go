@@ -114,7 +114,7 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 	if d.single() {
 		get("lookup_id", &id)
 		if (name.ValueString() == "") == (id.ValueString() == "") {
-			out.Diagnostics.AddError("Invalid selector", "Provide exactly one non-empty selector.")
+			out.Diagnostics.AddError("Invalid selector", "Specify exactly one nonempty exact_name or lookup_id.")
 			return
 		}
 	}
@@ -132,7 +132,7 @@ func (d *referenceSource) Read(ctx context.Context, r datasource.ReadRequest, ou
 		return
 	}
 	if (!pool.IsNull() && pool.ValueInt64() <= 0) || (!network.IsNull() && network.ValueInt64() <= 0) || (!name.IsNull() && name.ValueString() == "") || (!id.IsNull() && id.ValueString() == "") {
-		out.Diagnostics.AddError("Invalid filter", "Use positive scope IDs and nonempty selectors.")
+		out.Diagnostics.AddError("Invalid filter", "Use positive IDs for scope filters. Omit unused selectors instead of setting them to an empty string.")
 		return
 	}
 	kind := d.kind

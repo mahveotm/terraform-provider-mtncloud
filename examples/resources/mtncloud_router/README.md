@@ -1,40 +1,38 @@
 # Router with existing networks
 
-This example creates an MTN router using an existing resource pool and internal
-network. It discovers the external gateway through `mtncloud_external_network`;
-public gateway options are not necessarily visible to `mtncloud_network`.
-Use a provider version containing the external-network data sources. These data
-sources are not available in version 0.2.15.
+Create one router, attach all the subnets of an existing internal network
+and connect an external gateway. Review the resulting routes and firewall
+rules before exposing any workloads. Use Terraform 1.5 or later and
+[configure authentication](../../../docs/guides/getting-started.md) with
+permission to list projects and networks and manage routers.
 
-Set `MTN_CLOUD_TOKEN` in your environment, then create `terraform.tfvars`:
+Copy [resource.tf](resource.tf) into an empty directory with its own state.
+Replace the example values in `terraform.tfvars`.
 
 ```hcl
+group                 = "MTNNG_CLOUD_AZ_1"
 resource_pool         = "my-project"
 internal_network_name = "app-net"
+external_network_name = "public-network-01"
 ```
 
-The internal network must belong to the selected resource pool. All its subnets
-are attached; choose a network whose subnets are available for attachment.
-The group defaults to `MTNNG_CLOUD_AZ_1`. If it has multiple clouds, set `cloud_id`
-in `terraform.tfvars` explicitly. The example rejects an ambiguous cloud choice.
+The project name or code must match one project in the group. Set
+`cloud_id` to narrow the search if needed. Check that the internal network
+belongs to this project and all its subnets are available for attachment.
+Choose a gateway from [the external networks](../../../docs/data-sources/external_networks.md)
+in the same project. The router uses the numeric gateway ID from MTN Cloud.
 
-```shell
+```sh
 terraform init
+terraform validate
 terraform plan -out=router.tfplan
-terraform apply router.tfplan
-terraform plan -detailed-exitcode
 ```
 
-Creation waits for backend readiness. An unchanged follow-up plan exits with code
-0. To inspect all available gateways before choosing `external_network_name`, use
-`mtncloud_external_networks` with the same group, cloud, and resource pool.
-External IDs are Morpheus option values, not OpenStack UUIDs.
+Expect one addition. Confirm the gateway, cloud and subnet IDs before
+running `terraform apply router.tfplan`. Check the assigned addresses
+and routes. An unchanged `terraform plan -detailed-exitcode` exits with
+code 0. Keep the state and saved plan private.
 
-When the router is no longer needed:
-
-```shell
-terraform plan -destroy -out=destroy.tfplan
-terraform apply destroy.tfplan
-```
-
-Only the router is managed by this example; the existing networks and pool remain.
+Before removing the router, move any traffic that depends on it. Review
+`terraform plan -destroy` and run `terraform destroy` in the same directory.
+Confirm the router is gone and the existing networks remain.

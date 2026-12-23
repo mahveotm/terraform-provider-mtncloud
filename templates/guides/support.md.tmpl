@@ -13,8 +13,8 @@ description: "Check what Terraform can delete, which operations ran in a test te
 | The full VM | Terraform can delete the VM, including during replacement. Back up its data first. |
 | A [catalog order](#catalog-orders) | Forgetting a receipt leaves the service billable. Only certain orders allow separate, explicit VM deletion. |
 
-54 of 56 resources document import. Load balancer floating IP allocations
-and backend member groups require creation through this provider. Check the
+Import is supported except for [load balancer IP allocations](../resources/load_balancer_floating_ip.md)
+and [backend member groups](../resources/load_balancer_member_group.md). Check the
 [resource lifecycle table](#resource-lifecycle-and-limits) and the resource
 schema for replacement rules.
 
@@ -24,7 +24,7 @@ schema for replacement rules.
 **Simulated** means a local test supplied the API response or input records.
 **Unverified** means the outcome still needs confirmation. Results can vary
 with permissions, quotas and network access. Some checks used a development
-build. See the [upgrade guide](upgrading.md) for changes since v0.6.4.
+build. See the [upgrade guide](upgrading.md) for changes across v0.6 releases and later builds.
 
 ## Support levels
 
@@ -49,8 +49,8 @@ against the exact release, permissions and network you intend to use.
 
 | Question | What the test showed | Limits |
 |---|---|---|
-| Can Terraform assess recovery records? | **Live VM, simulated records.** Terraform accepted matching signed test records and rejected a disk mismatch and a recovery time over the limit. | The [readiness check](snapshot-recovery.md#verify-recovery-readiness) did not run a backup or restore. |
-| Can Terraform block deletion? | **Live VM, simulated records.** [Recovery protection](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/docs/resources/instance.md#recovery-protection) blocked saved plans for deletion, replacement and policy removal when records expired or changed. Fresh records allowed replacement. | Only the protected Terraform resource enforces the policy. It relies on a trusted external verifier. |
+| Can Terraform assess recovery records? | **Live VM, simulated records.** Terraform accepted matching signed test records and rejected a disk mismatch and a recovery time over the limit. | The [readiness check](snapshot-recovery.md) did not run a backup or restore. |
+| Can Terraform block deletion? | **Live VM, simulated records.** [Recovery protection](../resources/instance.md) blocked saved plans for deletion, replacement and policy removal when records expired or changed. Fresh records allowed replacement. | Only the protected Terraform resource enforces the policy. It relies on a trusted external verifier. |
 | Was application data restored? | **Live PostgreSQL restore.** The verifier restored a test ledger from one private VM onto another. An application read confirmed the balances and data digest. | The drill covered one application. Native MTN backup results, whole-VM recovery and site failover remain unverified. |
 | Did Terraform accept the drill output? | **Simulated API for the successful review.** In the live test Terraform rejected the records because the source VM had already been deleted. | A successful end-to-end review with the source VM still present remains unverified. |
 
@@ -100,8 +100,8 @@ describe the test conditions and cleanup for these checks.
 
 ## Catalog orders
 
-All ten previews support inventory receipt import. Check
-[catalog spending controls](../index.md#catalog-spending-controls) before
+Catalog order resources support inventory receipt import. Applying a new order can incur charges. Check
+[catalog spending controls](https://registry.terraform.io/providers/mahveotm/mtncloud/latest/docs#catalog-spending-controls) before
 placing an order. A successful workflow
 does not prove service readiness. A failed receipt can still appear as
 `ORDERED`. Check `provisioning_status` and inspect any partial resources.
@@ -132,7 +132,7 @@ only. Neither product has a managed share resource.
 ## Resource lifecycle and limits
 
 The [lifecycle audit](https://github.com/mahveotm/terraform-provider-mtncloud/blob/main/contributing/lifecycle-audit.md)
-records source review findings for 55 managed resources. The tables above
+covers all managed resources in this checkout. The tables above
 identify which operations were exercised live.
 
 | Resource family | Terraform ownership | Evidence and limits |

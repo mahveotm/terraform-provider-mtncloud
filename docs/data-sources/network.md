@@ -2,12 +2,12 @@
 page_title: "mtncloud_network Data Source - mtncloud"
 subcategory: "Networking"
 description: |-
-  Looks up an MTN Cloud network by name. For router public gateways, use mtncloud_external_network instead.
+  Looks up an MTN Cloud network by name. For router gateways, use mtncloud_external_network.
 ---
 
 # mtncloud_network (Data Source)
 
-Looks up an MTN Cloud network by name. For router public gateways, use mtncloud_external_network instead.
+Looks up an MTN Cloud network by name. For router gateways, use `mtncloud_external_network`.
 
 ## Example Usage
 
@@ -31,8 +31,8 @@ names repeat, narrow the lookup by cloud and project. See [network discovery](..
 
 ### Optional
 
-- `cloud_id` (Number) Cloud/zone ID to disambiguate networks with the same name. Get it from mtncloud_group.cloud_ids.
-- `resource_pool_id` (Number) Numeric project ID. Use this to disambiguate exact names across projects. Inspect mtncloud_networks for IDs.
+- `cloud_id` (Number) Cloud ID. Defaults to the provider’s `cloud_id`. Returns the matched network’s cloud ID when available.
+- `resource_pool_id` (Number) Numeric project ID. Supply this explicitly to limit the lookup to one project. The provider project does not filter this lookup. Returns the matched network’s project ID when available.
 
 ### Read-Only
 
@@ -41,5 +41,5 @@ names repeat, narrow the lookup by cloud and project. See [network discovery](..
 - `gateway` (String) Gateway address of the network.
 - `id` (String) Numeric identifier of the network.
 - `status` (String) Current status of the network.
-- `subnet_ids` (Set of Number) Morpheus subnet IDs belonging to this network. Empty when the network has no subnets. Use with mtncloud_router.internal_subnet_ids to attach all subnets of an internal network.
+- `subnet_ids` (Set of Number) Subnet IDs belonging to this network. Use the intended subnet IDs in `mtncloud_router.internal_subnet_ids`.
 - `type_id` (Number) ID of the network type.

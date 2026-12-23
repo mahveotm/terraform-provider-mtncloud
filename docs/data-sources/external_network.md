@@ -2,12 +2,12 @@
 page_title: "mtncloud_external_network Data Source - mtncloud"
 subcategory: "Networking"
 description: |-
-  Looks up an external network by exact name for an MTN router. Uses router gateway options, which can include networks unavailable through mtncloud_network.
+  Looks up an external network by exact name for an MTN router. Gateway options can include networks unavailable through mtncloud_network.
 ---
 
 # mtncloud_external_network (Data Source)
 
-Looks up an external network by exact name for an MTN router. Uses router gateway options, which can include networks unavailable through mtncloud_network.
+Looks up an external network by exact name for an MTN router. Gateway options can include networks unavailable through `mtncloud_network`.
 
 ## Example Usage
 
@@ -38,10 +38,10 @@ Use the ID for a [router gateway](../resources/router.md). For ambiguous names, 
 
 ### Optional
 
-- `cloud_id` (Number) Cloud/zone ID. Inferred only when the selected group has exactly one cloud.
-- `group` (String) Group name. Defaults to the provider group.
-- `resource_pool` (String) Resource pool name or code. Defaults to the provider resource_pool. Options are scoped to this project.
+- `cloud_id` (Number) Cloud ID. Set it here if the group has multiple clouds. This lookup does not inherit the provider’s `cloud_id`.
+- `group` (String) Group name. Required here or on the provider.
+- `resource_pool` (String) Project name or pool code. Required here or as the provider project.
 
 ### Read-Only
 
-- `id` (String) Morpheus external network ID.
+- `id` (String) Numeric MTN Cloud network ID for a router gateway.

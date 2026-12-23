@@ -1,4 +1,9 @@
 # Set MTN_CLOUD_KAFKA_PASSWORD on the Terraform runner.
+# Confirm the selected version, sizing, security groups and cost in the catalog.
+variable "group" { type = string }
+variable "project" { type = string }
+variable "network_id" { type = number }
+
 resource "mtncloud_kafka_order" "service" {
   name                = "orders-kafka"
   group               = var.group

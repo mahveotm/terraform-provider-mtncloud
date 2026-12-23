@@ -32,6 +32,9 @@ Set the timezone on the execute schedule to make the run time explicit.
 
 ## Import
 
-Use the numeric job ID. Check targeting and schedule before applying.
+Use the numeric job ID. Import and refresh read the target type and instance label
+but cannot reconstruct the schedule, target IDs, labels or custom configuration.
+Restore these settings before applying. Omitting the schedule can change a
+scheduled job to a manual one.
 
 {{codefile "shell" .ImportFile }}

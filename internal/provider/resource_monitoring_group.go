@@ -38,21 +38,19 @@ func (r *monitoringGroupResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *monitoringGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud monitoring check group: several checks rolled up to one " +
-			"health status (healthy while at least `min_happy` members are happy).",
+		Description: "Groups monitoring checks into one health status. The group is healthy when at least `min_happy` checks pass.",
 		Attributes: map[string]rschema.Attribute{
 			"id":          computedIDAttribute("Numeric identifier of the check group."),
 			"name":        rschema.StringAttribute{Required: true, Description: "Name of the check group."},
 			"description": rschema.StringAttribute{Optional: true, Computed: true, Description: "Description of the check group."},
-			"min_happy":   rschema.Int64Attribute{Optional: true, Computed: true, Description: "Minimum number of member checks that must be happy to keep the group healthy."},
+			"min_happy":   rschema.Int64Attribute{Optional: true, Computed: true, Description: "Minimum number of passing checks for a healthy group."},
 			"in_uptime":   rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether this group affects account-wide availability calculations."},
 			"severity":    rschema.StringAttribute{Optional: true, Computed: true, Description: "Maximum severity this group can incur when failing (e.g. `info`, `warning`, `critical`)."},
 			"active":      rschema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the check group is active."},
 			"check_ids": rschema.SetAttribute{
 				Optional:    true,
 				ElementType: types.Int64Type,
-				Description: "IDs of the member checks. Config-authoritative: managed here, not reconciled from the API " +
-					"(membership changed outside Terraform is not detected as drift).",
+				Description: "IDs of the member checks. Refresh retains the configured IDs and cannot detect external membership changes.",
 			},
 		},
 	}

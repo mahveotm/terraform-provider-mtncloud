@@ -12,6 +12,7 @@ Assign one power schedule to a VM. Import any existing assignment first. Changin
 ## Example Usage
 
 ```terraform
+# Use the office schedule from the mtncloud_power_schedule example.
 variable "existing_vm_id" {
   type = string
 }

@@ -2,27 +2,24 @@
 page_title: "mtncloud_role Resource - mtncloud"
 subcategory: "Identity and access"
 description: |-
-  Manages an MTN Cloud role. permission_set is a JSON document in the Morpheus role API shape (global access defaults plus per-feature/cloud/instance-type/task/blueprint/… permission lists); it is config-authoritative and not read back. Note: creating account (tenant) roles needs admin-accounts access, which the customer-admin token typically lacks.
+  Manages an MTN Cloud role. Creating an account role requires admin-accounts access. Verify permissions in MTN Cloud after each change because refresh cannot detect changes to permission_set.
 ---
 
 # mtncloud_role (Resource)
 
-Manages an MTN Cloud role. `permission_set` is a JSON document in the Morpheus role API shape (global access defaults plus per-feature/cloud/instance-type/task/blueprint/… permission lists); it is config-authoritative and not read back. Note: creating `account` (tenant) roles needs admin-accounts access, which the customer-admin token typically lacks.
+Manages an MTN Cloud role. Creating an `account` role requires `admin-accounts` access. Verify permissions in MTN Cloud after each change because refresh cannot detect changes to `permission_set`.
 
 ## Example Usage
 
 ```terraform
-# A user role with a permission set in the Morpheus role API shape.
+# Verify the effective grants in MTN Cloud before assigning this role.
 resource "mtncloud_role" "operators" {
   name        = "operators"
-  description = "Day-to-day operators"
+  description = "Review tenant users"
 
   permission_set = jsonencode({
-    globalSiteAccess         = "all"
-    globalInstanceTypeAccess = "full"
     featurePermissions = [
-      { code = "admin-users", access = "full" },
-      { code = "infrastructure-network", access = "read" },
+      { code = "admin-users", access = "read" }
     ]
   })
 }
@@ -46,7 +43,7 @@ before removing access.
 - `description` (String) Description of the role.
 - `multitenant` (Boolean) Whether the role applies across all tenants (master-tenant roles).
 - `multitenant_locked` (Boolean) Whether sub-tenants are prevented from modifying the role.
-- `permission_set` (String) JSON document of role permissions in the Morpheus role API shape, e.g. `jsonencode({ globalSiteAccess = "all", featurePermissions = [{ code = "admin-users", access = "full" }] })`. Config-authoritative (not read back).
+- `permission_set` (String) Role permission fields encoded with `jsonencode`. The provider merges these fields into the API request and ignores malformed JSON. Include only permission fields. Import cannot reconstruct this argument.
 - `role_type` (String) Role type: `user`, `account` (default `user`). Changing it forces a new role.
 
 ### Read-Only

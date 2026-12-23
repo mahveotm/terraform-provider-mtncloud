@@ -26,78 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setting [`monthly_spending_limit`](docs/guides/billing.md) blocks
   covered creates when the account `total_price` reaches the threshold
   or when current charges cannot be verified. Amounts can be estimates.
-- Add optional `recovery_protection` to `mtncloud_instance`. Verify signed
-  evidence and current recovery status before deleting or replacing a
-  protected VM. Changes to the policy must pass its previous checks.
-- Select compute, monitoring, security, automation and networking checks
-  independently or run them together with `make acceptance-full`.
-  The [acceptance runner](contributing/acceptance-testing.md) reports
-  progress as JSON Lines and verifies deletion by ID. Writes beyond
-  monitoring require explicit opt-in.
-- Add an [upgrade guide](docs/guides/upgrading.md) for v0.6.4 users.
-  Compatibility checks now cover ephemeral resources, actions, sensitive
-  attributes and storage registration migration to write-only keys.
-- Add six [deployment review examples](README.md#deployment-reviews)
-  for tenant approvals, credential rotation, privileged access, VM
-  exposure, recovery objectives and combined production readiness.
-- Warn when the price of a new catalog order is unknown. Set
-  `require_verified_catalog_price = true` to block purchases through all
-  ten order resources while verified quotes are unavailable. Existing
-  receipts remain readable and importable. Price policy errors report
-  recognized overages without exposing submitted credentials.
-- Run `make catalog-check` to verify all ten catalog forms using HTTPS GET
-  requests without creating a monitoring group. Manual acceptance runs
-  in GitHub Actions now default to this read-only check.
-- Document [NFS and SMB discovery](docs/guides/file-storage.md), including
-  quota defaults, client access options and SMB password rotation risks.
-  MTN allows all client IPs when the list is empty. Share creation,
-  updates and deletion remain unsupported.
-- Run a synthetic PostgreSQL application restore with the standalone
-  `mtncloud-recovery-verifier` CLI. Verify a private target and sign the
-  backup and drill records consumed by `mtncloud_recovery_readiness`.
-  Existing configurations and VM lifecycle behavior are unchanged.
-- Track the first observed workflow execution, cluster UUID and verified
-  server roles for self-managed Kubernetes orders. Report worker changes
-  consistent with autoscaler bounds separately from unexpected membership
-  changes. Preserve the original evidence when placement cannot be verified.
-- Add `mtncloud_container_engine_order` as an order-only preview for MTN
-  Container Engine (`mks`). Validate control-plane layout, Kubernetes
-  version, worker sizing, network ranges and optional autoscaling against
-  the project and catalog. Track and import the order receipt, including
-  failed orders. The live pilot confirmed failure reporting and import
-  after a price policy rejection. Cluster readiness and authenticated
-  access remain unverified. Forgetting a receipt leaves any provisioned
-  infrastructure and charges in place.
-- Check a VM's recovery objectives with `mtncloud_recovery_readiness`.
-  Verify signed external recovery points and restore drills against live
-  VM and disk inventory. This opt-in review makes no changes to VM deletion.
-- Review a VM's visible addresses, firewall and security group rules with
-  `mtncloud_instance_exposure`. Include the project default in flow checks.
-- Detect conflicting roles and effective feature grants across visible
-  tenant users with `mtncloud_access_review`.
-- Reconcile visible MTN activity with approved event IDs using
-  `mtncloud_privileged_activity`. MTN does not report historical privileges.
-- Pass user passwords, SSH private keys and passphrases, task passwords
-  and storage registration keys through versioned write-only arguments
-  with Terraform 1.11+. Use ephemeral inputs to keep values out of saved
-  plans. Increase each configured version on updates. Changing a key
-  pair version replaces the key pair.
-- Inspect assigned backup sources with `mtncloud_backup_job.backup_ids`.
-  Scheduled jobs with no assigned sources now produce a warning.
 
 ### Changed
 
+- Publish reference pages for the snapshot and Kubernetes actions. Validate
+  Registry snippets and check documentation links and provider constraints in CI.
 - Update the [load balancer drill](docs/guides/private-load-balancing.md)
   to check HTTP status and response bodies continuously. Live probes
   detected request timeouts during both failover transitions.
-- Publish a [lifecycle audit](contributing/lifecycle-audit.md) of 55 managed
+- Publish a [lifecycle audit](contributing/lifecycle-audit.md) of managed
   resources and distinguish live checks, simulations and remaining limits
   in the [verification matrix](docs/guides/support.md).
-- Reorganize the [contributor guides](CONTRIBUTING.md) and move live test
-  instructions to [Acceptance testing](contributing/acceptance-testing.md).
-  The [verification matrix](docs/guides/support.md) now distinguishes the
-  automated check from separate live exercises, simulations and unverified
-  behavior.
 
 ### Fixed
 
@@ -140,6 +79,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transient status reads without replaying uncertain writes.
 - Validate the format of spending limit amounts and currencies during
   Terraform configuration validation.
+
+## [0.6.5] - 2026-12-19
+
+### Added
+
+- Publish deployment tutorials and service-specific references. Include
+  optional HCL review instructions for editors that support project skills.
+- Add optional `recovery_protection` to `mtncloud_instance`. Verify signed
+  evidence and current recovery status before deleting or replacing a
+  protected VM. Changes to the policy must pass its previous checks.
+
+- Select compute, monitoring, security, automation and networking checks
+  independently or run them together with `make acceptance-full`.
+  The [acceptance runner](contributing/acceptance-testing.md) reports
+  progress as JSON Lines and verifies deletion by ID. Writes beyond
+  monitoring require explicit opt-in.
+- Add an [upgrade guide](docs/guides/upgrading.md) for v0.6.4 users.
+  Compatibility checks now cover ephemeral resources, actions, sensitive
+  attributes and storage registration migration to write-only keys.
+- Add six [deployment review examples](README.md#deployment-reviews)
+  for tenant approvals, credential rotation, privileged access, VM
+  exposure, recovery objectives and combined production readiness.
+- Warn when the price of a new catalog order is unknown. Set
+  `require_verified_catalog_price = true` to block purchases through all
+  ten order resources while verified quotes are unavailable. Existing
+  receipts remain readable and importable. Price policy errors report
+  recognized overages without exposing submitted credentials.
+- Run `make catalog-check` to verify all ten catalog forms using HTTPS GET
+  requests without creating a monitoring group. Manual acceptance runs
+  in GitHub Actions now default to this read-only check.
+- Document [NFS and SMB discovery](docs/guides/file-storage.md), including
+  quota defaults, client access options and SMB password rotation risks.
+  MTN allows all client IPs when the list is empty. Share creation,
+  updates and deletion remain unsupported.
+- Run a synthetic PostgreSQL application restore with the standalone
+  `mtncloud-recovery-verifier` CLI. Verify a private target and sign the
+  backup and drill records consumed by `mtncloud_recovery_readiness`.
+  Existing configurations and VM lifecycle behavior are unchanged.
+- Track the first observed workflow execution, cluster UUID and verified
+  server roles for self-managed Kubernetes orders. Report worker changes
+  consistent with autoscaler bounds separately from unexpected membership
+  changes. Preserve the original evidence when placement cannot be verified.
+- Add `mtncloud_container_engine_order` as an order-only preview for MTN
+  Container Engine (`mks`). Validate control-plane layout, Kubernetes
+  version, worker sizing, network ranges and optional autoscaling against
+  the project and catalog. Track and import the order receipt, including
+  failed orders. The live pilot confirmed failure reporting and import
+  after a price policy rejection. Cluster readiness and authenticated
+  access remain unverified. Forgetting a receipt leaves any provisioned
+  infrastructure and charges in place.
+
+- Check a VM's recovery objectives with `mtncloud_recovery_readiness`.
+  Verify signed external recovery points and restore drills against live
+  VM and disk inventory. This opt-in review makes no changes to VM deletion.
+- Review a VM's visible addresses, firewall and security group rules with
+  `mtncloud_instance_exposure`. Include the project default in flow checks.
+- Detect conflicting roles and effective feature grants across visible
+  tenant users with `mtncloud_access_review`.
+- Reconcile visible MTN activity with approved event IDs using
+  `mtncloud_privileged_activity`. MTN does not report historical privileges.
+- Pass user passwords, SSH private keys and passphrases, task passwords
+  and storage registration keys through versioned write-only arguments
+  with Terraform 1.11+. Use ephemeral inputs to keep values out of saved
+  plans. Increase each configured version on updates. Changing a key
+  pair version replaces the key pair.
+- Inspect assigned backup sources with `mtncloud_backup_job.backup_ids`.
+  Scheduled jobs with no assigned sources now produce a warning.
+
+### Changed
+
+- Reorganize the [contributor guides](CONTRIBUTING.md) and move live test
+  instructions to [Acceptance testing](contributing/acceptance-testing.md).
+  The [verification matrix](docs/guides/support.md) now distinguishes the
+  automated check from separate live exercises, simulations and unverified
+  behavior.
+
+### Fixed
 
 - Check for already satisfied Kubernetes upgrades and autoscaler changes.
   Submit each change at most once per invocation and wait up to 30 minutes
@@ -739,7 +755,8 @@ Initial release of the MTN Cloud Terraform provider.
   network errors on GETs only) honoring `Retry-After`.
 - Import support for all resources via `terraform import`.
 
-[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.5...HEAD
+[0.6.5]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/mahveotm/terraform-provider-mtncloud/compare/v0.6.1...v0.6.2

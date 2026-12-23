@@ -45,7 +45,7 @@ func (r *keyPairResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *keyPairResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = rschema.Schema{
-		Description: "Manages an MTN Cloud SSH key pair. Key pairs are immutable; any change forces a new resource." + secretGuidance,
+		Description: "Manages an MTN Cloud SSH key pair. Changes to the name, key material in state or a write-only version replace the key pair." + secretGuidance,
 		Attributes: map[string]rschema.Attribute{
 			"private_key_wo":         writeOnlySecret("private_key"),
 			"private_key_wo_version": immutableVersion("private_key"),
@@ -59,7 +59,7 @@ func (r *keyPairResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:      true,
 				Sensitive:     true,
 				PlanModifiers: replace,
-				Description:   "The private key material. Stored in state. The API stores only a hash and never returns it. Changing it forces a new key pair.",
+				Description:   "Private key material stored in Terraform state. Refresh and import cannot recover it. Changing it replaces the key pair.",
 			},
 			"passphrase": rschema.StringAttribute{
 				Optional:      true,
@@ -115,7 +115,7 @@ func (r *keyPairResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 	state.Name = types.StringValue(kp.Name)
 	state.PublicKey = types.StringValue(kp.PublicKey)
-	// private_key/passphrase are write-only; leave prior state untouched.
+	// Preserve the legacy private key and passphrase in state. Refresh cannot recover them.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

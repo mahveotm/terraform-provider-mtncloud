@@ -4,9 +4,10 @@ Use a dedicated state per run so cleanup cannot remove shared resources.
 Select an existing private test network and review the project's default
 security group. This example adds no ingress rules or floating IP.
 
-Use a provider build with instance `network_id` support and supply
-`MTN_CLOUD_TOKEN` through your secret store. Replace the sample inputs in
-a local `terraform.tfvars`. Use a unique run ID for each job.
+Use Terraform 1.5 or later and [configure a token file](../../docs/guides/getting-started.md)
+with permission to provision, read and delete VMs in your test project.
+Replace the sample inputs in a local `terraform.tfvars`. Use a unique
+run ID for each job.
 
 ```hcl
 group         = "MTNNG_CLOUD_AZ_1"
