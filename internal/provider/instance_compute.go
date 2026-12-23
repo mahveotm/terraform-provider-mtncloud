@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
@@ -44,6 +45,22 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	// Older imports can omit creation settings. A null value cannot
+	// distinguish an import from a VM created with platform defaults.
+	if !req.State.Raw.IsNull() {
+		check := func(name string, prior, configured attr.Value) {
+			if prior.IsNull() && !configured.IsNull() {
+				resp.Diagnostics.AddAttributeError(path.Root(name), "Unrecorded setting would replace the instance",
+					fmt.Sprintf("Terraform has no recorded %s value for this VM. Omit %s to keep the VM and verify the setting in MTN Cloud. To provision a new VM with this setting, use a separate resource.", name, name))
+			}
+		}
+		check("create_backup", state.CreateBackup, config.CreateBackup)
+		check("shutdown_days", state.ShutdownDays, config.ShutdownDays)
+		check("expire_days", state.ExpireDays, config.ExpireDays)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	if !config.WaitForReady.IsNull() && !config.WaitForReady.IsUnknown() && !config.WaitForReady.ValueBool() && (!config.PowerState.IsNull() || !config.FloatingIPPool.IsNull()) {
 		resp.Diagnostics.AddError("Instance readiness required", "Set wait_for_ready to true to manage power_state or floating_ip_pool.")

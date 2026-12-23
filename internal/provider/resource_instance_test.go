@@ -321,6 +321,7 @@ func TestInstanceLifecycleWithMockAPI(t *testing.T) {
 			{Config: updated, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}}},
 			{Config: resized, Check: resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(vm, "plan_id", "12"), resource.TestCheckResourceAttr(vm, "agent_status", "installed"), resource.TestCheckResourceAttr(vm, "agent_version", "4.0.3"))},
 			{ResourceName: vm, ImportState: true, ImportStateVerify: true},
+			{Config: strings.Replace(resized, "create_user = false", "create_user = false\n create_backup = false", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Unrecorded setting would replace the instance")},
 			{ResourceName: "mtncloud_network.net", ImportState: true, ImportStateVerify: true},
 			{Config: strings.Replace(resized, `name = "net"`, "name = \"net\"\n resource_pool = \"project\"", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Equivalent project would force replacement")},
 			{Config: strings.Replace(resized, `name = "net"`, "name = \"net\"\n resource_pool = terraform_data.later.output", 1) + "\n" + `resource "terraform_data" "later" { input = "project" }`, PlanOnly: true, ExpectError: regexp.MustCompile("Unresolved project would force replacement")},

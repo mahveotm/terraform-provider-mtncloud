@@ -55,6 +55,11 @@ resolve an import or refresh error.
 | Storage registration | Review both keys after import. Keep the backing bucket separate from the registration. |
 
 Check the VM shutdown and expiry intervals against MTN after import.
+For an existing VM, compare `create_backup`, `shutdown_days` and
+`expire_days` with `terraform state show`. Keep recorded values unchanged.
+Omit arguments that have no value in state. The provider stops planning
+if you add one, even `create_backup = false`, because this would replace
+the VM. Older imports can lack both intervals even when MTN reports them.
 For a [saved replacement plan](billing.md#check-replacement-order-before-applying-a-saved-plan),
 review the order of deletion and creation even with spending controls enabled.
 

@@ -348,9 +348,16 @@ When keeping the same group, resolve any new `resource_pool` expression
 before planning so Terraform can verify the project before replacement.
 
 Import restores positive `shutdown_days` and `expire_days` values returned by
-MTN Cloud. Keep these settings in the configuration. Adding, changing or
-removing them can replace the VM. If MTN omits a setting, verify the actual
-schedule before applying a replacement.
+MTN Cloud. Keep the values recorded in state. Changing or removing a
+recorded value can replace the VM. If an older import or an API response
+left either value unset in state, adding it now stops the plan. Omit the
+unrecorded argument and verify the actual schedule in MTN Cloud.
+
+If Terraform has no recorded `create_backup` value for an existing VM,
+omit this argument. The provider stops planning if you supply it, even
+as `false`, because adding a provisioning option would replace the VM.
+This also applies to VMs created with the argument omitted. Keep any
+recorded value unchanged and verify ongoing backup protection separately.
 
 When the API omits `create_user`, import assumes `true`. Review the first
 plan before applying, especially for provisioning options MTN Cloud does not
