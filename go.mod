@@ -35,7 +35,7 @@ require (
 	github.com/apparentlymart/go-textseg/v15 v15.0.0 // indirect
 	github.com/armon/go-radix v1.0.0 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.51.2
-	github.com/aws/aws-sdk-go-v2/credentials v1.20.12
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/aws/smithy-go v1.32.1
 	github.com/bgentry/speakeasy v0.1.0 // indirect
